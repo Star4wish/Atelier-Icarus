@@ -1,0 +1,447 @@
+[PASS] parse 4200110000: fire, 3 cells, one star
+[PASS] parse 5210012000 shape counts
+[PASS] bit0 top-left ordinary
+[PASS] reject short code
+[PASS] reject bad element
+[PASS] reject bad cell digit
+[PASS] reject empty component
+[PASS] vertical 3 piece
+[PASS] rotate 90 vertical->top row
+[PASS] rotation normalizes 450=90
+[PASS] four rotations identity
+[PASS] mirror horizontal vertical->right column
+[PASS] reject non-90 rotation
+[PASS] link mask rotates with star
+[PASS] single wind ordinary code
+[PASS] single light star code
+[PASS] official example restricted holes
+[PASS] blocked + bounds validation
+[PASS] cannot place on blocked hole
+[PASS] place single cell increments filled
+[PASS] ordinary adjacent cells do not link
+[PASS] remove exactly one owner
+[PASS] L-shaped star cells = two link edges
+[PASS] ordinary cell next to stars adds no link edges
+[PASS] different elements never link
+[PASS] hint match only same element
+[PASS] uniform full 3x3 rows+cols
+[PASS] link morph cell state; earlier analysis immutable
+[PASS] element tuning changes owner cells
+[PASS] default overwrite removes whole touched old piece
+[PASS] divided overwrite keeps remaining old cells
+[PASS] anchor bounds
+[PASS] material average half-up 60/81 -> 71
+[PASS] board terms fill/hint/link/full-lines
+[PASS] base quality no traits -> 82; 2 tokens no extra
+[PASS] talented pre-board terms 75/20/+6/+6
+[PASS] full talent formula stage ordering
+[PASS] TS06 extra token gives one extra output
+[PASS] quality clamped by current cap100
+[PASS] origin echo +2 for the single linked fire element
+[PASS] boss key traits: quality30, Q1 +2, heart extra output
+[PASS] TA02 only applies when P_raw > 0
+[PASS] TA02 + TA06 with three distinct traits
+[PASS] TA06 inactive with only two traits: 35 raw + 9 from TA02 = 44
+[PASS] empty ingredient list rejected
+[PASS] trait catalog counts
+[PASS] quality x quality+ -> well-made
+[PASS] non-matching traits do not fuse by same-tier heuristic
+[PASS] pre-existing fusion result is not duplicated
+[PASS] depth1 stops after first fusion
+[PASS] depth2 chains active result into next fusion
+[PASS] selection over cap3 rejected
+[PASS] elite/boss key traits are selectable and do not auto-fuse
+[PASS] unknown trait rejected
+[PASS] 180 gear variants + 5 uncalibrated modules + 5 bases
+[PASS] variant stable keys unique
+[PASS] resolve tuple photon_lance/1/0/0
+[PASS] resolve tuple photon_lance/1/0/1
+[PASS] resolve tuple photon_lance/1/0/2
+[PASS] resolve tuple photon_lance/1/0/3
+[PASS] resolve tuple photon_lance/1/1/0
+[PASS] resolve tuple photon_lance/1/1/1
+[PASS] resolve tuple photon_lance/1/1/2
+[PASS] resolve tuple photon_lance/1/1/3
+[PASS] resolve tuple photon_lance/1/2/0
+[PASS] resolve tuple photon_lance/1/2/1
+[PASS] resolve tuple photon_lance/1/2/2
+[PASS] resolve tuple photon_lance/1/2/3
+[PASS] resolve tuple photon_lance/2/0/0
+[PASS] resolve tuple photon_lance/2/0/1
+[PASS] resolve tuple photon_lance/2/0/2
+[PASS] resolve tuple photon_lance/2/0/3
+[PASS] resolve tuple photon_lance/2/1/0
+[PASS] resolve tuple photon_lance/2/1/1
+[PASS] resolve tuple photon_lance/2/1/2
+[PASS] resolve tuple photon_lance/2/1/3
+[PASS] resolve tuple photon_lance/2/2/0
+[PASS] resolve tuple photon_lance/2/2/1
+[PASS] resolve tuple photon_lance/2/2/2
+[PASS] resolve tuple photon_lance/2/2/3
+[PASS] resolve tuple photon_lance/3/0/0
+[PASS] resolve tuple photon_lance/3/0/1
+[PASS] resolve tuple photon_lance/3/0/2
+[PASS] resolve tuple photon_lance/3/0/3
+[PASS] resolve tuple photon_lance/3/1/0
+[PASS] resolve tuple photon_lance/3/1/1
+[PASS] resolve tuple photon_lance/3/1/2
+[PASS] resolve tuple photon_lance/3/1/3
+[PASS] resolve tuple photon_lance/3/2/0
+[PASS] resolve tuple photon_lance/3/2/1
+[PASS] resolve tuple photon_lance/3/2/2
+[PASS] resolve tuple photon_lance/3/2/3
+[PASS] resolve tuple barrage_array/1/0/0
+[PASS] resolve tuple barrage_array/1/0/1
+[PASS] resolve tuple barrage_array/1/0/2
+[PASS] resolve tuple barrage_array/1/0/3
+[PASS] resolve tuple barrage_array/1/1/0
+[PASS] resolve tuple barrage_array/1/1/1
+[PASS] resolve tuple barrage_array/1/1/2
+[PASS] resolve tuple barrage_array/1/1/3
+[PASS] resolve tuple barrage_array/1/2/0
+[PASS] resolve tuple barrage_array/1/2/1
+[PASS] resolve tuple barrage_array/1/2/2
+[PASS] resolve tuple barrage_array/1/2/3
+[PASS] resolve tuple barrage_array/2/0/0
+[PASS] resolve tuple barrage_array/2/0/1
+[PASS] resolve tuple barrage_array/2/0/2
+[PASS] resolve tuple barrage_array/2/0/3
+[PASS] resolve tuple barrage_array/2/1/0
+[PASS] resolve tuple barrage_array/2/1/1
+[PASS] resolve tuple barrage_array/2/1/2
+[PASS] resolve tuple barrage_array/2/1/3
+[PASS] resolve tuple barrage_array/2/2/0
+[PASS] resolve tuple barrage_array/2/2/1
+[PASS] resolve tuple barrage_array/2/2/2
+[PASS] resolve tuple barrage_array/2/2/3
+[PASS] resolve tuple barrage_array/3/0/0
+[PASS] resolve tuple barrage_array/3/0/1
+[PASS] resolve tuple barrage_array/3/0/2
+[PASS] resolve tuple barrage_array/3/0/3
+[PASS] resolve tuple barrage_array/3/1/0
+[PASS] resolve tuple barrage_array/3/1/1
+[PASS] resolve tuple barrage_array/3/1/2
+[PASS] resolve tuple barrage_array/3/1/3
+[PASS] resolve tuple barrage_array/3/2/0
+[PASS] resolve tuple barrage_array/3/2/1
+[PASS] resolve tuple barrage_array/3/2/2
+[PASS] resolve tuple barrage_array/3/2/3
+[PASS] resolve tuple deflection_shield/1/0/0
+[PASS] resolve tuple deflection_shield/1/0/1
+[PASS] resolve tuple deflection_shield/1/0/2
+[PASS] resolve tuple deflection_shield/1/0/3
+[PASS] resolve tuple deflection_shield/1/1/0
+[PASS] resolve tuple deflection_shield/1/1/1
+[PASS] resolve tuple deflection_shield/1/1/2
+[PASS] resolve tuple deflection_shield/1/1/3
+[PASS] resolve tuple deflection_shield/1/2/0
+[PASS] resolve tuple deflection_shield/1/2/1
+[PASS] resolve tuple deflection_shield/1/2/2
+[PASS] resolve tuple deflection_shield/1/2/3
+[PASS] resolve tuple deflection_shield/2/0/0
+[PASS] resolve tuple deflection_shield/2/0/1
+[PASS] resolve tuple deflection_shield/2/0/2
+[PASS] resolve tuple deflection_shield/2/0/3
+[PASS] resolve tuple deflection_shield/2/1/0
+[PASS] resolve tuple deflection_shield/2/1/1
+[PASS] resolve tuple deflection_shield/2/1/2
+[PASS] resolve tuple deflection_shield/2/1/3
+[PASS] resolve tuple deflection_shield/2/2/0
+[PASS] resolve tuple deflection_shield/2/2/1
+[PASS] resolve tuple deflection_shield/2/2/2
+[PASS] resolve tuple deflection_shield/2/2/3
+[PASS] resolve tuple deflection_shield/3/0/0
+[PASS] resolve tuple deflection_shield/3/0/1
+[PASS] resolve tuple deflection_shield/3/0/2
+[PASS] resolve tuple deflection_shield/3/0/3
+[PASS] resolve tuple deflection_shield/3/1/0
+[PASS] resolve tuple deflection_shield/3/1/1
+[PASS] resolve tuple deflection_shield/3/1/2
+[PASS] resolve tuple deflection_shield/3/1/3
+[PASS] resolve tuple deflection_shield/3/2/0
+[PASS] resolve tuple deflection_shield/3/2/1
+[PASS] resolve tuple deflection_shield/3/2/2
+[PASS] resolve tuple deflection_shield/3/2/3
+[PASS] resolve tuple composite_armor/1/0/0
+[PASS] resolve tuple composite_armor/1/0/1
+[PASS] resolve tuple composite_armor/1/0/2
+[PASS] resolve tuple composite_armor/1/0/3
+[PASS] resolve tuple composite_armor/1/1/0
+[PASS] resolve tuple composite_armor/1/1/1
+[PASS] resolve tuple composite_armor/1/1/2
+[PASS] resolve tuple composite_armor/1/1/3
+[PASS] resolve tuple composite_armor/1/2/0
+[PASS] resolve tuple composite_armor/1/2/1
+[PASS] resolve tuple composite_armor/1/2/2
+[PASS] resolve tuple composite_armor/1/2/3
+[PASS] resolve tuple composite_armor/2/0/0
+[PASS] resolve tuple composite_armor/2/0/1
+[PASS] resolve tuple composite_armor/2/0/2
+[PASS] resolve tuple composite_armor/2/0/3
+[PASS] resolve tuple composite_armor/2/1/0
+[PASS] resolve tuple composite_armor/2/1/1
+[PASS] resolve tuple composite_armor/2/1/2
+[PASS] resolve tuple composite_armor/2/1/3
+[PASS] resolve tuple composite_armor/2/2/0
+[PASS] resolve tuple composite_armor/2/2/1
+[PASS] resolve tuple composite_armor/2/2/2
+[PASS] resolve tuple composite_armor/2/2/3
+[PASS] resolve tuple composite_armor/3/0/0
+[PASS] resolve tuple composite_armor/3/0/1
+[PASS] resolve tuple composite_armor/3/0/2
+[PASS] resolve tuple composite_armor/3/0/3
+[PASS] resolve tuple composite_armor/3/1/0
+[PASS] resolve tuple composite_armor/3/1/1
+[PASS] resolve tuple composite_armor/3/1/2
+[PASS] resolve tuple composite_armor/3/1/3
+[PASS] resolve tuple composite_armor/3/2/0
+[PASS] resolve tuple composite_armor/3/2/1
+[PASS] resolve tuple composite_armor/3/2/2
+[PASS] resolve tuple composite_armor/3/2/3
+[PASS] resolve tuple curvature_thruster/1/0/0
+[PASS] resolve tuple curvature_thruster/1/0/1
+[PASS] resolve tuple curvature_thruster/1/0/2
+[PASS] resolve tuple curvature_thruster/1/0/3
+[PASS] resolve tuple curvature_thruster/1/1/0
+[PASS] resolve tuple curvature_thruster/1/1/1
+[PASS] resolve tuple curvature_thruster/1/1/2
+[PASS] resolve tuple curvature_thruster/1/1/3
+[PASS] resolve tuple curvature_thruster/1/2/0
+[PASS] resolve tuple curvature_thruster/1/2/1
+[PASS] resolve tuple curvature_thruster/1/2/2
+[PASS] resolve tuple curvature_thruster/1/2/3
+[PASS] resolve tuple curvature_thruster/2/0/0
+[PASS] resolve tuple curvature_thruster/2/0/1
+[PASS] resolve tuple curvature_thruster/2/0/2
+[PASS] resolve tuple curvature_thruster/2/0/3
+[PASS] resolve tuple curvature_thruster/2/1/0
+[PASS] resolve tuple curvature_thruster/2/1/1
+[PASS] resolve tuple curvature_thruster/2/1/2
+[PASS] resolve tuple curvature_thruster/2/1/3
+[PASS] resolve tuple curvature_thruster/2/2/0
+[PASS] resolve tuple curvature_thruster/2/2/1
+[PASS] resolve tuple curvature_thruster/2/2/2
+[PASS] resolve tuple curvature_thruster/2/2/3
+[PASS] resolve tuple curvature_thruster/3/0/0
+[PASS] resolve tuple curvature_thruster/3/0/1
+[PASS] resolve tuple curvature_thruster/3/0/2
+[PASS] resolve tuple curvature_thruster/3/0/3
+[PASS] resolve tuple curvature_thruster/3/1/0
+[PASS] resolve tuple curvature_thruster/3/1/1
+[PASS] resolve tuple curvature_thruster/3/1/2
+[PASS] resolve tuple curvature_thruster/3/1/3
+[PASS] resolve tuple curvature_thruster/3/2/0
+[PASS] resolve tuple curvature_thruster/3/2/1
+[PASS] resolve tuple curvature_thruster/3/2/2
+[PASS] resolve tuple curvature_thruster/3/2/3
+[PASS] Fine = 2 distinct +1 nodes
+[PASS] Rare = 3 distinct nodes sum ranks4
+[PASS] Legendary = 4 distinct nodes sum ranks8
+[PASS] gear bonuses only target combat normal nodes +1..3
+[PASS] calibration T=T1 roll=0 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=1 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=2 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=3 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=4 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=5 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=6 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=7 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=8 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=9 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=10 allowed mk/rarity/variant
+[PASS] calibration T=T1 roll=11 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=0 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=1 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=2 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=3 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=4 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=5 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=6 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=7 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=8 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=9 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=10 allowed mk/rarity/variant
+[PASS] calibration T=T2 roll=11 allowed mk/rarity/variant
+[PASS] calibration T=T3 roll=0 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=1 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=2 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=3 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=4 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=5 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=6 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=7 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=8 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=9 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=10 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T3 roll=11 allowed mk/rarity/variant
+[PASS] T3 yields MK-II fine/rare only
+[PASS] calibration T=T4 roll=0 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=1 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=2 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=3 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=4 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=5 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=6 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=7 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=8 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=9 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=10 allowed mk/rarity/variant
+[PASS] calibration T=T4 roll=11 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=0 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=1 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=2 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=3 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=4 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=5 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=6 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=7 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=8 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=9 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=10 allowed mk/rarity/variant
+[PASS] calibration T=T5 roll=11 allowed mk/rarity/variant
+[PASS] calibration T=Legend roll=0 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=1 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=2 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=3 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=4 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=5 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=6 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=7 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=8 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=9 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=10 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] calibration T=Legend roll=11 allowed mk/rarity/variant
+[PASS] Legend data yields MK-III Legendary only
+[PASS] unlocked calibration spans four templates
+[PASS] directional template lock keeps requested template, RNG still picks allowed mk/rarity
+[PASS] invalid locked template rejected
+[PASS] equip main cannon fills matching slot
+[PASS] Fine tpl0 grants first two eligible nodes +1
+[PASS] second slot holds a second item
+[PASS] unequip returns old variant and clears slot
+[PASS] uncalibrated module ids are not in the calibrated variant catalog
+[PASS] uncalibrated module cannot be equipped
+[PASS] alchemy branch 17 normal ranks51 + 7 key
+[PASS] combat 3 trees: 156 normal/468 ranks +39 key
+[PASS] key mapping counts 3 dawn /9 star row10 /18 double-star /9 crown
+[PASS] same star token reused at 10/15/20; crowns independent of boss drops
+[PASS] 21 distinct combat vouchers
+[PASS] total 28 key items
+[PASS] normal max3, key one-step
+[PASS] new save initial level1 grants1 point
+[PASS] initial grant idempotent
+[PASS] crossing level5 grants base1 + bonus2 =3
+[PASS] reapplying same level grants zero
+[PASS] levels1..50 total = base50 + extra20 =70
+[PASS] no legacy technology conversion points or state in runtime
+[PASS] milestone points capped at10 and idempotent; design budget reaches80
+[PASS] milestone over-cap ignored
+[PASS] allocate alchemy normals deducts point per rank
+[PASS] cannot exceed rank3
+[PASS] prereqs for TK02
+[PASS] TK01 unlock consumes specific key item
+[PASS] key costs zero points and unlocks one rank
+[PASS] already unlocked key cannot be consumed again
+[PASS] missing item fails without consuming
+[PASS] unmet normal prerequisites fail even with item
+[PASS] TWK01 prereqs unmet
+[PASS] TAK01 can unlock after rank prereqs
+[PASS] TAK02 requires TAK01 unlocked plus TA05>=2
+[PASS] alchemy ranks/keys readable
+[PASS] alchemy talent ranks projection
+[PASS] combat normal allocation tracked by tree
+[PASS] row10 gated until spent>=9
+[PASS] row5 unlock spends dawn token not points
+[PASS] key has zero point cost; effective=1 when unlocked
+[PASS] spent9 unlocks row10 prerequisite
+[PASS] branch row10 consumes one star token
+[PASS] row15 consumes same branch star token and sets specialization
+[PASS] other branch specialization locked after row15 choice
+[PASS] row20 consumes third star token of same branch
+[PASS] row25 needs crown token
+[PASS] row25 ultimate consumes only crown token, zero points
+[PASS] gear capped +3 on allocated combat normals only; never boosts alchemy nodes or key nodes
+[PASS] equipping/tuning gear does not grant or consume talent points
+[PASS] gear bonus inactive on unallocated node
+[PASS] gear +3 activates once one point allocated
+[PASS] 8 carriers = 5 elite high-quality +3 boss key
+[PASS] carrier trait/code valid carrier.elite.glow
+[PASS] carrier trait/code valid carrier.elite.crystal
+[PASS] carrier trait/code valid carrier.elite.echo
+[PASS] carrier trait/code valid carrier.elite.star
+[PASS] carrier trait/code valid carrier.elite.essence
+[PASS] carrier trait/code valid carrier.boss.echo
+[PASS] carrier trait/code valid carrier.boss.heart
+[PASS] carrier trait/code valid carrier.boss.requiem
+[PASS] elite T1 guarantees high-quality core + calibration T1, no boss essence
+[PASS] elite T2 guarantees high-quality core + calibration T2, no boss essence
+[PASS] elite T3 guarantees high-quality core + calibration T3, no boss essence
+[PASS] elite T4 guarantees high-quality core + calibration T4, no boss essence
+[PASS] elite T5 guarantees high-quality core + calibration T5, no boss essence
+[PASS] elite kills do not advance boss wheel
+[PASS] duplicate eventId grants nothing and changes no state
+[PASS] empty eventId rejected
+[PASS] elite tier outside T1..T5 rejected
+[PASS] normal kill adds no unconfigured calibration drop
+[PASS] normal calibration drop is opt-in/configurable
+[PASS] boss event 0 returns exactly three exclusive grants
+[PASS] boss 0 grants equipment source + legendary calibration + independent key trait core
+[PASS] boss purposes strictly exclusive
+[PASS] boss event 1 returns exactly three exclusive grants
+[PASS] boss 1 grants equipment source + legendary calibration + independent key trait core
+[PASS] boss purposes strictly exclusive
+[PASS] boss event 2 returns exactly three exclusive grants
+[PASS] boss 2 grants equipment source + legendary calibration + independent key trait core
+[PASS] boss purposes strictly exclusive
+[PASS] boss event 3 returns exactly three exclusive grants
+[PASS] boss 3 grants equipment source + legendary calibration + independent key trait core
+[PASS] boss purposes strictly exclusive
+[PASS] boss wheel cycles 0->1->2->0 then stops at1; duplicate accepted-event count excludes it
+[PASS] bounded dedupe cache evicts oldest
+[PASS] boss essence allowed ONLY for equipment synthesis
+[PASS] boss essence cannot be used by alchemy/talent/calibration
+[PASS] boss trait core only AlchemyTrait carrier.boss.echo
+[PASS] boss trait core cannot equip/recipe/crown/calibrate/unlock
+[PASS] boss trait core only AlchemyTrait carrier.boss.heart
+[PASS] boss trait core cannot equip/recipe/crown/calibrate/unlock
+[PASS] boss trait core only AlchemyTrait carrier.boss.requiem
+[PASS] boss trait core cannot equip/recipe/crown/calibrate/unlock
+[PASS] elite core alchemy only (incl. specific recipe input), never equipment/talent/calibration: carrier.elite.glow
+[PASS] elite core alchemy only (incl. specific recipe input), never equipment/talent/calibration: carrier.elite.crystal
+[PASS] elite core alchemy only (incl. specific recipe input), never equipment/talent/calibration: carrier.elite.echo
+[PASS] elite core alchemy only (incl. specific recipe input), never equipment/talent/calibration: carrier.elite.star
+[PASS] elite core alchemy only (incl. specific recipe input), never equipment/talent/calibration: carrier.elite.essence
+[PASS] calibration data only calibration: calib.t1
+[PASS] calibration data only calibration: calib.t5
+[PASS] calibration data only calibration: calib.legend
+[PASS] all combat vouchers are talent-unlock-only ordinary items; no boss drop has talent purpose
+[PASS] crown token is talent unlock only
+[PASS] boss key cores classified as trait carriers
+[PASS] smoke board: ordinary fire adds no link + hint matched
+[PASS] link morph makes second fire piece linked -> one extra link edge with existing star
+[PASS] element tuning to wind breaks fire↔wind links
+[PASS] smoke quality: fused well-made carries 15% and board contributes
+[PASS] integration negative: boss equipment source cannot enter alchemy
+RESULT passed=446 failed=0

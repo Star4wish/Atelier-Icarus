@@ -1,0 +1,4 @@
+[Info   :   BepInEx] Loading [伊卡洛斯的炼金工房 0.1.0]
+[Error  : 伊卡洛斯的炼金工房] [IcarusAtelier] Awake failed: System.InvalidOperationException: Auto save state IcarusAtelier.PluginSaveState does not declare any [CoreSaveField] members.
+  at DSPCore.AutoSaveHandler`1[TState]..ctor (System.String modGuid, IcarusAtelier.PluginSaveState state, System.Int32 version, System.Action`2[T1,T2] migrate, System.Action`1[T] intoOtherSave) [0x00065] in <a589c024ef89461d9a18ac73aebeb9fc>:IL_0065 
+  at IcarusAtelier.IcarusAtelierPlugin.Awake () [0x00021] in <49b7944d814c4f17a58632a0292c625b>:IL_0021 

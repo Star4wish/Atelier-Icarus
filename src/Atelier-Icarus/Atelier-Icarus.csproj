@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>Atelier-Icarus</AssemblyName>
+    <RootNamespace>AtelierIcarus</RootNamespace>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Deterministic>true</Deterministic>
+    <GameDir Condition="'$(GameDir)' == ''">$(DSP_GAME_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Games\Steam\steamapps\common\Dyson Sphere Program</GameDir>
+    <GameManaged>$(GameDir)\DSPGAME_Data\Managed</GameManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Atelier-Icarus.Core\Atelier-Icarus.Core.csproj" />
+    <PackageReference Include="DysonSphereProgram.GameLibs" Version="0.10.35.29088-r.0" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+    <Reference Include="DSPCore">
+      <HintPath>$(MSBuildThisFileDirectory)refs\DSPCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(GameDir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(GameDir)\BepInEx\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(GameManaged)\UnityEngine.CoreModule.dll')">
+    <Reference Include="$(GameManaged)\UnityEngine*.dll" Exclude="$(GameManaged)\UnityEngine.UI.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

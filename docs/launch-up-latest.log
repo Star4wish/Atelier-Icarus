@@ -1,0 +1,118 @@
+
+=== DSP runtime bridge status ===
+  repo  : C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug
+  game  : C:\Games\Steam\steamapps\common\Dyson Sphere Program
+  WARN  DSPGAME.exe is not running
+  WARN  no runtime.json found (the in-game bridge has not started)
+        looked in: C:\Users\徐春明\AppData\Local\DSPBridge\runtime.json
+        looked in: C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug\tools\localappdata\DSPBridge\runtime.json
+  cfg   : C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\org.yourname.dspbridge.cfg   (present)
+
+=== log ===
+  archives: 6 file(s) under C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug\logs
+  WARN  exceptions/missing members in the log (4 line(s)); last few:
+    [Info   :   BepInEx] Loading [ErrorAnalyzer 1.3.3]
+    [Error  :   BepInEx] Could not load [BuildBarTool_RebindBuildBarCompat 0.1.0] because it has missing dependencies: org.kremnev8.plugin.RebindBuildBar
+    [Error  : Icarus II] [sidecar:err] {"ts":"2026-12-18T20:00:06.577Z","level":"error","msg":"写入 runtime.json 失败","dataDir":"C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii","errorName":"Error","errorMessage":"EPERM: operation not permitted, open 'C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii\\runtime.json'","errorStack":"Error: EPERM: operation not permitted, open 'C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii\\runtime.json'\n    at writeFileSync (node:fs:3028:20)\n    at b8i (sidecar.cjs:5141:1215)\n    at _8i (sidecar.cjs:5142:1554)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async v8i (sidecar.cjs:5163:362)","errorCode":"EPERM"}
+    [Error  : Icarus II] sidecar 准备失败：sidecar 进程提前退出（exit=1）。请查看 BepInEx 日志中 [sidecar:err] 行。
+
+  last 80 line(s) of the newest log:
+  log   : C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug\logs\LogOutput-20261219_040421-final-pid35380.log   (8281504 bytes, written 12/19/2026 04:04:20)
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1000 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1126 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1000 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1126 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1000 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1126 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1000 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1126 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1119 need=22 -> 2
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1118 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1120 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=106 item=1123 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1110 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1106 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=103 item=1000 need=20 -> 0
+[Info   :DispenserEverywhere] [DBG] [IO] Insert host=103 item=1119 want=2 -> 0 remainInc=0
+[Info   :DispenserEverywhere] [DBG] [Precalc] insert host=100 item=1126 need=20 -> 0
+[Info   :DSP Quality System] [QSystem][save] embedded quality trailer written ('TESTMD'): planets=1 buildings=0 pools=2 storages=0 splitters=0 sorters=0 bytes=265
+[Info   :Mechanical Dawn] [Worldgen] 已写入存档标记：fixedLayout=1 rareFilter=1 starCount=64 homePlanetCount=6（尾部 18 字节）。
+[Info   :DSP Runtime Bridge] [DspBridge] 已停止 HTTP 监听（OnApplicationQuit）。
+[Info   :DSP Runtime Bridge] [DspBridge] 已删除 runtime.json（进程已退出）。
+[Info   :   DSPCore] DSPCore multiplayer transport unregistered: DSPCore.NebulaAdapter.NebulaMultiplayerTransport
+[Info   :Mechanical Dawn] [PlanetResourceUi] Transpiler 已生效：原版稀有矿循环上界改为 RareLoopUpperBound()（type=15 纳入原版建行/刷新流程）。
+[Warning:  HarmonyX] AccessTools.Property: Could not find property for type System.IO.BinaryReader and name ReadInt32
+  (80 line(s) shown)
+
+=== bring up the debug environment ===
+  archived previous log: C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug\logs\LogOutput-20261219_090342-previous.log
+  launch: c:\games\steam\steam.exe -applaunch 1366540
+  waiting for DSPGAME.exe to appear (0s)
+  game is up (pid 19920), waiting for the bridge's first frame (6s)
+  game is up (pid 19920), waiting for the bridge's first frame (16s)
+  game is up (pid 19920), waiting for the bridge's first frame (26s)
+  game is up (pid 19920), waiting for the bridge's first frame (36s)
+  game is up (pid 19920), waiting for the bridge's first frame (46s)
+  game is up (pid 19920), waiting for the bridge's first frame (57s)
+  bridge is up but no save is loaded yet (67s); load a save in the game, or run without -RequireSave
+  bridge is up but no save is loaded yet (83s); load a save in the game, or run without -RequireSave
+  OK    ready after 97s: port 17890 pid 19920 gameLoaded=True unity=2022.3.62f3c1
+  archived this run's log: C:\WorkWork\DSP MOD\DSP-MPD-runtime-debug\logs\LogOutput-20261219_090519-ready-pid19920.log
+
+  the game stays running; use the MCP tools or -Mode verify / -Mode log from here.

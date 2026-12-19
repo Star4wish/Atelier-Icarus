@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "oSThI0kZaOc=",
+  "success": true,
+  "projectFilePath": "C:\\WorkWork\\DSP MOD\\Atelier-Icarus\\src\\Atelier-Icarus\\Atelier-Icarus.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\徐春明\\.nuget\\packages\\dysonsphereprogram.gamelibs\\0.10.35.29088-r.0\\dysonsphereprogram.gamelibs.0.10.35.29088-r.0.nupkg.sha512",
+    "C:\\Users\\徐春明\\.nuget\\packages\\microsoft.netframework.referenceassemblies\\1.0.2\\microsoft.netframework.referenceassemblies.1.0.2.nupkg.sha512",
+    "C:\\Users\\徐春明\\.nuget\\packages\\microsoft.netframework.referenceassemblies.net472\\1.0.2\\microsoft.netframework.referenceassemblies.net472.1.0.2.nupkg.sha512"
+  ],
+  "logs": []
+}

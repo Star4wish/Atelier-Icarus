@@ -1,0 +1,10 @@
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\bin\Release\netstandard2.0\Atelier-Icarus.Core.deps.json
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\bin\Release\netstandard2.0\Atelier-Icarus.Core.dll
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\bin\Release\netstandard2.0\Atelier-Icarus.Core.pdb
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.csproj.AssemblyReference.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.AssemblyInfoInputs.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.AssemblyInfo.cs
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.csproj.CoreCompileInputs.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.dll
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus.Core\obj\Release\netstandard2.0\Atelier-Icarus.Core.pdb

@@ -1,0 +1,3 @@
+[Info   :   BepInEx] Loading [伊卡洛斯的炼金工房 0.1.0]
+[Info   : 伊卡洛斯的炼金工房] [Atelier-Icarus] BepInEx5 + DSPCore bound guid=com.ateliericarus.mod version=0.1.0; mod=Atelier-Icarus;guid=com.ateliericarus.mod;stage=core-alpha;alchemyNormalNodes=17;alchemyKeyNodes=7;alchemyRankCapacity=51;combatNormalNodes=156;combatRankCapacity=468;combatKeyNodes=39;gearVariants=180;uncalibratedKits=5;calibrationTiers=6;traits=16;carriers=8;keyItems=28;bossEquipmentEssence=equipment-only;bossTraitCores=alchemy-only;legacyTechConversionPoints=0;bossWheel=0;acceptedLootEvents=0;saveSchema=1
+[Info   : 伊卡洛斯的炼金工房] [Atelier-Icarus] Runtime stage: CORE-ALPHA. Core rules are tested offline; player-side five-slot UI/patches and full gameplay UI are NOT yet active.

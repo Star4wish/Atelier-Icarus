@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "Atelier-Icarus.Core.Tests/1.0.0": {
+        "dependencies": {
+          "Atelier-Icarus.Core": "0.1.0"
+        },
+        "runtime": {
+          "Atelier-Icarus.Core.Tests.dll": {}
+        }
+      },
+      "Atelier-Icarus.Core/0.1.0": {
+        "runtime": {
+          "Atelier-Icarus.Core.dll": {
+            "assemblyVersion": "0.1.0.0",
+            "fileVersion": "0.1.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Atelier-Icarus.Core.Tests/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Atelier-Icarus.Core/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -1,0 +1,10 @@
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\bin\Release\Atelier-Icarus.dll
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\bin\Release\Atelier-Icarus.Core.dll
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\bin\Release\Atelier-Icarus.Core.pdb
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.csproj.AssemblyReference.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.GeneratedMSBuildEditorConfig.editorconfig
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.AssemblyInfoInputs.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.AssemblyInfo.cs
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.csproj.CoreCompileInputs.cache
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-.D63442FE.Up2Date
+C:\WorkWork\DSP MOD\Atelier-Icarus\src\Atelier-Icarus\obj\Release\Atelier-Icarus.dll
