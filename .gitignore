@@ -1,0 +1,39 @@
+# ============================================================
+#  Atelier-Icarus repository hygiene
+#  Tracked: source, embedded icon resources, tests, scripts,
+#  reason: only docs/*.md and top-level Markdown/report files.
+#  Everything below stays on the local machine.
+# ============================================================
+
+# ---- .NET build outputs ----
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.pdb
+*.binlog
+
+# ---- Local saves, test artifacts and scratch folders ----
+_saves*/
+_tmp/
+_analysis/
+_archive/
+*.dsv
+*.dspcore
+*.moddsv
+
+# ---- Raw art pipeline (Seedream originals / downloads / placeholders) ----
+# Final embedded icons live in:
+#   src/Atelier-Icarus/Assets/Icons/*.png
+#   src/Atelier-Icarus/Assets/TechIcons/*.png
+/assets/
+
+# ---- Runtime evidence, screenshots and scratch data under docs/ ----
+# Only docs/*.md is tracked; logs, screenshots and raw logs stay local.
+docs/*.png
+docs/*.log
+docs/*.txt
+docs/*.json
+docs/*.err

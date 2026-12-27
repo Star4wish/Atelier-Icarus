@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using AtelierIcarus.Core;
 
@@ -23,7 +24,7 @@ internal static class Program
     {
         var t = new Action[]
         {
-            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, TalentTests, LootTests, IntegrationSmoke
+            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, IntegrationSmoke
         };
         foreach (var test in t)
         {
@@ -205,6 +206,24 @@ internal static class Program
         var locked = CalibrationRules.Resolve(baseDef, CalibrationTier.T5, true, 2, 0, 1, 1);
         Check(locked.TemplateIndex == 2 && locked.Mark == 3 && locked.Rarity == GearRarity.Rare || locked.Rarity == GearRarity.Fine, "directional template lock keeps requested template, RNG still picks allowed mk/rarity");
         Throws<ArgumentOutOfRangeException>(() => CalibrationRules.Resolve(baseDef, CalibrationTier.T1, true, 9, 0, 0, 0), "invalid locked template rejected");
+        Check(CalibrationRules.DurationTicks(CalibrationTier.T1) == 180 && CalibrationRules.DurationTicks(CalibrationTier.T2) == 180 && CalibrationRules.DurationTicks(CalibrationTier.T3) == 240 && CalibrationRules.DurationTicks(CalibrationTier.T4) == 240 && CalibrationRules.DurationTicks(CalibrationTier.T5) == 300 && CalibrationRules.DurationTicks(CalibrationTier.Legend) == 360, "calibration durations T1..T5/Legend = 3/3/4/4/5/6s");
+        Check(!CalibrationRules.RequiresBossEquipmentEssence(CalibrationTier.T5) && CalibrationRules.RequiresBossEquipmentEssence(CalibrationTier.Legend), "only legendary calibration requires boss equipment essence");
+        var directionalTalent = new TalentState();
+        Check(!DirectionalCalibrationPolicy.IsKeyUnlocked(directionalTalent) && !DirectionalCalibrationPolicy.IsKeyUnlocked(null), "TWK02 directional calibration locked by default and null-safe");
+        directionalTalent.UnlockedKeys.Add(DirectionalCalibrationPolicy.RequiredKeyId);
+        Check(DirectionalCalibrationPolicy.IsKeyUnlocked(directionalTalent), "TWK02 recognized only after key unlock");
+        for (int tr = 0; tr < 16; tr++)
+        {
+            var directed = DirectionalCalibrationPolicy.Resolve(true, 2, baseDef, CalibrationTier.T4, tr, tr / 4, tr % 2);
+            Check(directed.TemplateIndex == 2 && directed.Variant.TemplateIndex == 2, "TWK02 direction locks selected template despite template roll " + tr);
+        }
+        var dA = DirectionalCalibrationPolicy.Resolve(true, 2, baseDef, CalibrationTier.T4, 0, 0, 0);
+        var dB = DirectionalCalibrationPolicy.Resolve(true, 2, baseDef, CalibrationTier.T4, 3, 1, 1);
+        Check(dA.TemplateIndex == dB.TemplateIndex && dA.Rarity == GearRarity.Fine && dB.Rarity == GearRarity.Rare && dA.Mark != dB.Mark, "TWK02 leaves rarity and MK random");
+        Check(DirectionalCalibrationPolicy.Resolve(false, 2, baseDef, CalibrationTier.T2, 3, 0, 1).TemplateIndex == 3, "locked TWK02 ignores selected template and keeps four-template roll");
+        Check(DirectionalCalibrationPolicy.Resolve(true, -1, baseDef, CalibrationTier.T1, 2, 0, 0).TemplateIndex == 2, "unselected directional mode remains random");
+        Check(DirectionalCalibrationPolicy.Resolve(true, 4, baseDef, CalibrationTier.T1, 1, 0, 0).TemplateIndex == 1, "invalid template selection safely falls back to random without out-of-range");
+        Throws<ArgumentOutOfRangeException>(() => CalibrationRules.Resolve(baseDef, CalibrationTier.T1, true, 4, 0, 0, 0), "raw locked template still validates 0..3");
 
         var loadout = new EquipLoadout();
         GearVariant fine; GearCatalog.TryResolve("photon_lance", 1, GearRarity.Fine, 0, out fine);
@@ -241,6 +260,12 @@ internal static class Program
         s.AddMilestonePoints(10); s.AddMilestonePoints(10);
         Check(s.TalentPoints == 80 && s.MilestonePointsGranted == 10, "milestone points capped at10 and idempotent; design budget reaches80");
         s.AddMilestonePoints(12); Check(s.TalentPoints == 80, "milestone over-cap ignored");
+        var resetState = new TalentState { TalentPoints = 10 }; resetState.AllocateAlchemyNormal("TW04", 2); resetState.AllocateAlchemyNormal("TW05", 1); resetState.AllocateCombatNormal("combat.fire.r06.c0", 1);
+        resetState.Specialization[0] = 1; resetState.UnlockedKeys.Add("TWK02"); resetState.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 2 });
+        int refunded = resetState.ResetNormalTalents();
+        Check(refunded == 4 && resetState.TalentPoints == 10 && resetState.NormalRanks.Count == 0 && resetState.Specialization.All(x => x == -1), "reset refunds ordinary allocations and clears specializations");
+        Check(resetState.IsAlchemyKeyUnlocked("TWK02") && resetState.GearBonuses.Count == 1 && resetState.EffectiveRank("TWK02") == 1 && resetState.EffectiveRank("combat.fire.r06.c0") == 0, "reset preserves unlocked keys/gear but gear cannot activate unallocated nodes");
+        Check(resetState.ResetNormalTalents() == 0 && resetState.TalentPoints == 10, "second reset refunds zero (no duplicate refund)");
 
         s = new TalentState { TalentPoints = 10 };
         Check(s.AllocateAlchemyNormal("TS01", 2) && s.AllocateAlchemyNormal("TS03", 1) && s.TalentPoints == 7, "allocate alchemy normals deducts point per rank");
@@ -289,6 +314,28 @@ internal static class Program
         Check(s.EffectiveRank("combat.fire.r06.c0") == 0, "gear bonus inactive on unallocated node");
         s.TalentPoints = 1; s.AllocateCombatNormal("combat.fire.r06.c0", 1);
         Check(s.EffectiveRank("combat.fire.r06.c0") == 4, "gear +3 activates once one point allocated");
+    }
+
+    private static void GearAssemblyTests()
+    {
+        var recipes = GearAssemblyCatalog.All;
+        Check(recipes.Count == 15, "assembly catalogue has 15 recipes = 5 bases x 3 stages");
+        Check(recipes.Select(r => r.StableKey).Distinct().Count() == 15 && recipes.Select(r => r.OutputItemId).Distinct().Count() == 15, "assembly keys and outputs unique");
+        var framed = recipes.Where(r => r.StableKey.EndsWith(".frame")).ToList();
+        var cored = recipes.Where(r => r.StableKey.EndsWith(".core")).ToList();
+        var finals = recipes.Where(r => r.StableKey.EndsWith(".module")).ToList();
+        Check(framed.Count == 5 && cored.Count == 5 && finals.Count == 5, "five frames, five control cores, five uncalibrated module recipes");
+        Check(GearCatalog.Bases.All(b => finals.Count(r => r.BaseId == b.Id) == 1 && finals.Any(r => r.OutputItemId == "gear.uncalibrated." + b.Id)), "every gear base has its final uncalibrated recipe");
+        Check(framed.All(r => r.Inputs.Count == 3 && r.Inputs.All(i => i.ItemId > 1000 && i.Count > 0)) && cored.All(r => r.Inputs.Count == 3 && r.Inputs.All(i => i.ItemId > 1000 && i.Count > 0)), "intermediate recipes consume only positive vanilla item IDs");
+        Check(finals.All(r => r.Inputs.Count == 3 && r.Inputs[0].ItemId == GearAssemblyCatalog.SymbolicFrame && r.Inputs[0].Count == 1 && r.Inputs[1].ItemId == GearAssemblyCatalog.SymbolicCore && r.Inputs[1].Count == 1 && r.Inputs[2].ItemId == GearAssemblyCatalog.Diamond && r.Inputs[2].Count == 2 && r.Seconds == 8), "final assembly = frame1 + core1 + diamond2 in 8s");
+        Check(finals.All(r => r.Source == (r.BaseId == "photon_lance" ? "v0.4-exact" : "project-completion-derived")), "main cannon marked v0.4-exact, remaining four marked completion-derived");
+        var mainFrame = recipes.Single(r => r.StableKey == "assembly.photon_lance.frame");
+        var mainCore = recipes.Single(r => r.StableKey == "assembly.photon_lance.core");
+        Check(mainFrame.Inputs.Select(i => i.ItemId + "x" + i.Count).SequenceEqual(new[] { "1101x20", "1104x10", "1105x5" }) && mainFrame.Seconds == 4, "main cannon frame exact: iron20 copper10 high-purity-silicon5, 4s");
+        Check(mainCore.Inputs.Select(i => i.ItemId + "x" + i.Count).SequenceEqual(new[] { "1301x10", "1303x2", "1106x5" }) && mainCore.Seconds == 6, "weapon control core exact: circuit-board10 processor2 titanium5, 6s");
+        Check(framed.Concat(cored).All(r => r.Source == (r.BaseId == "photon_lance" ? "v0.4-exact" : "project-completion")), "source labels distinguish documented vs completed tuning");
+        Check(framed.All(r => r.OutputItemId == "component." + r.BaseId + ".frame") && cored.All(r => r.OutputItemId == "component." + r.BaseId + ".core"), "intermediate output ids are consistent with final symbolic inputs");
+        Check(recipes.All(r => r.NameZh.Length > 0 && r.NameEn.Length > 0 && r.Seconds >= 4 && r.Seconds <= 8), "all recipes have bilingual names and sane times");
     }
 
     private static void LootTests()
@@ -364,5 +411,491 @@ internal static class Program
         var q = QualityEngine.Evaluate(req);
         Check(q.QMat == 70 && q.PRaw == 15 && q.PEffective == 15 && q.ExtraOutputNormal == 0 && q.QOut > q.QMat, "smoke quality: fused well-made carries 15% and board contributes");
         Check(!ItemUsagePolicy.CanUse(DarkFogCatalog.BossEquipmentEssenceId, ItemUsage.AlchemyRecipe), "integration negative: boss equipment source cannot enter alchemy");
+        // v1.2 native talent technology policy: base is capped by MaxLevel, temporary gear may raise effective beyond it.
+        Check(TalentTechPolicy.ManualItemCostPerLevel() == 1, "v1.2: one talent-point item per ordinary manual research level");
+        Check(TalentTechPolicy.ItemsForLevelTransition(1, 5) == 6 && TalentTechPolicy.ItemsForLevelTransition(1, 50) == 69, "v1.2 level item grants: 1->5 = 6 items, 1->50 = 69 items (plus initial 1 = 70)");
+        Check(TalentTechPolicy.ItemsForLevelTransition(5, 5) == 0 && TalentTechPolicy.ItemsForLevelTransition(5, 4) == 0 && TalentTechPolicy.ItemsForLevelTransition(5, 10) == 7, "v1.2 level item grants are idempotent/non-revoking and reward each crossed 5-multiple (5->10 = 4 normal + 1 base at 10 + 2 bonus = 7)");
+        Func<string, int> gLevel = id => id == "TS01" ? 2 : id == "TS03" ? 1 : id == "TW04" ? 2 : id == "TW05" ? 1 : id == "TA05" ? 2 : id == "TAK01" ? 1 : 0;
+        Func<string, bool> gKey = id => id == "TAK01";
+        Check(NativeTalentGate.Check("TK01", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v1.2 gate: alchemy key accepts exact rank thresholds");
+        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v1.2 gate: TWK02 requires TW04>=2 & TW05>=1");
+        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, id => id == "TW04" ? 1 : 1, gKey).StartsWith("locked=alchemy-rank;need=TW04>=2"), "v1.2 gate: TWK02 rejects rank1 TW04");
+        Check(NativeTalentGate.Check("TAK02", "alchemy", 0, 0, true, 0, -1, gLevel, id => false).StartsWith("locked=key-prerequisite;need=TAK01"), "v1.2 gate: TAK02 requires unlocked TAK01");
+        Check(NativeTalentGate.Check("combat.fire.r05", "fire", 5, 1, true, 3, -1, gLevel, gKey).StartsWith("locked=tree-points;need=4;spent=3"), "v1.2 gate: row5 key rejects only 3 spent normal levels");
+        Check(NativeTalentGate.Check("combat.fire.r05", "fire", 5, 1, true, 4, -1, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v1.2 gate: row5 key accepts 4 spent normal levels");
+        Check(NativeTalentGate.Check("CK-fire-15-0", "fire", 15, 0, true, 14, -1, gLevel, gKey).StartsWith("ok=combat-key-specialization"), "v1.2 gate: row15 key selects first unselected branch at spent14");
+        Check(NativeTalentGate.Check("combat.fire.r16.c1", "fire", 16, 1, true, 15, -1, gLevel, gKey).StartsWith("locked=branch-not-specialized"), "v1.2 gate: rows >15 reject before specialization");
+        Check(NativeTalentGate.Check("CK-fire-20-1", "fire", 20, 2, true, 19, 0, gLevel, gKey).StartsWith("locked=other-branch-selected"), "v1.2 gate: row20 other branch locked after specialization");
+        Check(NativeTalentGate.Check("CK-fire-25-1", "fire", 25, 2, true, 24, 2, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v1.2 gate: matching specialized branch row25 accepts spent24");
+        var nativeAlchemy = AlchemyTalentRanks.FromNativeProgress(id => id == "TW05" ? 2 : id == "TS01" ? 5 : 0, id => id == "TWK02");
+        Check(nativeAlchemy.TW05 == 2 && nativeAlchemy.TS01 == 5 && nativeAlchemy.TWK02 == 1 && nativeAlchemy.TW04 == 0, "v1.2 native progress adapter maps ordinary completed levels and effective key flags without legacy wallet");
+        Check(WorkshopTalentPolicy.ManagedBufferStackCap(64, 0) == 64 && WorkshopTalentPolicy.ManagedBufferStackCap(64, 5) == 104, "v1.2 TW03: managed buffer stack cap adds +8 per native rank (base64: rank0=64, rank5=104; at old cap3=88)");
+        int bp = 0, extra = 0; for (int i = 0; i < 9; i++) WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 1, true, out extra); Check(bp == 9 && extra == 0, "v1.2 TW04: rank1 auto completions 1..9 accumulate 9 points with no extra output yet");
+        WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 1, true, out extra); Check(bp == 0 && extra == 1, "v1.2 TW04: rank1 tenth automatic completion requests one extra output and deducts 10 points");
+        bp = 9; WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 2, true, out extra); Check(bp == 1 && extra == 1, "v1.2 TW04: rank2 at progress9 -> 11 requests one extra, keeps 1");
+        WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 5, false, out extra); Check(bp == 1 && extra == 0, "v1.2 TW04: manual completion neither adds nor clears automatic batch progress");
+        bp = 9; WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 15, true, out extra); Check(bp == 4 && extra == 2, "v1.2 TW04: outstanding accumulated rank points may pay multiple extras in one automatic completion (9+15 -> +2, remainder4; ranks capped externally)");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoCycleTicks(100, 1, 40) == 96 && WorkshopTalentPolicy.AutoCycleTicks(100, 5, 40) == 80, "v1.2 TW01: automatic cycle time reduces 4%/rank then floors; example minPct40 gives 100->96..80 at ranks0/1/5");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(7, 3, 40) == 6 && WorkshopTalentPolicy.AutoCycleTicks(1000, 99, 60) == 600, "v1.2 TW01: fractional result floors (7*88%=6) and configured minimum percentage clamps high ranks (min60 ->60%)");
+        Check(WorkshopTalentPolicy.AutoPower(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoPower(100, 1, 40) == 95 && WorkshopTalentPolicy.AutoPower(100, 5, 40) == 75, "v1.2 TW02: automatic power reduces 5%/rank then floors; example minPct40 gives 100->95..75 at ranks0/1/5");
+        Check(WorkshopTalentPolicy.AutoPower(39, 2, 40) == 35 && WorkshopTalentPolicy.AutoPower(1000, 99, 50) == 500, "v1.2 TW02: fractional result floors (39*90%=35) and configured minimum percentage clamps high ranks (min50 ->50%)");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(1000, 99) == 250 && WorkshopTalentPolicy.AutoPower(1000, 99) == 250 && WorkshopTalentPolicy.AutoCycleTicks(1000, 5) == 800 && WorkshopTalentPolicy.AutoPower(1000, 5) == 750, "v1.2 final TW01/TW02 config: MinTimePct=25%, MinPowerPct=25%, clamp percent then floor; base1000 rank5 gives800/750, high rank floors at250");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(1, 99) == 1 && WorkshopTalentPolicy.AutoPower(1, 99) == 1 && WorkshopTalentPolicy.AutoCycleTicks(0, 99) == 0 && WorkshopTalentPolicy.AutoPower(0, 99) == 0, "v1.2 final TW01/TW02: positive time/power always at least1 tick/1 kW even after clamp+floor; zero base stays0");
+        int attempts = 0; var blocked = WorkshopTalentPolicy.ApplyBatchCompletionTransactional(9, 5, true, () => { attempts++; return false; });
+        Check(blocked.Progress == 14 && blocked.GrantedExtraOutputs == 0 && blocked.HasUngrantedThreshold && attempts == 1, "v1.2 TW04 transactional: full output grants nothing, deducts no points, retains pending threshold14 for retry");
+        attempts = 0; var partial = WorkshopTalentPolicy.ApplyBatchCompletionTransactional(19, 15, true, () => { attempts++; return attempts <= 2; });
+        Check(partial.Progress == 14 && partial.GrantedExtraOutputs == 2 && partial.HasUngrantedThreshold && attempts == 3, "v1.2 TW04 transactional: space for only 2 extras grants2 and deducts20, retaining 14 pending points");
+        var retry = WorkshopTalentPolicy.ApplyBatchCompletionTransactional(partial.Progress, 0, true, () => true);
+        Check(retry.Progress == 4 && retry.GrantedExtraOutputs == 1 && !retry.HasUngrantedThreshold, "v1.2 TW04 transactional: retry grants the retained pending extra once without duplicate points");
+        attempts = 0; var manualTx = WorkshopTalentPolicy.ApplyBatchCompletionTransactional(9, 5, false, () => { attempts++; return true; });
+        Check(manualTx.Progress == 9 && manualTx.GrantedExtraOutputs == 0 && !manualTx.HasUngrantedThreshold && attempts == 0, "v1.2 TW04 transactional: manual completion leaves pending progress unchanged at9 and never calls output allocator");
+        var buildingA = new WorkshopBatchProgressState(9); var buildingB = new WorkshopBatchProgressState();
+        var taskA = buildingA.OnAutomaticCompletion(2, () => true);
+        var taskB = buildingB.OnManualCompletion();
+        Check(taskA.GrantedExtraOutputs == 1 && buildingA.ExportedProgress == 1 && taskB.GrantedExtraOutputs == 0 && buildingB.ExportedProgress == 0, "v1.2 TW04 per-building state: building A progress9+rank2 grants1 keeps1; independent building B manual stays0");
+        var restoredA = new WorkshopBatchProgressState(buildingA.ExportedProgress);
+        for (int i = 0; i < 4; i++) restoredA.OnAutomaticCompletion(2, () => true);
+        var finalA = restoredA.OnAutomaticCompletion(2, () => true);
+        Check(buildingA.ExportedProgress == 1 && restoredA.ExportedProgress == 1 && finalA.GrantedExtraOutputs == 1, "v1.2 TW04 per-building persistence DTO: restore A progress1 then five more rank2 completions -> 1,3,5,7,9,11 grants1 back to1; original snapshot untouched");
+        Check(NativeTalentEffectiveRanks.CombatNormal(5, 5, 2) == 7 && NativeTalentEffectiveRanks.CombatNormal(1, 5, 2) == 3, "v1.2 effective rank: combat base5+gear2 -> 7 (temporary over MaxLevel), base1+gear2 -> 3");
+        Check(NativeTalentEffectiveRanks.CombatNormal(5, 5, 5) == 8 && NativeTalentEffectiveRanks.CombatNormal(5, 5, -4) == 5 && NativeTalentEffectiveRanks.CombatNormal(9, 5, 3) == 8, "v1.2 effective rank: gear total clamps +3 (base5 -> max8), negative ignored, native base clamped to MaxLevel before gear");
+        Check(NativeTalentEffectiveRanks.CombatNormal(0, 5, 3) == 0 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(5, 5) == 5 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(99, 5) == 5, "v1.2 effective rank: unstudied combat node cannot be activated by gear; alchemy/no-gear ordinary ignores equipment and clamps to MaxLevel");
+        Check(NativeTalentEffectiveRanks.Key(true) == 1 && NativeTalentEffectiveRanks.Key(false) == 0, "v1.2 effective rank: key nodes binary effective unlock, never numeric gear bonus");
+        const string gearProbe = "combat.fire.r06.c0"; var loadout = new EquipLoadout(); var probes = GearCatalog.Variants.Where(v => v.Bonuses.Any(b => b.NodeId == gearProbe)).GroupBy(v => v.Slot).Select(g => g.First()).ToList();
+        foreach (var pv in probes) loadout.Equip(pv);
+        var gearSums = loadout.ComputeNodeBonuses(); int rawGear; gearSums.TryGetValue(gearProbe, out rawGear);
+        int expectedEffective = rawGear > 0 ? 1 + Math.Min(3, rawGear) : 1;
+        var nativeMap = new Dictionary<string, int> { [gearProbe] = 1, ["combat.fire.r02.common"] = 0, ["combat.survival.r05.common"] = 5 }; var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(nativeMap.Keys, id => nativeMap[id], gearSums);
+        Check(probes.Count > 0 && rawGear > 0 && combatTable[gearProbe] == expectedEffective && combatTable["combat.fire.r02.common"] == 0 && combatTable["combat.survival.r05.common"] == 5, "v1.2 effective table: real GearCatalog probe has positive bonus; cap per-node applies only to studied combat normal; unstudied remains0");
+        var stripped = new EquipLoadout(); var strippedSums = stripped.ComputeNodeBonuses();
+        Check(NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 5, gearSums) == 5 + Math.Min(3, rawGear) && NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 5, strippedSums) == 5, "v1.2 effective table: equip bonus raises studied base5, empty loadout restores base5 without changing base");
+        Check(TalentExperienceLedger.TotalExperienceForLevel(1) == 0 && TalentExperienceLedger.TotalExperienceForLevel(2) == 100 && TalentExperienceLedger.TotalExperienceForLevel(3) == 235, "v1.3 XP curve migrated from Dot: L1=0,L2=100,L3=235");
+        Check(TalentExperienceLedger.LevelForExperience(0) == 1 && TalentExperienceLedger.LevelForExperience(99) == 1 && TalentExperienceLedger.LevelForExperience(100) == 2 && TalentExperienceLedger.LevelForExperience(234) == 2 && TalentExperienceLedger.LevelForExperience(235) == 3, "v1.3 XP levels: thresholds100/235 advance exactly one level");
+        int xpCap = TalentExperienceLedger.TotalExperienceForLevel(50);
+        Check(xpCap > 0 && TalentExperienceLedger.LevelForExperience(xpCap) == 50 && TalentExperienceLedger.LevelForExperience(xpCap + 999999) == 50 && TalentExperienceLedger.AddExperienceClamped(xpCap - 5, 100) == xpCap, "v1.3 XP capped at level50 total; overflow awards clamp without overflow");
+        var vb = VoucherTransitionCatalog.All;
+        Check(vb.Count == 28 && vb.Select(r => r.OutputItemId).Distinct(StringComparer.Ordinal).Count() == 28 && vb.Select(r => r.StableKey).Distinct(StringComparer.Ordinal).Count() == 28, "B transitional voucher catalog: 28 recipes, 28 unique stable keys and 28 distinct voucher outputs");
+        Check(vb.All(r => r.Inputs.Count > 0 && r.Inputs.All(i => (i.VanillaItemId == 0 || (i.VanillaItemId >= 1101 && i.VanillaItemId <= 1402)) && (i.VanillaItemId == 0) == !string.IsNullOrEmpty(i.LocalItemKey) && i.Count > 0) && r.Seconds > 0), "B transitional voucher catalog: every recipe has positive provisional native-material or local-key inputs and seconds");
+        Check(vb.Count(r => r.RequiresQualityCap999Tech) == 9 && vb.Count(r => r.ResearchUnlockConsumesRareVariant) == 1 && vb.Single(r => r.ResearchUnlockConsumesRareVariant).OutputItemId == "key.alch.calibration_prism" && vb.Single(r => r.RequiresFixedEliteFogCores).OutputItemId == "key.alch.fusion_codex", "B transitional voucher catalog: all 9 crowns require quality-cap999 tech; prism uses rare-variant research material (not a persisted recipe gate)");
+        var codexCore = vb.Single(r => r.OutputItemId == "key.alch.fusion_codex");
+        Check(codexCore.Inputs.Any(i => i.LocalItemKey == "carrier.elite.echo" && i.Count == 1) && codexCore.Inputs.Any(i => i.LocalItemKey == "carrier.elite.crystal" && i.Count == 1), "B transitional fusion codex uses existing self-made elite carriers: carrier.elite.echo(T3) and carrier.elite.crystal(T2), no new items or icons required");
+        Check(AlchemyQualityCapPolicy.Resolve(false) == 100 && AlchemyQualityCapPolicy.Resolve(true) == 999 && AlchemyQualityCapPolicy.Clamp(999, false) == 100 && AlchemyQualityCapPolicy.Clamp(999, true) == 999 && AlchemyQualityCapPolicy.Clamp(1234, true) == 999 && AlchemyQualityCapPolicy.Clamp(-5, true) == 0, "v1.3 alchemy quality cap: 100 before quality-cap tech, 999 after; calculated quality clamps to active cap");
+        bool capGate = false; try { AlchemyQualityCapPolicy.RequireQualityCap999(false, "crown-craft"); } catch (InvalidOperationException) { capGate = true; }
+        Check(capGate && vb.Where(r => r.RequiresQualityCap999Tech).All(r => r.OutputItemId.StartsWith("key.combat.", StringComparison.Ordinal) && r.OutputItemId.EndsWith(".crown", StringComparison.Ordinal)), "v1.3 quality-cap999 gate rejects locked crown action; all 9 marked crown recipes are combat crown vouchers, not stack or proliferator points");
+        bool capUnlockedAllowed = true; try { AlchemyQualityCapPolicy.RequireQualityCap999(true, "crown-craft"); } catch (Exception) { capUnlockedAllowed = false; }
+        Check(AlchemyQualityCapPolicy.BaseCap == 100 && AlchemyQualityCapPolicy.UnlockedCap == 999 && capUnlockedAllowed && AlchemyQualityCapPolicy.Clamp(180, false) == 100 && AlchemyQualityCapPolicy.Clamp(180, true) == 180 && AlchemyQualityCapPolicy.Clamp(1000, true) == 999, "v1.4 quality-cap999 tech policy: 100 before completion, 999 after; gate allows completed action and clamps 180/1000 correctly");
+        var capProbeBoard = new BoardAnalysis { Filled = new int[6], HintMatches = new int[6], LinkEdges = new int[6], FilledTotal = 0, FullRows = 0, FullCols = 0, UsableCells = 25 };
+        int qLocked = QualityEngine.Evaluate(new QualityRequest { Materials = new List<MaterialPortion> { new MaterialPortion(180) }, Board = capProbeBoard, QualityCap = 100 }).QOut;
+        int qUnlocked = QualityEngine.Evaluate(new QualityRequest { Materials = new List<MaterialPortion> { new MaterialPortion(180) }, Board = capProbeBoard, QualityCap = AlchemyQualityCapPolicy.Resolve(true) }).QOut;
+        Check(qLocked == 100 && qUnlocked == 180, "v1.4 quality engine probe: material180 clamps to 100 under base cap and stays 180 under resolved 999 cap");
+        var prismSpec = vb.Single(r => r.OutputItemId == "key.alch.calibration_prism");
+        Check(prismSpec.ResearchUnlockConsumesRareVariant && prismSpec.UnlockTechStableKey == CalibrationPrismResearchPolicy.TechStableKey && prismSpec.ResearchCostItemStableKey == CalibrationPrismResearchPolicy.CostItemStableKey && CalibrationPrismResearchPolicy.PrismRecipeStableKey == prismSpec.StableKey && CalibrationPrismResearchPolicy.PrismOutputItemKey == prismSpec.OutputItemId, "v1.4 calibration prism research gate: prism recipe is bound to the research tech and its rare-variant cost item, no other recipe carries that gate");
+        GearVariant prismCostVariant;
+        bool prismCostVariantOk = GearCatalog.TryGet(CalibrationPrismResearchPolicy.CostItemStableKey, out prismCostVariant) && prismCostVariant.Rarity == GearRarity.Rare && prismCostVariant.Mark == CalibrationPrismResearchPolicy.CostMark && prismCostVariant.TemplateIndex == CalibrationPrismResearchPolicy.CostTemplate && prismCostVariant.Base.Id == CalibrationPrismResearchPolicy.CostBaseId && CalibrationPrismResearchPolicy.IsExpectedCostItem(CalibrationPrismResearchPolicy.CostItemStableKey) && !CalibrationPrismResearchPolicy.IsExpectedCostItem("gear.photon_lance.mk1.fine.tpl0");
+        Check(prismCostVariantOk && CalibrationPrismResearchPolicy.ResearchCostCount(CalibrationPrismResearchPolicy.HashNeeded, CalibrationPrismResearchPolicy.CostItemPoints) == CalibrationPrismResearchPolicy.ResearchCostItemCount && CalibrationPrismResearchPolicy.ResearchCostItemCount == 1 && CalibrationPrismResearchPolicy.PreferredTechId == 9220 && CalibrationPrismResearchPolicy.MaxLevel == 1, "v1.4 prism research cost: real Rare variant gear.photon_lance.mk1.rare.tpl0 resolves; 120 hash * 30 points / 3600 = exactly 1 real item; tech id 9220 max1");
+        Check(CalibrationPrismResearchPolicy.RecipeLockedUntilResearch(false) && !CalibrationPrismResearchPolicy.RecipeLockedUntilResearch(true) && vb.Where(r => r.ResearchUnlockConsumesRareVariant).All(r => r.UnlockTechStableKey == CalibrationPrismResearchPolicy.TechStableKey && r.ResearchCostItemStableKey == CalibrationPrismResearchPolicy.CostItemStableKey), "v1.4 prism research gate: recipe locked before research completion and unlocked afterwards via native TechState only; exactly one flagged recipe");
+        bool rejectsNonCombat = false; try { NativeTalentEffectiveRanks.ForCombatNode("TW04", 5, gearSums); } catch (ArgumentException) { rejectsNonCombat = true; }
+        Check(rejectsNonCombat, "v1.2 effective table: non-combat-normal node rejected so alchemy/key can never receive combat gear bonuses");
+        var ledger = new WorkshopBatchLedger(); var la = ledger.OnAutomaticCompletion("building-A", 12, () => true); ledger.OnManualCompletion("building-B");
+        var snap = ledger.ExportSnapshot(); var reloadedLedger = WorkshopBatchLedger.FromSnapshot(snap); var lb = reloadedLedger.OnAutomaticCompletion("building-B", 9, () => true);
+        Check(la.GrantedExtraOutputs == 1 && la.Progress == 2 && snap["building-A"] == 2 && snap["building-B"] == 0 && lb.Progress == 9 && lb.GrantedExtraOutputs == 0 && reloadedLedger.ExportSnapshot()["building-A"] == 2, "v1.2 TW04 ledger: A rank12 grants1+rem2, B manual0 isolated; export/reload preserves2/0, B gains9 without affecting A");
+        bool invalidKey = false; try { ledger.GetOrCreate("  "); } catch (ArgumentException) { invalidKey = true; }
+        Check(invalidKey && ledger.Remove("building-B") && !ledger.ExportSnapshot().ContainsKey("building-B"), "v1.2 TW04 ledger: blank building key rejected and removed building has no exported progress");
+        var cm = NativeCombatModifiers.Evaluate(new Dictionary<string, int> {
+            ["combat.fire.r01.common"] = 8, ["combat.fire.r02.common"] = 5, ["combat.fire.r03.common"] = 3, ["combat.fire.r04.common"] = 2,
+            ["combat.survival.r01.common"] = 4, ["combat.survival.r02.common"] = 5, ["combat.survival.r03.common"] = 2, ["combat.survival.r04.common"] = 6,
+            ["combat.mobility.r01.common"] = 8, ["combat.mobility.r02.common"] = 4, ["combat.mobility.r03.common"] = 3, ["combat.mobility.r04.common"] = 8,
+            ["combat.fire.r01.c0"] = 99, ["TW05"] = 5 });
+        Check(cm.WeaponDamagePct == 32 && cm.WeaponEnergyCostPct == -25 && cm.WeaponFireRatePct == 9 && cm.WeaponRangePct == 10, "v1.2 common combat modifiers: fire damage/cost/rate/range use effective rank incl gear override (e.g effective8*4=32)");
+        Check(cm.MaxHpPct == 20 && cm.ShieldCapacityPct == 30 && cm.ShieldRechargePct == 12 && cm.DamageTakenPct == -12 && cm.WalkSpeedPct == 32 && cm.FlightSpeedPct == 16 && cm.WarpSpeedPct == 9 && cm.MoveEnergyCostPct == -40, "v1.2 common combat modifiers: survival/mobility totals exact; non-common/key/alchemy ids ignored");
+        var cmEmpty = NativeCombatModifiers.Evaluate(null);
+        Check(NativeCombatModifiers.PerRankEffects.Count == 12 && cmEmpty.WeaponDamagePct == 0 && cmEmpty.MoveEnergyCostPct == 0, "v1.2 common combat modifiers: exactly 12 mapped terms and null effective ranks produce zero modifiers");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(5, 5, 2) == 7, "v1.2: cap5 node with gear+2 has effective rank7 while equipped");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(5, 5, 0) == 5, "v1.2: removing gear returns effective rank to base5");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(3, 5, 9) == 6 && TalentTechPolicy.EffectiveCombatNormalRank(3, 5, -2) == 3, "v1.2: gear contribution clamps to +0..+3 independently of base");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(0, 5, 3) == 0, "v1.2: gear cannot activate unresearched native technology");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(9, 5, 0) == 5, "v1.2: base research beyond MaxLevel is clamped before temporary bonus");
+        Check(TalentTechPolicy.EffectiveAlchemyNormalRank(5, 5) == 5 && TalentTechPolicy.EffectiveAlchemyNormalRank(0, 5) == 0, "v1.2: alchemy ordinary ranks use native base only and ignore gear");
+    }
+
+    private static void WorkshopTests()
+    {
+        int rem;
+        var inv = new AlchemyInventory();
+        int added = inv.Add(new AlchemyStack("item.a", 30, 50, new[] { "quality" }), 100, out rem);
+        Check(added == 30 && rem == 0 && inv.StackKinds == 1 && inv.GetCount("item.a", 50, new[] { "quality" }) == 30, "v1.7 workshop inventory: first stack added");
+        added = inv.Add(new AlchemyStack("item.a", 20, 50, new[] { "quality" }), 100, out rem);
+        Check(added == 20 && inv.StackKinds == 1 && inv.GetCount("item.a", 50, new[] { "quality" }) == 50, "v1.7 workshop inventory: same item+quality+trait set merges");
+        added = inv.Add(new AlchemyStack("item.a", 5, 51, new[] { "quality" }), 100, out rem);
+        Check(added == 5 && inv.StackKinds == 2, "v1.7 workshop inventory: different quality stays a separate stack");
+        added = inv.Add(new AlchemyStack("item.a", 5, 50, new[] { "quality-plus", "quality" }), 100, out rem);
+        Check(added == 5 && inv.StackKinds == 3 && inv.GetCount("item.a", 50, new[] { "quality", "quality-plus" }) == 5, "v1.7 workshop inventory: different trait set separate; trait order canonical");
+        added = inv.Add(new AlchemyStack("item.a", 60, 50, new[] { "quality" }), 100, out rem);
+        Check(added == 50 && rem == 10 && inv.GetCount("item.a", 50, new[] { "quality" }) == 100, "v1.7 workshop inventory: per-key cap merges 50 and returns remainder 10");
+        var capInv = new AlchemyInventory();
+        capInv.Add(new AlchemyStack("item.b", 10, 80, new string[0]), 18, out rem);
+        capInv.Add(new AlchemyStack("item.b", 12, 80, new string[0]), 18, out rem);
+        Check(capInv.GetCount("item.b", 80, new string[0]) == 18 && rem == 4, "v1.7 workshop inventory: TW03-style cap 18 yields 18 with remainder 4");
+        Check(!inv.TryConsume("item.a", 50, new[] { "quality" }, 101) && inv.GetCount("item.a", 50, new[] { "quality" }) == 100, "v1.7 workshop inventory: failed consume leaves count untouched");
+        bool consumed = inv.TryConsume("item.a", 50, new[] { "quality" }, 40) && inv.GetCount("item.a", 50, new[] { "quality" }) == 60;
+        Check(consumed, "v1.7 workshop inventory: consume only the exact item+quality+trait identity");
+
+        Func<AlchemyInventory> newEngineInventory = () =>
+        {
+            var i = new AlchemyInventory(); int r;
+            i.Add(new AlchemyStack("carrier.elite.echo", 5, 80, new[] { "mist_echo" }), 100, out r);
+            i.Add(new AlchemyStack("carrier.elite.crystal", 3, 70, new[] { "mist_crystal" }), 100, out r);
+            i.Add(new AlchemyStack("mat.boss.essence", 4, 60, new string[0]), 100, out r);
+            return i;
+        };
+        Func<AlchemySynthesisRequest> buildReq = () => new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.recipe",
+            ProductItemId = "workshop.test.product",
+            Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                new AlchemyMaterialUse { Id = "m2", ItemId = "mat.boss.essence", Quality = 60, Traits = new List<string>() },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 1 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+            },
+            BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        var engineInv = newEngineInventory();
+        var res = AlchemyWorkshopEngine.Execute(engineInv, buildReq());
+        var refBoard = new SynthesisBoard(PanelTemplate.Standard(3));
+        refBoard.Place("p0", ComponentPiece.Parse("5200000000"), 0, false, 0, 0);
+        refBoard.Place("p1", ComponentPiece.Parse("5200000000"), 0, false, 0, 1);
+        refBoard.Place("p2", ComponentPiece.Parse("1100000000"), 0, false, 1, 0);
+        var refRes = TraitResolver.Resolve(new[] { "mist_echo", "mist_crystal" }, 3, 1);
+        var refQe = QualityEngine.Evaluate(new QualityRequest
+        {
+            Materials = new List<MaterialPortion> { new MaterialPortion(80, 2), new MaterialPortion(70, 1) }, Board = refBoard.Analyze(),
+            Talents = new AlchemyTalentRanks(), FinalTraits = refRes.FinalTraits, FusionCount = refRes.FusionCount, CatalystActive = false, CatalystTableBonus = 0,
+            DarkFogIngredientUsed = true, QualityCap = 100, Tuning = QualityTuning.Default,
+        });
+        Check(res.Success && res.Quality == refQe.QOut && res.OutputCount == 1 + refQe.ExtraOutputTotal && res.ExtraOutputs == refQe.ExtraOutputTotal && res.FusionCount == 0
+            && res.FinalTraits.SequenceEqual(new[] { "mist_crystal", "mist_echo" }), "v1.7 workshop engine: deterministic manual synthesis matches independent QualityEngine (placed materials quality/traits, fog ingredient flag, extra outputs)");
+        Check(engineInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 3 && engineInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 2
+            && engineInv.GetCount("mat.boss.essence", 60, new string[0]) == 4 && engineInv.GetCount("workshop.test.product", res.Quality, res.FinalTraits) == res.OutputCount,
+            "v1.7 workshop engine: consumes 2+1 placed pieces across identities, unused material untouched, product enters self-managed inventory");
+        var res2 = AlchemyWorkshopEngine.Execute(engineInv, buildReq());
+        Check(res2.Success && res2.Quality == res.Quality && res2.FinalTraits.SequenceEqual(res.FinalTraits)
+            && engineInv.GetCount("workshop.test.product", res.Quality, res.FinalTraits) == 2 * res.OutputCount
+            && engineInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1 && engineInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 1,
+            "v1.7 workshop engine: repeated identical craft merges product by item+quality+trait set and consumes second batch");
+        var resFail = AlchemyWorkshopEngine.Execute(engineInv, buildReq());
+        Check(!resFail.Success && resFail.Error.StartsWith("insufficient_inventory", StringComparison.Ordinal) && engineInv.GetCount("workshop.test.product", res.Quality, res.FinalTraits) == 2 * res.OutputCount && engineInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1,
+            "v1.7 workshop engine: insufficient inventory fails transactionally and leaves product/material counts unchanged");
+
+        var inv0 = newEngineInventory(); var inv1 = newEngineInventory();
+        var reqTw0 = buildReq(); reqTw0.QualityCap = 999; reqTw0.Talents = new AlchemyTalentRanks();
+        var reqTw1 = buildReq(); reqTw1.QualityCap = 999; reqTw1.Talents = new AlchemyTalentRanks { TW05 = 1 };
+        var rTw0 = AlchemyWorkshopEngine.Execute(inv0, reqTw0); var rTw1 = AlchemyWorkshopEngine.Execute(inv1, reqTw1);
+        Check(rTw0.Success && rTw1.Success && rTw1.Quality == rTw0.Quality + 2 && rTw0.Quality < 999, "v1.7 workshop engine: TW05 effective rank1 adds +2 quality before cap (same request, cap999)");
+
+        Func<AlchemyInventory> newTraitInv = () =>
+        {
+            var i = new AlchemyInventory(); int r; var traits = new[] { "quality", "quality-plus-plus", "mist_glow", "mist_crystal" };
+            foreach (var t in traits) i.Add(new AlchemyStack("mat.t4", 1, 60, new[] { t }), 100, out r);
+            return i;
+        };
+        Func<AlchemyTalentRanks, AlchemySynthesisRequest> traitReq = talents => new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.traits", ProductItemId = "workshop.test.traitproduct", Panel = PanelTemplate.Standard(3),
+            Materials = new[] { "quality", "quality-plus-plus", "mist_glow", "mist_crystal" }.Select((t, idx) => new AlchemyMaterialUse { Id = "t" + idx, ItemId = "mat.t4", Quality = 60, Traits = new List<string> { t } }).ToList(),
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "t0", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "t1", PieceCode = "1100000000", Row = 0, Col = 1 },
+                new AlchemyPlacement { MaterialId = "t2", PieceCode = "1100000000", Row = 1, Col = 0 },
+                new AlchemyPlacement { MaterialId = "t3", PieceCode = "1100000000", Row = 1, Col = 1 },
+            },
+            BaseStackCap = 100, QualityCap = 999, Talents = talents,
+        };
+        var tr3 = AlchemyWorkshopEngine.Execute(newTraitInv(), traitReq(new AlchemyTalentRanks()));
+        var tr4 = AlchemyWorkshopEngine.Execute(newTraitInv(), traitReq(new AlchemyTalentRanks { TAK01 = 1 }));
+        Check(tr3.Success && tr3.TraitSelectionTruncated && tr3.FinalTraits.Count == 3 && tr4.Success && !tr4.TraitSelectionTruncated && tr4.FinalTraits.Count == 4,
+            "v1.7 workshop engine: trait distinction cap defaults to 3 (truncation flagged) and TAK01 raises it to 4");
+
+        var tkReqLocked = traitReq(new AlchemyTalentRanks());
+        tkReqLocked.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.ElementTuning, PlacementIndex = 0, Element = ElementCode.Fire } };
+        var tkLocked = AlchemyWorkshopEngine.Execute(newTraitInv(), tkReqLocked);
+        var tkReqOpen = traitReq(new AlchemyTalentRanks { TK01 = 1 });
+        tkReqOpen.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.ElementTuning, PlacementIndex = 0, Element = ElementCode.Fire } };
+        var tkOpen = AlchemyWorkshopEngine.Execute(newTraitInv(), tkReqOpen);
+        var morphLocked = traitReq(new AlchemyTalentRanks());
+        morphLocked.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.LinkMorph, PlacementIndex = 0 } };
+        var morphLockedRes = AlchemyWorkshopEngine.Execute(newTraitInv(), morphLocked);
+        Check(!tkLocked.Success && tkLocked.Error == "TK01_locked" && tkOpen.Success && !morphLockedRes.Success && morphLockedRes.Error == "TK02_locked",
+            "v1.7 workshop engine: explicit planOps require native TK01/TK02 unlocks; locked ops fail without mutation");
+
+        Func<AlchemySynthesisRequest> autoReq = () => new AlchemySynthesisRequest
+        {
+            RecipeKey = "auto.test", ProductItemId = "workshop.auto.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 1 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+            },
+            BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        Throws<InvalidOperationException>(() => AlchemyScheme.Capture(autoReq(), false, 5, 500), "v1.8 auto scheme: capture requires native TWK01 unlock");
+        var scheme = AlchemyScheme.Capture(autoReq(), true, 5, 500);
+        byte[] schemeBytes; using (var ws = new MemoryStream()) { using (var w = new BinaryWriter(ws)) scheme.WriteTo(w); schemeBytes = ws.ToArray(); }
+        AlchemyScheme readScheme; using (var rs = new MemoryStream(schemeBytes)) using (var r = new BinaryReader(rs)) readScheme = AlchemyScheme.ReadFrom(r);
+        Check(readScheme.RecipeKey == "auto.test" && readScheme.ProductItemId == "workshop.auto.product" && readScheme.Panel.Width == 3 && readScheme.Materials.Count == 2
+            && readScheme.Materials[0].Traits.SequenceEqual(new[] { "mist_echo" }) && readScheme.Materials[0].Quality == 80 && readScheme.Placements.Count == 3 && readScheme.BaseCycleTicks == 5 && readScheme.BaseCyclePower == 500,
+            "v1.8 auto scheme: binary roundtrip preserves panel/materials/traits/placements/base ticks/power");
+        var replay = readScheme.ToRequest(new AlchemyTalentRanks { TW05 = 1 }, 999);
+        Check(replay.RecipeKey == "auto.test" && replay.QualityCap == 999 && replay.Talents.TW05 == 1 && replay.Materials.Count == 2 && replay.Placements.Count == 3,
+            "v1.8 auto scheme: ToRequest replays explicit placements with fresh snapshot talents/quality cap");
+        Func<AlchemyInventory> autoInv = () => { var i = new AlchemyInventory(); int rr; i.Add(new AlchemyStack("carrier.elite.echo", 10, 80, new[] { "mist_echo" }), 100, out rr); i.Add(new AlchemyStack("carrier.elite.crystal", 5, 70, new[] { "mist_crystal" }), 100, out rr); return i; };
+        var ai = autoInv();
+        var noPow = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, false, 0, 0, 0);
+        Check(!noPow.Success && !noPow.CycleCompleted && noPow.Error == "no_power" && noPow.ProgressTicks == 0 && !noPow.InProgress && ai.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 10,
+            "v1.8 auto cycle: no power holds without progress or consumption");
+        var lockedAuto = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, false, true, 0, 0, 0);
+        Check(!lockedAuto.Success && lockedAuto.Error == "TWK01_locked" && lockedAuto.ProgressTicks == 0, "v1.8 auto cycle: locked TWK01 refuses auto replay");
+        var a1 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, 0, 0);
+        var a2 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a1.ProgressTicks, a1.Tw04Progress);
+        var a3 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a2.ProgressTicks, a2.Tw04Progress);
+        var a4 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a3.ProgressTicks, a3.Tw04Progress);
+        var a5 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a4.ProgressTicks, a4.Tw04Progress);
+        Check(!a1.Success && a1.InProgress && a1.ProgressTicks == 1 && !a2.Success && a2.ProgressTicks == 2 && !a3.Success && a3.ProgressTicks == 3 && !a4.Success && a4.ProgressTicks == 4,
+            "v1.8 auto cycle: fixed base ticks accumulate deterministically (TW01/TW02 not applied)");
+        Check(a5.Success && a5.CycleCompleted && a5.ProgressTicks == 0 && a5.Synthesis.Success && a5.Tw04Progress == 0 && a5.Tw04Granted == 0 && a5.Synthesis.Quality == 90
+            && ai.GetCount("workshop.auto.product", 90, a5.Synthesis.FinalTraits) == a5.Synthesis.OutputCount && ai.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 8
+            && ai.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 4,
+            "v1.8 auto cycle: completion replays scheme transactionally, consumes placed materials and adds normal product; TWK01 only");
+        var ai2 = autoInv(); int pTicks = 0, twp = 0; AlchemyAutoCycleOutcome last = null; AlchemySynthesisResult lastSyn = null; int completions = 0, grantedTotal = 0;
+        for (int step = 0; step < 12; step++)
+        {
+            last = AlchemyAutoCycleEngine.Advance(ai2, scheme, new AlchemyTalentRanks(), 100, true, true, 5, pTicks, twp);
+            pTicks = last.ProgressTicks; twp = last.Tw04Progress;
+            if (last.Success) { completions++; grantedTotal += last.Tw04Granted; lastSyn = last.Synthesis; }
+        }
+        Check(completions == 2 && grantedTotal == 1 && twp == 0 && lastSyn != null && ai2.GetCount("workshop.auto.product", lastSyn.Quality, lastSyn.FinalTraits) == 2 * lastSyn.OutputCount + 1
+            && ai2.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 6 && ai2.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 3,
+            "v1.8 auto cycle TW04: each auto completion accrues rank points, 10-point threshold grants one extra product and deducts 10; product count = 2*normal + 1");
+        var ai3 = new AlchemyInventory(); int rr3; ai3.Add(new AlchemyStack("carrier.elite.echo", 3, 80, new[] { "mist_echo" }), 100, out rr3); ai3.Add(new AlchemyStack("carrier.elite.crystal", 2, 70, new[] { "mist_crystal" }), 100, out rr3);
+        pTicks = 0; twp = 0; int comp3 = 0; last = null;
+        for (int step = 0; step < 12; step++)
+        {
+            last = AlchemyAutoCycleEngine.Advance(ai3, scheme, new AlchemyTalentRanks(), 100, true, true, 5, pTicks, twp);
+            pTicks = last.ProgressTicks; twp = last.Tw04Progress;
+            if (last.Success) comp3++;
+        }
+        Check(comp3 == 1 && last != null && !last.Success && last.HeldWaiting && last.Error.StartsWith("insufficient_inventory", StringComparison.Ordinal) && pTicks == 5
+            && ai3.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1 && ai3.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 1,
+            "v1.8 auto cycle: insufficient materials hold completed tick progress and do not consume remaining materials");
+        var tightReq = autoReq(); tightReq.BaseStackCap = 1;
+        var tightScheme = AlchemyScheme.Capture(tightReq, true, 1, 0);
+        var ai4 = autoInv();
+        var fullTw = AlchemyAutoCycleEngine.Advance(ai4, tightScheme, new AlchemyTalentRanks(), 100, true, true, 5, 0, 5);
+        int ai4Product = fullTw.Synthesis == null ? -1 : ai4.GetCount("workshop.auto.product", fullTw.Synthesis.Quality, fullTw.Synthesis.FinalTraits);
+        Check(fullTw.Success && fullTw.CycleCompleted && fullTw.Tw04Granted == 0 && fullTw.Tw04Progress == 10 && fullTw.Tw04HasUngrantedThreshold && ai4Product == 1
+            && ai4.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 8 && ai4.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 4,
+            "v1.8 auto cycle TW04: product storage full blocks the extra grant, retains >=10 progress and still commits normal product once");
+        var fullHold = AlchemyAutoCycleEngine.Advance(ai4, tightScheme, new AlchemyTalentRanks(), 100, true, true, 5, 0, 10);
+        Check(!fullHold.Success && fullHold.HeldWaiting && fullHold.Error == "output_storage_full" && fullHold.ProgressTicks == 1 && fullHold.Tw04Progress == 10
+            && ai4.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 8 && ai4.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 4 && ai4Product == 1,
+            "v1.8 auto cycle: full product storage holds a completed cycle without consuming materials or losing TW04 threshold");
+        var ai5 = autoInv();
+        var m1 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, true, 0, 0, 0);
+        var m2 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, true, 0, m1.ProgressTicks, m1.Tw04Progress);
+        var mOff = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, false, 0, m2.ProgressTicks, m2.Tw04Progress);
+        var mOff2 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, false, 0, mOff.ProgressTicks, mOff.Tw04Progress);
+        var m3 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, true, 0, mOff2.ProgressTicks, mOff2.Tw04Progress);
+        var m4 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, true, 0, m3.ProgressTicks, m3.Tw04Progress);
+        var m5 = AlchemyAutoCycleEngine.Advance(ai5, scheme, new AlchemyTalentRanks(), 100, true, true, 0, m4.ProgressTicks, m4.Tw04Progress);
+        Check(m1.ProgressTicks == 1 && m2.ProgressTicks == 2 && mOff.Error == "no_power" && mOff.ProgressTicks == 2 && !mOff.Success && mOff2.ProgressTicks == 2
+            && m3.ProgressTicks == 3 && m4.ProgressTicks == 4 && m5.Success && m5.ProgressTicks == 0 && ai5.GetCount("workshop.auto.product", m5.Synthesis.Quality, m5.Synthesis.FinalTraits) == m5.Synthesis.OutputCount
+            && ai5.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 8 && ai5.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 4,
+            "v1.8 auto cycle: outage mid-cycle freezes nonzero cycle progress and resumes to completion after power returns");
+
+        Func<AlchemySynthesisRequest> tk03Req = () => new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.tk03.extra", ProductItemId = "workshop.tk03.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                new AlchemyMaterialUse { Id = "m2", ItemId = "mat.boss.essence", Quality = 60, Traits = new List<string>() },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 1 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m2", PieceCode = "1100000000", Row = 2, Col = 0 },
+            },
+            BaseStackCap = 100, QualityCap = 100, BaseMaterialSlots = 2, Talents = new AlchemyTalentRanks(),
+        };
+        Func<AlchemyInventory> tkInv = () => { var i = new AlchemyInventory(); int rr; i.Add(new AlchemyStack("carrier.elite.echo", 2, 80, new[] { "mist_echo" }), 100, out rr); i.Add(new AlchemyStack("carrier.elite.crystal", 1, 70, new[] { "mist_crystal" }), 100, out rr); i.Add(new AlchemyStack("mat.boss.essence", 1, 60, new string[0]), 100, out rr); return i; };
+        var withinReq = tk03Req(); withinReq.BaseMaterialSlots = 3;
+        var withinInv = tkInv(); var within = AlchemyWorkshopEngine.Execute(withinInv, withinReq);
+        Check(within.Success && withinInv.GetCount("workshop.tk03.product", within.Quality, within.FinalTraits) == within.OutputCount,
+            "v1.9 TK03: materials within BaseMaterialSlots execute without TK03/extra op");
+        var needSlotInv = tkInv(); var needSlot = AlchemyWorkshopEngine.Execute(needSlotInv, tk03Req());
+        Check(!needSlot.Success && needSlot.Error == "extra_ingredient_slot_required" && needSlotInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 2,
+            "v1.9 TK03: exceeding BaseMaterialSlots without an extra-ingredient op fails without consuming");
+        var lockedReq = tk03Req(); lockedReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } };
+        var lockedInv = tkInv(); var lockedRes = AlchemyWorkshopEngine.Execute(lockedInv, lockedReq);
+        Check(!lockedRes.Success && lockedRes.Error == "TK03_locked", "v1.9 TK03: AddExtraIngredient op requires native TK03 unlock");
+        var openReq = tk03Req(); openReq.Talents = new AlchemyTalentRanks { TK03 = 1 }; openReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } };
+        var openInv = tkInv(); var openRes = AlchemyWorkshopEngine.Execute(openInv, openReq);
+        Check(openRes.Success && openInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 0 && openInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 0
+            && openInv.GetCount("mat.boss.essence", 60, new string[0]) == 0 && openInv.GetCount("workshop.tk03.product", openRes.Quality, openRes.FinalTraits) == openRes.OutputCount,
+            "v1.9 TK03: unlocked extra ingredient op allows BaseMaterialSlots+1 placed material and consumes it");
+        var twoOpsReq = tk03Req(); twoOpsReq.Talents = new AlchemyTalentRanks { TK03 = 1 };
+        twoOpsReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 1 }, new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } };
+        var twoOps = AlchemyWorkshopEngine.Execute(tkInv(), twoOpsReq);
+        Check(!twoOps.Success && twoOps.Error == "TK03_extra_ingredient_already_declared", "v1.9 TK03: at most one AddExtraIngredient op per synthesis");
+        var tooManyReq = tk03Req(); tooManyReq.BaseMaterialSlots = 1; tooManyReq.Talents = new AlchemyTalentRanks { TK03 = 1 };
+        tooManyReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } };
+        var tooMany = AlchemyWorkshopEngine.Execute(tkInv(), tooManyReq);
+        Check(!tooMany.Success && tooMany.Error == "too_many_materials_for_slots", "v1.9 TK03: TK03 grants only one extra slot beyond BaseMaterialSlots");
+        var elemReq = tk03Req(); elemReq.Talents = new AlchemyTalentRanks { TK03 = 1 };
+        elemReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3, Element = ElementCode.Fire } };
+        var elemRes = AlchemyWorkshopEngine.Execute(tkInv(), elemReq);
+        Check(!elemRes.Success && elemRes.Error == "extra_ingredient_bad_element", "v1.9 TK03: AddExtraIngredient op rejects an element payload");
+        var tkScheme = AlchemyScheme.Capture(openReq, true, 1, 0);
+        byte[] tkBytes; using (var tms = new MemoryStream()) { using (var tw = new BinaryWriter(tms)) tkScheme.WriteTo(tw); tkBytes = tms.ToArray(); }
+        AlchemyScheme tkRead; using (var tms2 = new MemoryStream(tkBytes)) using (var tr = new BinaryReader(tms2)) tkRead = AlchemyScheme.ReadFrom(tr);
+        Check(tkRead.BaseMaterialSlots == 2 && tkRead.PlanOps.Count == 1 && tkRead.PlanOps[0].Kind == AlchemyPlanOpKind.AddExtraIngredient && tkRead.PlanOps[0].PlacementIndex == 3,
+            "v1.9 TK03: scheme binary roundtrip preserves BaseMaterialSlots and AddExtraIngredient binding");
+        var tkAutoLocked = AlchemyAutoCycleEngine.Advance(tkInv(), tkRead, new AlchemyTalentRanks(), 100, true, true, 0, 0, 0);
+        Check(!tkAutoLocked.Success && tkAutoLocked.Error == "TK03_locked" && tkAutoLocked.ProgressTicks == 1,
+            "v1.9 TK03: auto replay of a scheme with extra-ingredient op still requires native TK03");
+        var tkAutoInv = tkInv(); var tkAutoOpen = AlchemyAutoCycleEngine.Advance(tkAutoInv, tkRead, new AlchemyTalentRanks { TK03 = 1 }, 100, true, true, 0, 0, 0);
+        Check(tkAutoOpen.Success && tkAutoOpen.Synthesis != null && tkAutoInv.GetCount("workshop.tk03.product", tkAutoOpen.Synthesis.Quality, tkAutoOpen.Synthesis.FinalTraits) == tkAutoOpen.Synthesis.OutputCount
+            && tkAutoInv.GetCount("mat.boss.essence", 60, new string[0]) == 0,
+            "v1.9 TK03: auto replay with TK03 unlocked executes the bound extra ingredient");
+        bool captureNoOpThrew = false;
+        try { AlchemyScheme.Capture(tk03Req(), true, 1, 0); }
+        catch (ArgumentException ex) { captureNoOpThrew = ex.Message == "extra_ingredient_slot_required"; }
+        Check(captureNoOpThrew, "v1.9 TK03: scheme capture rejects exceeding BaseMaterialSlots without AddExtraIngredient");
+        var tkTooManyReq = tk03Req(); tkTooManyReq.BaseMaterialSlots = 1;
+        tkTooManyReq.PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } };
+        bool captureTooManyThrew = false;
+        try { AlchemyScheme.Capture(tkTooManyReq, true, 1, 0); }
+        catch (ArgumentException ex) { captureTooManyThrew = ex.Message == "too_many_materials_for_slots"; }
+        Check(captureTooManyThrew, "v1.9 TK03: scheme capture rejects more than BaseMaterialSlots+1 placed materials");
+        var withinScheme = AlchemyScheme.Capture(withinReq, true, 1, 0);
+        Check(withinScheme.BaseMaterialSlots == 3 && withinScheme.PlanOps.Count == 0 && withinScheme.Materials.Count == 3,
+            "v1.9 TK03: scheme capture accepts materials within BaseMaterialSlots without extra op");
+        var coveredSlotReq = new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.covered.slot", ProductItemId = "workshop.covered.slot.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                new AlchemyMaterialUse { Id = "m2", ItemId = "mat.boss.essence", Quality = 60, Traits = new List<string>() },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m2", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+            },
+            BaseMaterialSlots = 2, BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        var coveredScheme = AlchemyScheme.Capture(coveredSlotReq, true, 1, 0);
+        Check(coveredScheme.BaseMaterialSlots == 2 && coveredScheme.Placements.Count == 3 && coveredScheme.PlanOps.Count == 0,
+            "v1.10 scheme capture slot validation counts surviving placements only (overwritten material needs no extra op)");
+        var badPlaceReq = tk03Req(); badPlaceReq.Placements[0].Row = 9;
+        bool badPlaceThrew = false;
+        try { AlchemyScheme.Capture(badPlaceReq, true, 1, 0); }
+        catch (ArgumentException ex) { badPlaceThrew = ex.Message == "placement_rejected:0"; }
+        Check(badPlaceThrew, "v1.10 scheme capture rejects placements the board cannot accept");
+        var ovReq = new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.overwrite", ProductItemId = "workshop.overwrite.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 0, Col = 0 },
+            },
+            BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        var ovInv = new AlchemyInventory(); int ovr;
+        ovInv.Add(new AlchemyStack("carrier.elite.echo", 1, 80, new[] { "mist_echo" }), 100, out ovr);
+        ovInv.Add(new AlchemyStack("carrier.elite.crystal", 1, 70, new[] { "mist_crystal" }), 100, out ovr);
+        var ovRes = AlchemyWorkshopEngine.Execute(ovInv, ovReq);
+        Check(ovRes.Success && ovInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1
+            && ovInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 0
+            && ovInv.GetCount("workshop.overwrite.product", ovRes.Quality, ovRes.FinalTraits) == ovRes.OutputCount,
+            "v1.10 overwrite: fully removed placement no longer contributes traits/quality or consumes material");
+        var cellOvReq = new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.celloverwrite", ProductItemId = "workshop.celloverwrite.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "4100100100", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 0, Col = 0, CellOnlyOverwrite = true },
+            },
+            BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        var cellOvInv = new AlchemyInventory(); int cor;
+        cellOvInv.Add(new AlchemyStack("carrier.elite.echo", 1, 80, new[] { "mist_echo" }), 100, out cor);
+        cellOvInv.Add(new AlchemyStack("carrier.elite.crystal", 1, 70, new[] { "mist_crystal" }), 100, out cor);
+        var cellOvRes = AlchemyWorkshopEngine.Execute(cellOvInv, cellOvReq);
+        Check(cellOvRes.Success && cellOvInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 0
+            && cellOvInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 0
+            && cellOvInv.GetCount("workshop.celloverwrite.product", cellOvRes.Quality, cellOvRes.FinalTraits) == cellOvRes.OutputCount,
+            "v1.10 overwrite: cell-only partial overwrite keeps the remaining placement contributing and consumed");
+        var tkOvReq = new AlchemySynthesisRequest
+        {
+            RecipeKey = "test.tk03.overwrite", ProductItemId = "workshop.tk03.overwrite.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                new AlchemyMaterialUse { Id = "m2", ItemId = "mat.boss.essence", Quality = 60, Traits = new List<string>() },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m2", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m2", PieceCode = "1100000000", Row = 2, Col = 0 },
+            },
+            PlanOps = new List<AlchemyPlanOp> { new AlchemyPlanOp { Kind = AlchemyPlanOpKind.AddExtraIngredient, PlacementIndex = 3 } },
+            BaseMaterialSlots = 2, BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks { TK03 = 1 },
+        };
+        var tkOvInv = new AlchemyInventory(); int tor;
+        tkOvInv.Add(new AlchemyStack("carrier.elite.echo", 1, 80, new[] { "mist_echo" }), 100, out tor);
+        tkOvInv.Add(new AlchemyStack("carrier.elite.crystal", 1, 70, new[] { "mist_crystal" }), 100, out tor);
+        tkOvInv.Add(new AlchemyStack("mat.boss.essence", 1, 60, new string[0]), 100, out tor);
+        var tkOvRes = AlchemyWorkshopEngine.Execute(tkOvInv, tkOvReq);
+        Check(tkOvRes.Success && tkOvInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 0
+            && tkOvInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 0
+            && tkOvInv.GetCount("mat.boss.essence", 60, new string[0]) == 0
+            && tkOvInv.GetCount("workshop.tk03.overwrite.product", tkOvRes.Quality, tkOvRes.FinalTraits) == tkOvRes.OutputCount,
+            "v1.10 TK03/overwrite: extra ingredient needs only one surviving piece (overwritten duplicate is not consumed or counted)");
     }
 }

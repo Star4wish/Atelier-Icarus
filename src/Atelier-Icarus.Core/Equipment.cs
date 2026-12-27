@@ -10,7 +10,7 @@ namespace AtelierIcarus.Core
 
     public sealed class GearBaseDef
     {
-        public string Id, NameZh, RoleZh;
+        public string Id, NameZh, NameEn, RoleZh, RoleEn;
         public GearSlot Slot;
         public double[] MkPrimaryFactors;
         public string[] EligibleCombatNodes;
@@ -39,15 +39,15 @@ namespace AtelierIcarus.Core
         public static readonly string BossEquipmentEssenceId = "mat.boss.essence";
         public static readonly GearBaseDef[] Bases =
         {
-            new GearBaseDef { Id = "photon_lance", NameZh = "光子长矛", RoleZh = "主炮：单体高伤/蓄力/穿透", Slot = GearSlot.MainCannon, MkPrimaryFactors = new[] { 1.0, 1.35, 1.8 },
+            new GearBaseDef { Id = "photon_lance", NameZh = "光子长矛", NameEn = "Photon Lance", RoleZh = "主炮：单体高伤/蓄力/穿透", RoleEn = "Main cannon: heavy single-target damage, charge and penetration", Slot = GearSlot.MainCannon, MkPrimaryFactors = new[] { 1.0, 1.35, 1.8 },
                 EligibleCombatNodes = new[] { "combat.fire.r06.c0", "combat.fire.r07.c0", "combat.fire.r11.c0", "combat.fire.r12.c0" } },
-            new GearBaseDef { Id = "barrage_array", NameZh = "弹幕阵列", RoleZh = "副炮：全自动清群", Slot = GearSlot.Secondary, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
+            new GearBaseDef { Id = "barrage_array", NameZh = "弹幕阵列", NameEn = "Barrage Array", RoleZh = "副炮：全自动清群", RoleEn = "Secondary weapon: fully automatic barrage for clearing groups", Slot = GearSlot.Secondary, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
                 EligibleCombatNodes = new[] { "combat.fire.r06.c1", "combat.fire.r07.c1", "combat.fire.r08.c1", "combat.fire.r09.c1" } },
-            new GearBaseDef { Id = "deflection_shield", NameZh = "偏导护盾", RoleZh = "护盾：吸收/充能/反射", Slot = GearSlot.Shield, MkPrimaryFactors = new[] { 1.0, 1.4, 1.9 },
+            new GearBaseDef { Id = "deflection_shield", NameZh = "偏导护盾", NameEn = "Deflection Shield", RoleZh = "护盾：吸收/充能/反射", RoleEn = "Shield: absorption, recharge and reflection", Slot = GearSlot.Shield, MkPrimaryFactors = new[] { 1.0, 1.4, 1.9 },
                 EligibleCombatNodes = new[] { "combat.survival.r06.c0", "combat.survival.r07.c0", "combat.survival.r08.c0", "combat.survival.r09.c0" } },
-            new GearBaseDef { Id = "composite_armor", NameZh = "复合装甲", RoleZh = "装甲：HP/减伤/无人机/拾取", Slot = GearSlot.Armor, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
+            new GearBaseDef { Id = "composite_armor", NameZh = "复合装甲", NameEn = "Composite Armor", RoleZh = "装甲：HP/减伤/无人机/拾取", RoleEn = "Armor: HP, damage reduction, drones and pickup range", Slot = GearSlot.Armor, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
                 EligibleCombatNodes = new[] { "combat.survival.r06.c1", "combat.survival.r07.c1", "combat.survival.r08.c1", "combat.survival.r09.c1" } },
-            new GearBaseDef { Id = "curvature_thruster", NameZh = "曲率推进器", RoleZh = "推进：速度/曲速/省能", Slot = GearSlot.Thruster, MkPrimaryFactors = new[] { 1.0, 1.15, 1.35 },
+            new GearBaseDef { Id = "curvature_thruster", NameZh = "曲率推进器", NameEn = "Curvature Thruster", RoleZh = "推进：速度/曲速/省能", RoleEn = "Thruster: movement speed, warp and energy saving", Slot = GearSlot.Thruster, MkPrimaryFactors = new[] { 1.0, 1.15, 1.35 },
                 EligibleCombatNodes = new[] { "combat.mobility.r06.c0", "combat.mobility.r07.c0", "combat.mobility.r08.c0", "combat.mobility.r09.c0" } },
         };
 
@@ -119,6 +119,20 @@ namespace AtelierIcarus.Core
         }
         public static GearRarity[] AllowedRarities(CalibrationTier tier) { return tier == CalibrationTier.Legend ? new[] { GearRarity.Legendary } : new[] { GearRarity.Fine, GearRarity.Rare }; }
         public static string CalibrationDataItemId(CalibrationTier tier) { return tier == CalibrationTier.Legend ? "calib.legend" : "calib.t" + (int)tier; }
+        public static int DurationTicks(CalibrationTier tier)
+        {
+            switch (tier)
+            {
+                case CalibrationTier.T1:
+                case CalibrationTier.T2: return 3 * 60;
+                case CalibrationTier.T3:
+                case CalibrationTier.T4: return 4 * 60;
+                case CalibrationTier.T5: return 5 * 60;
+                case CalibrationTier.Legend: return 6 * 60;
+                default: throw new ArgumentOutOfRangeException(nameof(tier));
+            }
+        }
+        public static bool RequiresBossEquipmentEssence(CalibrationTier tier) { return tier == CalibrationTier.Legend; }
 
         /// <summary>Deterministic sampling point: caller supplies persisted integer rolls. Template locking is only allowed with TWK02 unlocked.</summary>
         public static CalibrationOutcome Resolve(GearBaseDef gearBase, CalibrationTier tier, bool templateLocked, int lockedTemplate, int templateRoll, int rarityRoll, int markRoll)
@@ -132,6 +146,23 @@ namespace AtelierIcarus.Core
             GearVariant variant;
             if (!GearCatalog.TryResolve(gearBase.Id, mk, rarity, template, out variant)) throw new InvalidOperationException("No registered gear variant for calibration outcome.");
             return new CalibrationOutcome { Tier = tier, Mark = mk, Rarity = rarity, TemplateIndex = template, Variant = variant };
+        }
+    }
+
+    /// <summary>
+    /// TWK02 directional calibration policy: an unlocked key plus an explicitly selected template 0..3 fixes only the template roll.
+    /// MK and rarity roll exactly as normal; locked-off, unselected or invalid selection leaves all four templates random.
+    /// </summary>
+    public static class DirectionalCalibrationPolicy
+    {
+        public const string RequiredKeyId = "TWK02";
+        public const int RandomTemplate = -1;
+        public static bool IsKeyUnlocked(TalentState talents) { return talents != null && talents.IsAlchemyKeyUnlocked(RequiredKeyId); }
+        public static bool IsValidTemplateSelection(int selectedTemplate) { return selectedTemplate >= 0 && selectedTemplate <= 3; }
+        public static CalibrationOutcome Resolve(bool keyUnlocked, int selectedTemplate, GearBaseDef gearBase, CalibrationTier tier, int templateRoll, int rarityRoll, int markRoll)
+        {
+            bool locked = keyUnlocked && IsValidTemplateSelection(selectedTemplate);
+            return CalibrationRules.Resolve(gearBase, tier, locked, locked ? selectedTemplate : -1, templateRoll, rarityRoll, markRoll);
         }
     }
 
@@ -162,5 +193,94 @@ namespace AtelierIcarus.Core
             return sums;
         }
         public string[] Snapshot() { return (string[])slots.Clone(); }
+    }
+
+    public sealed class GearAssemblyInput
+    {
+        public int ItemId { get; private set; }
+        public int Count { get; private set; }
+        public GearAssemblyInput(int itemId, int count) { ItemId = itemId; Count = count; }
+    }
+
+    /// <summary>A vanilla-assembler recipe in the equipment production chain. Seconds are converted to DSP ticks by the plugin.</summary>
+    public sealed class GearAssemblyRecipeDef
+    {
+        public string StableKey { get; private set; }
+        public string NameZh { get; private set; }
+        public string NameEn { get; private set; }
+        public string BaseId { get; private set; }
+        public string OutputItemId { get; private set; }
+        public int Seconds { get; private set; }
+        public string Source { get; internal set; }
+        public IReadOnlyList<GearAssemblyInput> Inputs { get; private set; }
+        public GearAssemblyRecipeDef(string stableKey, string nameZh, string nameEn, string baseId, string outputItemId, int seconds, params GearAssemblyInput[] inputs)
+        {
+            StableKey = stableKey; NameZh = nameZh; NameEn = nameEn; BaseId = baseId; OutputItemId = outputItemId; Seconds = seconds; Inputs = inputs;
+        }
+    }
+
+    /// <summary>
+    /// Stage-one assembly data. Main cannon values are transcribed from the v0.4 example (4s/6s/8s).
+    /// v0.4 states the other four chains are analogous but gives no final quantities; their inputs are explicit project-completion design,
+    /// marked Source=project-completion and kept here so they can be retuned without touching the registration layer.
+    /// Vanilla item ids: 1101 iron ingot, 1103 steel, 1104 copper ingot, 1105 high-purity silicon, 1106 titanium ingot,
+    /// 1107 titanium alloy, 1111 prism, 1112 diamond, 1114 graphite? (not used), 1203 motor, 1204 electromagnetic turbine,
+    /// 1301 circuit board, 1303 processor.
+    /// </summary>
+    public static class GearAssemblyCatalog
+    {
+        public const string FrameSuffix = ".frame";
+        public const string CoreSuffix = ".core";
+        public const int IronIngot = 1101, Steel = 1103, CopperIngot = 1104, HighPuritySilicon = 1105, TitaniumIngot = 1106, TitaniumAlloy = 1107;
+        public const int Glass = 1110, Prism = 1111, Diamond = 1112, Graphite = 1109;
+        public const int Motor = 1203, ElectromagneticTurbine = 1204, CircuitBoard = 1301, Processor = 1303, ParticleBroadband = 1402;
+        public static readonly IReadOnlyList<GearAssemblyRecipeDef> All = Build();
+        private static GearAssemblyRecipeDef R(string key, string zh, string en, string baseId, string output, int seconds, params GearAssemblyInput[] inputs)
+        { return new GearAssemblyRecipeDef(key, zh, en, baseId, output, seconds, inputs) { Source = "project-completion" }; }
+        private static GearAssemblyInput I(int id, int count) { return new GearAssemblyInput(id, count); }
+
+        private static IReadOnlyList<GearAssemblyRecipeDef> Build()
+        {
+            var list = new List<GearAssemblyRecipeDef>();
+            // --- Main cannon: exact v0.4 section 5.3 example ---
+            list.Add(R("assembly.photon_lance.frame", "主炮基体", "Main Cannon Frame", "photon_lance", "component.photon_lance.frame", 4, I(IronIngot,20), I(CopperIngot,10), I(HighPuritySilicon,5)));
+            list.Add(R("assembly.photon_lance.core", "武器控制核心", "Weapon Control Core", "photon_lance", "component.photon_lance.core", 6, I(CircuitBoard,10), I(Processor,2), I(TitaniumIngot,5)));
+            list[0].Source = "v0.4-exact"; list[1].Source = "v0.4-exact";
+            var mainFinal = Final("photon_lance", 8);
+            mainFinal.Source = "v0.4-exact";
+            list.Add(mainFinal);
+            // --- Remaining four slots: explicit project-completion design (role-symmetric three-stage chain) ---
+            // Secondary barrage array: rapid-fire frame plus a feed/control core.
+            list.Add(R("assembly.barrage_array.frame", "副炮基体", "Secondary Cannon Frame", "barrage_array", "component.barrage_array.frame", 4, I(IronIngot,20), I(CopperIngot,15), I(HighPuritySilicon,8)));
+            list.Add(R("assembly.barrage_array.core", "连射控制核心", "Rapid-Fire Control Core", "barrage_array", "component.barrage_array.core", 6, I(CircuitBoard,12), I(Processor,3), I(Motor,4)));
+            list.Add(Final("barrage_array", 8));
+            // Deflection shield: silicon/titanium lattice plus field core.
+            list.Add(R("assembly.deflection_shield.frame", "护盾发生器基体", "Shield Generator Frame", "deflection_shield", "component.deflection_shield.frame", 5, I(HighPuritySilicon,20), I(TitaniumIngot,10), I(Prism,4)));
+            list.Add(R("assembly.deflection_shield.core", "偏导场控制核心", "Deflection Field Control Core", "deflection_shield", "component.deflection_shield.core", 7, I(CircuitBoard,10), I(Processor,3), I(Prism,2)));
+            list.Add(Final("deflection_shield", 8));
+            // Composite armor: steel/titanium alloy hull plus structural control core.
+            list.Add(R("assembly.composite_armor.frame", "装甲基体", "Armor Hull Frame", "composite_armor", "component.composite_armor.frame", 6, I(Steel,20), I(TitaniumAlloy,10), I(TitaniumIngot,10)));
+            list.Add(R("assembly.composite_armor.core", "结构控制核心", "Structural Control Core", "composite_armor", "component.composite_armor.core", 7, I(CircuitBoard,10), I(Processor,2), I(ElectromagneticTurbine,2)));
+            list.Add(Final("composite_armor", 8));
+            // Curvature thruster: alloy/steel drive frame plus warp control core.
+            list.Add(R("assembly.curvature_thruster.frame", "推进器基体", "Thruster Drive Frame", "curvature_thruster", "component.curvature_thruster.frame", 6, I(Steel,20), I(TitaniumAlloy,8), I(TitaniumIngot,8)));
+            list.Add(R("assembly.curvature_thruster.core", "曲率控制核心", "Curvature Control Core", "curvature_thruster", "component.curvature_thruster.core", 7, I(CircuitBoard,10), I(Processor,3), I(Motor,4)));
+            list.Add(Final("curvature_thruster", 8));
+            return list;
+        }
+
+        // Final assembly consumes the two named intermediate items (stable string ids) plus two diamonds.
+        // Stored as negative sentinel ids to keep GearAssemblyInput numeric for vanilla ingredients:
+        // Frame = -1 => "component.<base>.frame", Core = -2 => "component.<base>.core"; plugin maps them to stable item keys.
+        public const int SymbolicFrame = -1, SymbolicCore = -2;
+        private static GearAssemblyRecipeDef Final(string baseId, int assembleSeconds)
+        {
+            var b = GearCatalog.Bases.First(x => x.Id == baseId);
+            // Stage-three final assembly consumes the two named intermediate items plus two diamonds; final time is the last value.
+            var result = R("assembly." + baseId + ".module", "未校准" + b.NameZh, "Uncalibrated " + b.NameEn, baseId, "gear.uncalibrated." + baseId, assembleSeconds,
+                I(SymbolicFrame, 1), I(SymbolicCore, 1), I(Diamond, 2));
+            result.Source = "project-completion-derived"; // timing structure 8s follows the documented main-cannon example
+            return result;
+        }
     }
 }

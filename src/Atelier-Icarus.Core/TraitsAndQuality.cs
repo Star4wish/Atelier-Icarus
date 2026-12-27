@@ -143,6 +143,15 @@ namespace AtelierIcarus.Core
                 TK01 = r("TK01"), TK02 = r("TK02"), TK03 = r("TK03"), TAK01 = r("TAK01"), TAK02 = r("TAK02"), TWK01 = r("TWK01"), TWK02 = r("TWK02"),
             };
         }
+        /// <summary>v1.2 adapter: ordinary ranks come from completed native TechState levels; key flags from effective native unlock queries. No internal wallet is consulted.</summary>
+        public static AlchemyTalentRanks FromNativeProgress(Func<string, int> completedNativeLevel, Func<string, bool> keyEffectivelyUnlocked)
+        {
+            if (completedNativeLevel == null || keyEffectivelyUnlocked == null) throw new ArgumentNullException(nameof(completedNativeLevel));
+            var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var node in AlchemyTalentCatalog.All)
+                ranks[node.Id] = node.IsKey ? (keyEffectivelyUnlocked(node.Id) ? 1 : 0) : Math.Max(0, completedNativeLevel(node.Id));
+            return FromRanks(ranks);
+        }
     }
 
     public sealed class QualityTuning

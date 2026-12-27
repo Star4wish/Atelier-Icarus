@@ -239,6 +239,16 @@ namespace AtelierIcarus.Core
             int target = Math.Max(0, Math.Min(MaxMilestonePoints, desiredGrantedTotal));
             if (target > MilestonePointsGranted) { TalentPoints += target - MilestonePointsGranted; MilestonePointsGranted = target; }
         }
+        /// <summary>Reset ordinary allocations only: refund all spent normal ranks, clear normal ranks and branch specializations.
+        /// Unlocked key talents and their consumed vouchers stay spent; gear bonuses are not converted into points.</summary>
+        public int ResetNormalTalents()
+        {
+            int refund = NormalRanks.Values.Sum(v => v > 0 ? v : 0);
+            NormalRanks.Clear();
+            for (int i = 0; i < Specialization.Length; i++) Specialization[i] = -1;
+            TalentPoints += refund;
+            return refund;
+        }
     }
 
     /// <summary>New-save only point ledger. Legacy technology conversion is deliberately absent: it always returns 0 points.</summary>

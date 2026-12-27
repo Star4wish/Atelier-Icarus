@@ -5,9 +5,9 @@
     <Nullable>disable</Nullable>
     <AssemblyName>Atelier-Icarus</AssemblyName>
     <RootNamespace>AtelierIcarus</RootNamespace>
-    <Version>0.1.0</Version>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
-    <FileVersion>0.1.0.0</FileVersion>
+    <Version>0.7.0</Version>
+    <AssemblyVersion>0.7.0.0</AssemblyVersion>
+    <FileVersion>0.7.0.0</FileVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -38,5 +38,9 @@
     <Reference Include="$(GameManaged)\UnityEngine*.dll" Exclude="$(GameManaged)\UnityEngine.UI.dll">
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Icons\*.png" LogicalName="AtelierIcarus.Icon.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\TechIcons\*.png" LogicalName="AtelierIcarus.TechIcon.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
