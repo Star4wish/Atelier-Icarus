@@ -44,9 +44,15 @@ namespace AtelierIcarus
         public int PowerConsumerId { get; private set; }
         public bool LastPowered { get; private set; }
         public float LastGridServe { get; private set; }
+        public int LastNetworkId { get; private set; }
+        public bool OutputBlocked { get { return outputBlocked; } }
         public const long WorkEnergyPerTick = 500L; // 30 kW working prototype load
         public const long IdleEnergyPerTick = 80L;  // 4.8 kW idle prototype load
         private long lastDrivenTime = long.MinValue;
+        private bool outputBlocked;
+        // Test-only outage latch: DetachPowerConsumerForTest sets it so RefreshPowerStatus does not auto-heal the
+        // consumer back onto a live grid during the outage window. AttachPowerConsumer clears it; production never sets it.
+        private bool detachedForTest;
         private static readonly List<CalibrationStationComponent> ActiveStations = new List<CalibrationStationComponent>();
         public static int RegisteredStationCount { get { lock (ActiveStations) { return ActiveStations.Count; } } }
         public static long TickFactoryCalls;
@@ -58,6 +64,7 @@ namespace AtelierIcarus
         }
         public bool AttachPowerConsumer()
         {
+            detachedForTest = false;
             try
             {
                 PlanetFactory factory = Factory;
@@ -72,10 +79,82 @@ namespace AtelierIcarus
                 {
                     PowerConsumerId = ps.NewConsumerComponent(EntityId, WorkEnergyPerTick, IdleEnergyPerTick);
                 }
+                if (PowerConsumerId > 0)
+                {
+                    // The clone (2101 small storage) is not a power consumer by default; keeping the factory's render/consumer
+                    // cache in sync is required for the new consumer to be picked up (and for saves loaded later to reconnect).
+                    try
+                    {
+                        if (factory.planet != null && factory.planet.factoryLoaded && factory.planet.factoryModel != null)
+                            factory.planet.factoryModel.RefreshPowerConsumers();
+                    }
+                    catch (Exception refreshEx) { RuntimeLog?.LogWarning("[Atelier-Icarus] Calibration station RefreshPowerConsumers failed: " + refreshEx.Message); }
+                }
                 RuntimeLog?.LogInfo("[Atelier-Icarus] Calibration station power consumer attached: entity=" + EntityId + " pcId=" + PowerConsumerId + " work=" + WorkEnergyPerTick + " idle=" + IdleEnergyPerTick);
                 return PowerConsumerId > 0;
             }
             catch (Exception ex) { RuntimeLog?.LogWarning("[Atelier-Icarus] Calibration station power consumer attach failed: " + ex.Message); return false; }
+        }
+
+        /// <summary>Sets the required energy per tick on the attached native PowerConsumerComponent (idle vs working load).</summary>
+        private void SetPowerDemand(long energyPerTick)
+        {
+            try
+            {
+                PowerSystem ps = Factory == null ? null : Factory.powerSystem;
+                if (ps == null || ps.consumerPool == null || PowerConsumerId <= 0 || PowerConsumerId >= ps.consumerPool.Length) return;
+                if (ps.consumerPool[PowerConsumerId].id != PowerConsumerId || ps.consumerPool[PowerConsumerId].entityId != EntityId) return;
+                PowerConsumerComponent pc = ps.consumerPool[PowerConsumerId];
+                if (pc.requiredEnergy == energyPerTick) return;
+                pc.requiredEnergy = energyPerTick;
+                ps.consumerPool[PowerConsumerId] = pc;
+            }
+            catch (Exception ex) { RuntimeLog?.LogWarning("[Atelier-Icarus] Calibration station demand update failed: " + ex.Message); }
+        }
+
+        /// <summary>Validates/attaches the native power consumer and refreshes LastNetworkId/LastGridServe/LastPowered from the live grid.
+        /// Safe to call while the factory is paused (e.g. from the station window) and never mutates gameplay state.</summary>
+        public void RefreshPowerStatus()
+        {
+            if (detachedForTest) { LastNetworkId = 0; LastGridServe = 0f; LastPowered = false; return; }
+            try
+            {
+                PlanetFactory factory = Factory;
+                PowerSystem ps = factory == null ? null : factory.powerSystem;
+                if (ps == null || factory.entityPool == null || EntityId <= 0 || EntityId >= factory.entityPool.Length || ps.consumerPool == null)
+                {
+                    LastNetworkId = 0; LastGridServe = 0f; LastPowered = false; return;
+                }
+                bool valid = PowerConsumerId > 0 && PowerConsumerId < ps.consumerPool.Length
+                    && ps.consumerPool[PowerConsumerId].id == PowerConsumerId && ps.consumerPool[PowerConsumerId].entityId == EntityId;
+                if (!valid)
+                {
+                    int existing = factory.entityPool[EntityId].powerConId;
+                    if (existing > 0 && existing < ps.consumerPool.Length && ps.consumerPool[existing].id == existing && ps.consumerPool[existing].entityId == EntityId)
+                    {
+                        PowerConsumerId = existing;
+                        valid = true;
+                    }
+                }
+                if (!valid)
+                {
+                    AttachPowerConsumer();
+                    valid = PowerConsumerId > 0 && PowerConsumerId < ps.consumerPool.Length
+                        && ps.consumerPool[PowerConsumerId].id == PowerConsumerId && ps.consumerPool[PowerConsumerId].entityId == EntityId;
+                }
+                if (!valid) { LastNetworkId = 0; LastGridServe = 0f; LastPowered = false; return; }
+                PowerConsumerComponent pc = ps.consumerPool[PowerConsumerId];
+                int networkId = pc.networkId;
+                LastNetworkId = networkId;
+                float serve = networkId > 0 && ps.networkServes != null && networkId < ps.networkServes.Length ? ps.networkServes[networkId] : 0f;
+                LastGridServe = serve;
+                LastPowered = serve >= 0.999f;
+            }
+            catch (Exception ex)
+            {
+                LastNetworkId = 0; LastGridServe = 0f; LastPowered = false;
+                RuntimeLog?.LogWarning("[Atelier-Icarus] Calibration station power refresh failed: " + ex.Message);
+            }
         }
         /// <summary>Real detach/reconnect for the opt-in outage/recovery test; also usable for hot maintenance.</summary>
         public bool DetachPowerConsumerForTest()
@@ -86,7 +165,7 @@ namespace AtelierIcarus
                 if (ps != null && PowerConsumerId > 0 && PowerConsumerId < ps.consumerPool.Length && ps.consumerPool[PowerConsumerId].id == PowerConsumerId && ps.consumerPool[PowerConsumerId].entityId == EntityId)
                     ps.RemoveConsumerComponent(PowerConsumerId);
                 if (factory != null && factory.entityPool != null && EntityId > 0 && EntityId < factory.entityPool.Length) factory.entityPool[EntityId].powerConId = 0;
-                PowerConsumerId = 0; LastPowered = false; LastGridServe = 0f;
+                PowerConsumerId = 0; LastPowered = false; LastGridServe = 0f; detachedForTest = true;
                 return true;
             }
             catch (Exception ex) { RuntimeLog?.LogWarning("[Atelier-Icarus] Calibration station power consumer detach failed: " + ex.Message); return false; }
@@ -155,6 +234,61 @@ namespace AtelierIcarus
         }
         private static int RollPositive(ulong x) { return (int)((x >> 33) & 0x7FFFFFFF); }
 
+        /// <summary>Shared read-only input resolution (same priority as Update: lowest module order, T1..T5 then Legend).</summary>
+        private static bool TryFindCalibrationInputs(StorageComponent storage, out GearBaseDef baseDef, out int moduleId, out CalibrationTier tier, out int dataId, out bool needsEssence, out string idleReason)
+        {
+            baseDef = null; moduleId = 0; tier = 0; dataId = 0; needsEssence = false; idleReason = null;
+            if (storage == null || storage.grids == null) { idleReason = "未找到储物仓"; return false; }
+            foreach (var b in GearCatalog.Bases)
+            {
+                int id;
+                if (CalibrationRuntimeConfig.ModuleIds.TryGetValue(b.Id, out id) && storage.GetItemCount(id) > 0) { baseDef = b; moduleId = id; break; }
+            }
+            if (baseDef == null) { idleReason = "缺少未校准模块"; return false; }
+            // Lowest ordinary tier present is consumed first; Legend is used only when no T1-T5 data remains.
+            foreach (var candidate in new[] { CalibrationTier.T1, CalibrationTier.T2, CalibrationTier.T3, CalibrationTier.T4, CalibrationTier.T5, CalibrationTier.Legend })
+            {
+                int id;
+                if (CalibrationRuntimeConfig.DataIds.TryGetValue(candidate, out id) && storage.GetItemCount(id) > 0) { tier = candidate; dataId = id; break; }
+            }
+            if (dataId == 0) { idleReason = "缺少校准数据"; return false; }
+            needsEssence = CalibrationRules.RequiresBossEquipmentEssence(tier);
+            if (needsEssence && storage.GetItemCount(CalibrationRuntimeConfig.BossEssenceId) < 1) { idleReason = "传说校准缺少首领源质"; return false; }
+            return true;
+        }
+
+        /// <summary>Read-only snapshot for UI/self-test: idle reasons or the active base/tier/progress. Never mutates storage or RNG.</summary>
+        public CalibrationJobStatus GetJobStatus()
+        {
+            var status = new CalibrationJobStatus
+            {
+                ProgressTicks = progressTicks,
+                CompletedCount = completedCount,
+                Powered = LastPowered,
+                GridServe = LastGridServe,
+                NetworkId = LastNetworkId,
+                PowerConsumerId = PowerConsumerId,
+                OutputBlocked = outputBlocked,
+            };
+            if (!CalibrationRuntimeConfig.Resolved) { status.IdleReason = "运行时物品尚未解析"; return status; }
+            StorageComponent storage = FindStorage();
+            status.StorageFound = storage != null && storage.grids != null;
+            if (!status.StorageFound) { status.IdleReason = "未找到储物仓"; return status; }
+            GearBaseDef baseDef; int moduleId; CalibrationTier tier; int dataId; bool needsEssence; string reason;
+            if (!TryFindCalibrationInputs(storage, out baseDef, out moduleId, out tier, out dataId, out needsEssence, out reason))
+            {
+                status.IdleReason = reason; return status;
+            }
+            status.HasInputs = true;
+            status.BaseId = baseDef.Id; status.ModuleId = moduleId; status.Tier = tier; status.DataId = dataId; status.NeedsEssence = needsEssence;
+            status.RequiredTicks = CalibrationRules.DurationTicks(tier);
+            if (PowerConsumerId <= 0 || LastNetworkId <= 0) { status.IdleReason = "未接入电网"; return status; }
+            if (!LastPowered) { status.IdleReason = "供电不足"; return status; }
+            status.Working = true;
+            if (outputBlocked || progressTicks >= status.RequiredTicks) { status.IdleReason = "已校准完毕，等待输出空间（储物仓已满）"; return status; }
+            return status;
+        }
+
         public override void Update(long time, bool isActive)
         {
             if (time == lastDrivenTime) return;
@@ -163,48 +297,24 @@ namespace AtelierIcarus
             if (!isActive || !CalibrationRuntimeConfig.Resolved) return;
             try
             {
-                PowerSystem idlePs = Factory == null ? null : Factory.powerSystem;
-                if (idlePs != null && PowerConsumerId > 0 && PowerConsumerId < idlePs.consumerPool.Length && idlePs.consumerPool[PowerConsumerId].id == PowerConsumerId && idlePs.consumerPool[PowerConsumerId].entityId == EntityId)
-                {
-                    PowerConsumerComponent idlePc = idlePs.consumerPool[PowerConsumerId];
-                    idlePc.requiredEnergy = idlePc.idleEnergyPerTick;
-                    idlePs.consumerPool[PowerConsumerId] = idlePc;
-                }
+                // Idle refresh happens before any storage/material early return: a station with an empty storage must still
+                // reflect its live grid connection instead of the stale "not powered" default.
+                SetPowerDemand(IdleEnergyPerTick);
+                RefreshPowerStatus();
                 StorageComponent storage = FindStorage();
                 LastFoundStorage = storage != null;
-                if (storage == null || storage.grids == null) { progressTicks = 0; return; }
-                GearBaseDef baseDef = null; int moduleId = 0;
-                foreach (var b in GearCatalog.Bases)
+                GearBaseDef baseDef; int moduleId; CalibrationTier tier; int dataId; bool needsEssence; string idleReason;
+                if (!TryFindCalibrationInputs(storage, out baseDef, out moduleId, out tier, out dataId, out needsEssence, out idleReason))
                 {
-                    int id;
-                    if (CalibrationRuntimeConfig.ModuleIds.TryGetValue(b.Id, out id) && storage.GetItemCount(id) > 0) { baseDef = b; moduleId = id; break; }
+                    progressTicks = 0; outputBlocked = false; return;
                 }
-                if (baseDef == null) { progressTicks = 0; return; }
-                // Lowest ordinary tier present is consumed first; Legend is used only when no T1-T5 data remains.
-                CalibrationTier tier = 0; int dataId = 0;
-                foreach (var candidate in new[] { CalibrationTier.T1, CalibrationTier.T2, CalibrationTier.T3, CalibrationTier.T4, CalibrationTier.T5, CalibrationTier.Legend })
-                {
-                    int id;
-                    if (CalibrationRuntimeConfig.DataIds.TryGetValue(candidate, out id) && storage.GetItemCount(id) > 0) { tier = candidate; dataId = id; break; }
-                }
-                if (dataId == 0) { progressTicks = 0; return; }
-                bool needsEssence = CalibrationRules.RequiresBossEquipmentEssence(tier);
-                if (needsEssence && storage.GetItemCount(CalibrationRuntimeConfig.BossEssenceId) < 1) { progressTicks = 0; return; }
-                PowerSystem ps = Factory.powerSystem;
-                if (ps == null || PowerConsumerId <= 0 || PowerConsumerId >= ps.consumerPool.Length || ps.consumerPool[PowerConsumerId].id != PowerConsumerId || ps.consumerPool[PowerConsumerId].entityId != EntityId)
-                {
-                    LastPowered = false; LastGridServe = 0f; progressTicks = 0; return;
-                }
-                PowerConsumerComponent pc = ps.consumerPool[PowerConsumerId];
-                pc.requiredEnergy = pc.workEnergyPerTick;
-                ps.consumerPool[PowerConsumerId] = pc;
-                int networkId = pc.networkId;
-                float serve = networkId > 0 && networkId < ps.networkServes.Length ? ps.networkServes[networkId] : 0f;
-                LastGridServe = serve;
-                LastPowered = serve >= 0.999f;
-                if (!LastPowered) { progressTicks = 0; return; }
+                // Inputs are ready: switch to working load and re-read the live grid before advancing progress.
+                SetPowerDemand(WorkEnergyPerTick);
+                RefreshPowerStatus();
+                if (PowerConsumerId <= 0 || LastNetworkId <= 0) { progressTicks = 0; outputBlocked = false; return; }
+                if (!LastPowered) { progressTicks = 0; outputBlocked = false; return; }
                 int duration = CalibrationRules.DurationTicks(tier);
-                if (progressTicks < duration) progressTicks++;
+                if (progressTicks < duration) { progressTicks++; outputBlocked = false; }
                 if (progressTicks < duration) return;
                 ulong nextState = rngState; ulong rollA = Next(ref nextState); ulong rollB = Next(ref nextState); ulong rollC = Next(ref nextState);
                 PluginSaveState talentSave = AtelierIcarusPlugin.RuntimeTalentState;
@@ -218,7 +328,7 @@ namespace AtelierIcarus
                 if (!CalibrationRuntimeConfig.VariantIds.TryGetValue(outcome.Variant.StableKey, out variantId)) throw new InvalidOperationException("Variant id not resolved: " + outcome.Variant.StableKey);
                 int remainInc;
                 int added = storage.AddItem(variantId, 1, 0, out remainInc, false);
-                if (added < 1) return; // output storage full: hold completed progress, do not roll/consume yet
+                if (added < 1) { outputBlocked = true; return; } // output storage full: hold completed progress, do not roll/consume yet
                 int inc;
                 int tookModule = storage.TakeItem(moduleId, 1, out inc);
                 int tookData = storage.TakeItem(dataId, 1, out inc);
@@ -231,7 +341,7 @@ namespace AtelierIcarus
                     progressTicks = 0; return;
                 }
                 rngState = nextState == 0 ? 0x9E3779B97F4A7C15UL : nextState;
-                progressTicks = 0; completedCount++;
+                progressTicks = 0; completedCount++; outputBlocked = false;
                 storage.NotifyStorageChange();
                 RuntimeLog?.LogInfo("[Atelier-Icarus] Calibrated " + baseDef.Id + " with " + tier + " -> " + outcome.Variant.StableKey + " (MK-" + outcome.Mark + " " + outcome.Rarity + " template " + outcome.TemplateIndex + "), completed=" + completedCount + "; talentSavePresent=" + (talentSave != null) + " stateHash=" + (talentSave == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(talentSave)) + " directionUnlocked=" + directionUnlocked + " selectedTemplate=" + directionTemplate + " rollTemplate=" + RollPositive(rollA));
             }
@@ -283,6 +393,28 @@ namespace AtelierIcarus
         }
     }
 
+    /// <summary>Read-only calibration job snapshot for the station window and diagnostics.</summary>
+    public sealed class CalibrationJobStatus
+    {
+        public bool StorageFound;
+        public bool HasInputs;
+        public string BaseId;
+        public int ModuleId;
+        public CalibrationTier Tier;
+        public int DataId;
+        public bool NeedsEssence;
+        public int ProgressTicks;
+        public int RequiredTicks;
+        public bool Working;
+        public bool Powered;
+        public bool OutputBlocked;
+        public float GridServe;
+        public int NetworkId;
+        public int PowerConsumerId;
+        public int CompletedCount;
+        public string IdleReason;
+    }
+
     public static class AtelierCalibrationStationRegistration
     {
         public const string BuildingStableKey = "atelier-calibration-station";
@@ -297,8 +429,8 @@ namespace AtelierIcarus
         public static void RegisterText(ModContext mod)
         {
             mod.Localization.SetText(NameKey, "zh-CN", "炼金校准台"); mod.Localization.SetText(NameKey, "en-US", "Atelier Calibration Station");
-            mod.Localization.SetText(DescriptionKey, "zh-CN", "用于将未校准模块校准为随机装备变体的工坊建筑。向仓内放入未校准模块与对应校准数据；传说校准另需首领源质×1。完成时间T1/T2=3秒、T3/T4=4秒、T5=5秒、传说=6秒。自动消耗各1件并产出1个合法变体，可堆叠数据按低档优先。原型机暂未接电力门槛与定向校准天赋。");
-            mod.Localization.SetText(DescriptionKey, "en-US", "Atelier machine that consumes one uncalibrated module plus matching calibration data (and one boss essence for Legendary) over 3-6 seconds and inserts one random valid gear variant into its storage. Prototype: no power gate or directional-template talent yet.");
+            mod.Localization.SetText(DescriptionKey, "zh-CN", "将未校准模块校准为装备变体的工坊建筑。需要接入电网：工作 30 kW、待机 4.8 kW；供电不足时不会推进。向仓内投入【未校准模块】+【T1–T5 校准数据】自动开始，T1/T2=3秒、T3/T4=4秒、T5=5秒；可选【传说校准数据】，传说另需【首领源质×1】，耗时6秒。每次自动消耗各1件并产出1个合法装备变体，可堆叠数据按低档优先。解锁原生 TWK02「定向校准」后可锁定 α/β/γ/δ 模板，否则仅随机四模板（MK 与稀有度仍随机）。支持分拣器自动存取，也可在界面用四个一键按钮存取材料与成品；解锁 TWK02 后按 F7 打开装备栏穿戴产出变体。");
+            mod.Localization.SetText(DescriptionKey, "en-US", "Atelier machine that calibrates uncalibrated modules into gear variants. Requires grid power: 30 kW working / 4.8 kW idle; it will not progress while underpowered. Insert uncalibrated modules plus T1-T5 calibration data (T1/T2=3s, T3/T4=4s, T5=5s) or Legend data plus one boss essence (6s) to auto-calibrate into one valid gear variant, consuming one of each. Holding T1-T5 data consumes the lowest tier first. Native TWK02 'Directional Calibration' unlocks fixed alpha/beta/gamma/delta templates; otherwise all four templates are random (MK and rarity stay random). Supports sorter access and four one-click transfer buttons in the window; press F7 to open the equipment window and equip variants.");
             mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金校准台"); mod.Localization.SetText(RecipeNameKey, "en-US", "Craft Atelier Calibration Station");
             mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一台炼金校准台：钢材8、电路板6、处理器2、玻璃4。");
             mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one Atelier Calibration Station from steel 8, circuit board 6, processor 2 and glass 4.");
@@ -312,7 +444,16 @@ namespace AtelierIcarus
                 .Grid(sharedTab, row: 8, index: 29)
                 .Icon(AtelierIconPaths.ItemPath(IconResource))
                 .BuildBar(category: 4, row: 5, index: 9)
-                .UnlockAlways();
+                .UnlockAlways()
+                .ConfigurePrefab(prefab =>
+                {
+                    // Cloned 2101 (small storage) is not a power consumer and has no working load; the component needs both.
+                    prefab.isPowerConsumer = true;
+                    prefab.workEnergyPerTick = CalibrationStationComponent.WorkEnergyPerTick;
+                    prefab.idleEnergyPerTick = CalibrationStationComponent.IdleEnergyPerTick;
+                    // Optional .dspm model (silent no-op when Assets/Models/calibration_cauldron is absent).
+                    AtelierDspmModelLoader.TryApplyBuildingModel(prefab, "calibration_cauldron");
+                });
             StationRecipeBuilder(data, sharedTab);
         }
         private static void StationRecipeBuilder(ProtoPhaseContext data, TabSlot sharedTab)

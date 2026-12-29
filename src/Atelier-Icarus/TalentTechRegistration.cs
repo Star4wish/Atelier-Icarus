@@ -38,8 +38,8 @@ namespace AtelierIcarus
         public const int QualityCapTechMaxLevel = 1;
         public const int QualityCapTechItemPoints = 30;
         public const int QualityCapTechHashNeeded = 120;
-        public const float QualityCapTechPosX = 30.7f;
-        public const float QualityCapTechPosY = 36f;
+        public const float QualityCapTechPosX = 29.0f;
+        public const float QualityCapTechPosY = -66f;
         public const string QualityCapTechIconResource = "AtelierIcarus.TechIcon.tech_alch_quality.png";
         // Independent research-gate native technology (B transitional): consumes one real Rare gear variant item and unlocks the calibration prism recipe.
         public const string PrismResearchTechStableKey = CalibrationPrismResearchPolicy.TechStableKey;
@@ -49,8 +49,8 @@ namespace AtelierIcarus
         public const int PrismResearchTechMaxLevel = CalibrationPrismResearchPolicy.MaxLevel;
         public const int PrismResearchTechItemPoints = CalibrationPrismResearchPolicy.CostItemPoints;
         public const int PrismResearchTechHashNeeded = CalibrationPrismResearchPolicy.HashNeeded;
-        public const float PrismResearchTechPosX = 30.7f;
-        public const float PrismResearchTechPosY = 25f;
+        public const float PrismResearchTechPosX = 32.0f;
+        public const float PrismResearchTechPosY = -66f;
         public const string PrismResearchTechIconResource = "AtelierIcarus.TechIcon.tech_key_directional_calibration.png";
 
         public sealed class NativeTalentSpec
@@ -148,7 +148,7 @@ namespace AtelierIcarus
 
         private static IReadOnlyList<NativeTalentSpec> BuildSpecs()
         {
-            var list = new List<NativeTalentSpec>(); int nextId = FirstRuntimeId + 1; int alchemyOrdinal = 0;
+            var list = new List<NativeTalentSpec>(); int nextId = FirstRuntimeId + 1;
             foreach (TalentArtBinding b in AtelierTalentArtBindings.All)
             {
                 bool isKey = b.Kind == "key"; var s = new NativeTalentSpec
@@ -184,14 +184,26 @@ namespace AtelierIcarus
             {
                 if (s.Tree == "alchemy")
                 {
-                    int ai = s.IsKey ? 17 + list.Where(x => x.Tree == "alchemy" && x.IsKey).ToList().IndexOf(s) : alchemyOrdinal++;
-                    s.X = 21.5f + (ai % 4) * 2.3f; s.Y = 36f - (ai / 4) * 11f;
+                    // Alchemy block sits right of the mobility tree, X=29 + 2.6 per slot, 6 grouped rows 4 units apart:
+                    // TS normal -> TK key -> TA normal -> TAK key -> TW normal -> TWK key.
+                    int groupRow; int prefixLen;
+                    if (s.NodeId.StartsWith("TS", StringComparison.Ordinal)) { groupRow = 0; prefixLen = 2; }
+                    else if (s.NodeId.StartsWith("TK", StringComparison.Ordinal)) { groupRow = 1; prefixLen = 2; }
+                    else if (s.NodeId.StartsWith("TAK", StringComparison.Ordinal)) { groupRow = 3; prefixLen = 3; }
+                    else if (s.NodeId.StartsWith("TA", StringComparison.Ordinal)) { groupRow = 2; prefixLen = 2; }
+                    else if (s.NodeId.StartsWith("TWK", StringComparison.Ordinal)) { groupRow = 5; prefixLen = 3; }
+                    else if (s.NodeId.StartsWith("TW", StringComparison.Ordinal)) { groupRow = 4; prefixLen = 2; }
+                    else throw new InvalidOperationException("Unknown alchemy node id " + s.NodeId);
+                    int slot;
+                    if (!int.TryParse(s.NodeId.Substring(prefixLen), out slot) || slot < 1) throw new InvalidOperationException("Invalid alchemy node ordinal " + s.NodeId);
+                    s.X = 29.0f + (slot - 1) * 2.6f; s.Y = -34f - groupRow * 4.0f;
                     continue;
                 }
-                float[] bases = { 3.5f, 10f, 16.5f }; int ti = s.Tree == "fire" ? 0 : s.Tree == "survival" ? 1 : 2;
+                float[] bases = { 5.5f, 14.0f, 22.5f }; int ti = s.Tree == "fire" ? 0 : s.Tree == "survival" ? 1 : 2;
                 s.BranchIndex = string.IsNullOrEmpty(s.Branch) ? 1 : Array.IndexOf(BranchNames[s.Tree], s.Branch);
                 if (s.Tree != "fire" && s.Tree != "survival" && s.Tree != "mobility" || (s.BranchIndex < 0)) throw new InvalidOperationException("Invalid combat branch " + s.Tree + "/" + s.Branch);
-                s.X = bases[ti] + (s.BranchIndex - 1) * 2.6f; s.Y = 38f - (s.Row - 1) * 2.68f;
+                // Combat trees occupy 25 rows (row spacing 2.68): row 1 at Y=-34, row 25 at Y=-98.32.
+                s.X = bases[ti] + (s.BranchIndex - 1) * 2.6f; s.Y = -34f - (s.Row - 1) * 2.68f;
                 if (s.Row >= 2)
                 {
                     int parentRow = s.Row == 6 ? 5 : s.Row - 1; string parentBranch = s.Row == 6 ? "" : s.Branch;

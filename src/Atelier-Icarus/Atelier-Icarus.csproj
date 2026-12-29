@@ -43,5 +43,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\Icons\*.png" LogicalName="AtelierIcarus.Icon.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\TechIcons\*.png" LogicalName="AtelierIcarus.TechIcon.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Models\**\*.dspm" LogicalName="AtelierIcarus.Model.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Models\calibration_cauldron\*.png" LogicalName="AtelierIcarus.Model.calibration_cauldron.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

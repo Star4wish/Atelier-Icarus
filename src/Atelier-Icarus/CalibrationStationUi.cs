@@ -22,6 +22,10 @@ namespace AtelierIcarus
         internal const string TemplateGammaKey = "ateliericarus.ui.calibration.template.gamma";
         internal const string TemplateDeltaKey = "ateliericarus.ui.calibration.template.delta";
         internal const string CloseKey = "ateliericarus.ui.calibration.close";
+        internal const string DepositModulesKey = "ateliericarus.ui.calibration.deposit.modules";
+        internal const string DepositDataKey = "ateliericarus.ui.calibration.deposit.data";
+        internal const string WithdrawProductsKey = "ateliericarus.ui.calibration.withdraw.products";
+        internal const string WithdrawMaterialsKey = "ateliericarus.ui.calibration.withdraw.materials";
 
         private static CalibrationStationWindow _window;
         private static PlayerAction_Inspect _hookedInspect;
@@ -124,6 +128,10 @@ namespace AtelierIcarus
             SetText(mod, TemplateGammaKey, "γ", "γ");
             SetText(mod, TemplateDeltaKey, "δ", "δ");
             SetText(mod, CloseKey, "关闭", "Close");
+            SetText(mod, DepositModulesKey, "存入未校准模块", "Deposit Modules");
+            SetText(mod, DepositDataKey, "存入校准数据/源质", "Deposit Data/Essence");
+            SetText(mod, WithdrawProductsKey, "取出已校准装备", "Withdraw Gear");
+            SetText(mod, WithdrawMaterialsKey, "取回全部材料", "Withdraw Materials");
             _textsMod = mod;
             _textsRegistered = true;
         }
@@ -138,7 +146,7 @@ namespace AtelierIcarus
     /// <summary>DSPCore standard UiWindow for the calibration station. Reads only public component/DSPCore APIs; no component behavior changes.</summary>
     public sealed class CalibrationStationWindow : UiWindow
     {
-        private const string InitialStatusZh = "供电、进度与储物仓读取自当前校准台；TWK02 解锁后可指定 α/β/γ/δ，否则仅随机四模板。";
+        private const string InitialStatusZh = "玩法：存入未校准模块与校准数据（传说另需首领源质×1）→ 接入电网后 3–6 秒自动校准 → 取出成品并按 F7 穿戴。解锁 TWK02「定向校准」后可指定模板，否则随机。";
 
         private CalibrationStationComponent _component;
         private UiPagedList<CalibrationStorageEntry> _list;
@@ -163,6 +171,8 @@ namespace AtelierIcarus
 
         public void RefreshNow()
         {
+            // Read the live grid before building text so a paused factory / freshly opened window shows real power state.
+            if (_component != null) _component.RefreshPowerStatus();
             if (_summaryText != null) _summaryText.text = BuildOperationSummary();
             if (_templateText != null) _templateText.text = BuildTemplateStatus();
             if (_storageSummaryText != null) _storageSummaryText.text = BuildStorageCategorySummary();
@@ -175,7 +185,7 @@ namespace AtelierIcarus
             RectTransform root = GetComponent<RectTransform>();
             root.sizeDelta = new Vector2(WindowWidth, WindowHeight);
             LayoutGrid layout = GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(116f), GridDsl.Px(180f), GridDsl.Fr(1f), GridDsl.Px(50f) },
+                rows: new LayoutTrack[] { GridDsl.Px(116f), GridDsl.Px(158f), GridDsl.Px(56f), GridDsl.Fr(1f), GridDsl.Px(58f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f) },
                 rowGap: 10f,
                 children: new LayoutNode[]
@@ -200,6 +210,17 @@ namespace AtelierIcarus
                             BuildStorageSummaryCard().At(0, 1)
                         }).At(1, 0),
                     GridDsl.ContentCard(
+                        rows: new LayoutTrack[] { GridDsl.Fr(1f) },
+                        cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) },
+                        columnGap: 8f,
+                        children: new LayoutNode[]
+                        {
+                            GridDsl.ButtonNode(CalibrationStationUi.DepositModulesKey, OnDepositModules).At(0, 0),
+                            GridDsl.ButtonNode(CalibrationStationUi.DepositDataKey, OnDepositData).At(0, 1),
+                            GridDsl.ButtonNode(CalibrationStationUi.WithdrawProductsKey, OnWithdrawProducts).At(0, 2),
+                            GridDsl.ButtonNode(CalibrationStationUi.WithdrawMaterialsKey, OnWithdrawMaterials).At(0, 3)
+                        }).At(2, 0),
+                    GridDsl.ContentCard(
                         rows: new LayoutTrack[] { GridDsl.Px(28f), GridDsl.Fr(1f) },
                         cols: new LayoutTrack[] { GridDsl.Fr(1f) },
                         rowGap: 4f,
@@ -222,16 +243,17 @@ namespace AtelierIcarus
                                 _list.Source = CurrentStorageEntries;
                                 _list.RefreshInterval = 0.5f;
                             }).At(1, 0).Name("calibration-storage-list")
-                        }).At(2, 0),
+                        }).At(3, 0),
                     GridDsl.ContentCard(
                         rows: new LayoutTrack[] { GridDsl.Fr(1f) },
                         cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Px(110f) },
+                        columnGap: 12f,
                         children: new LayoutNode[]
                         {
-                            GridDsl.TextNode(InitialStatusZh, fontSize: 13, anchor: TextAnchor.MiddleLeft).At(0, 0)
+                            GridDsl.TextNode(InitialStatusZh, fontSize: 13, anchor: TextAnchor.MiddleLeft, wrap: true).At(0, 0)
                                 .OnBuilt(t => { _statusText = t; }),
                             GridDsl.ButtonNode(CalibrationStationUi.CloseKey, () => Close()).At(0, 1)
-                        }).At(3, 0)
+                        }).At(4, 0)
                 });
             GridDsl.BuildLayout(this, root, layout);
             RefreshNow();
@@ -316,14 +338,61 @@ namespace AtelierIcarus
             RefreshNow();
         }
 
+        private void OnDepositModules() { RunTransfer(() => CalibrationStationActions.DepositModules(_component)); }
+        private void OnDepositData() { RunTransfer(() => CalibrationStationActions.DepositDataAndEssence(_component)); }
+        private void OnWithdrawProducts() { RunTransfer(() => CalibrationStationActions.WithdrawProducts(_component)); }
+        private void OnWithdrawMaterials() { RunTransfer(() => CalibrationStationActions.WithdrawAllMaterials(_component)); }
+
+        private void RunTransfer(Func<CalibrationTransferResult> action)
+        {
+            if (_component == null) { SetStatus("校准台不存在"); return; }
+            CalibrationTransferResult result;
+            try { result = action(); }
+            catch (Exception ex) { SetStatus("操作失败：" + ex.Message); return; }
+            SetStatus(result == null ? "操作失败：无返回" : result.ToDisplayZh());
+            if (_list != null) _list.Invalidate();
+            RefreshNow();
+        }
+
         private string BuildOperationSummary()
         {
             if (_component == null) return "校准台不存在";
-            StorageComponent storage = _component.GetStorageComponent();
-            int required = RequiredTicksFor(storage);
-            string progress = _component.ProgressTicks + "/" + (required > 0 ? required.ToString(CultureInfo.InvariantCulture) : "—") + " ticks";
-            return "供电：" + (_component.LastPowered ? "已供电" : "未供电或电网不足") + "（电网供给 " + Percent(_component.LastGridServe) + "）"
-                + " ｜ 当前进度：" + progress + " ｜ 累计完成：" + _component.CompletedCount;
+            CalibrationJobStatus status = _component.GetJobStatus();
+            string power = status.NetworkId <= 0 || status.PowerConsumerId <= 0 ? "未接入电网" : (status.Powered ? "已供电" : "供电不足");
+            string progress = status.RequiredTicks > 0
+                ? status.ProgressTicks + "/" + status.RequiredTicks.ToString(CultureInfo.InvariantCulture) + " ticks"
+                : status.ProgressTicks + " ticks";
+            string job;
+            if (status.Working)
+                job = string.IsNullOrEmpty(status.IdleReason)
+                    ? "正在校准 " + BaseName(status.BaseId) + "（" + TierLabel(status.Tier) + "）"
+                    : status.IdleReason + "（" + BaseName(status.BaseId) + " · " + TierLabel(status.Tier) + "）";
+            else
+                job = "待机 — " + (string.IsNullOrEmpty(status.IdleReason) ? "等待材料" : status.IdleReason);
+            return "供电：" + power + "（电网供给 " + Percent(status.GridServe) + "） ｜ 耗电：待机 4.8 kW / 工作 30 kW"
+                + "\n作业：" + job + " ｜ 进度：" + progress + " ｜ 累计完成：" + status.CompletedCount;
+        }
+
+        private static string BaseName(string baseId)
+        {
+            if (string.IsNullOrEmpty(baseId)) return "未校准模块";
+            foreach (GearBaseDef def in GearCatalog.Bases)
+                if (string.Equals(def.Id, baseId, StringComparison.Ordinal)) return string.IsNullOrEmpty(def.NameZh) ? def.Id : def.NameZh;
+            return baseId;
+        }
+
+        private static string TierLabel(CalibrationTier tier)
+        {
+            switch (tier)
+            {
+                case CalibrationTier.T1: return "T1";
+                case CalibrationTier.T2: return "T2";
+                case CalibrationTier.T3: return "T3";
+                case CalibrationTier.T4: return "T4";
+                case CalibrationTier.T5: return "T5";
+                case CalibrationTier.Legend: return "传说";
+                default: return tier.ToString();
+            }
         }
 
         private string BuildTemplateStatus()
@@ -448,5 +517,128 @@ namespace AtelierIcarus
         public int GridIndex;
         public int ItemId;
         public int Count;
+    }
+
+    public sealed class CalibrationTransferResult
+    {
+        public bool Ok;
+        public string Action = string.Empty;
+        public string Error = string.Empty;
+        public int Moved, Kinds, Skipped;
+
+        public string ToDisplayZh()
+        {
+            if (!Ok) return "操作失败：" + (Error == "no_station" ? "未选中校准台" : Error == "no_player" ? "玩家背包不可用" : Error == "not_resolved" ? "运行时物品尚未解析" : Error);
+            if (Action == "deposit.modules")
+            {
+                if (Moved > 0) return "已存入未校准模块 " + Moved + " 件（" + Kinds + " 种）" + (Skipped > 0 ? "；另有 " + Skipped + " 件因校准台储物仓已满未存入" : "");
+                return Skipped > 0 ? "校准台储物仓已满，未存入未校准模块" : "背包中没有未校准模块";
+            }
+            if (Action == "deposit.data")
+            {
+                if (Moved > 0) return "已存入校准数据/源质 " + Moved + " 件（" + Kinds + " 种）" + (Skipped > 0 ? "；另有 " + Skipped + " 件因校准台储物仓已满未存入" : "");
+                return Skipped > 0 ? "校准台储物仓已满，未存入校准数据/源质" : "背包中没有校准数据或首领源质";
+            }
+            if (Action == "withdraw.products")
+            {
+                if (Moved > 0) return "已取出已校准装备 " + Moved + " 件（" + Kinds + " 种）" + (Skipped > 0 ? "；背包已满，余 " + Skipped + " 件留在校准台" : "");
+                return Skipped > 0 ? "背包已满，无法取出已校准装备（成品保留在校准台）" : "校准台中没有已校准装备";
+            }
+            if (Moved > 0) return "已取回全部材料 " + Moved + " 件（" + Kinds + " 种）" + (Skipped > 0 ? "；背包已满，余 " + Skipped + " 件留在校准台" : "");
+            return Skipped > 0 ? "背包已满，无法取回材料（材料保留在校准台）" : "校准台中没有可取回的材料";
+        }
+    }
+
+    /// <summary>Transactional one-click transfers between the real player package and the station's native storage.
+    /// Every partial move rolls the remainder back to its source, so a failed action never loses items.</summary>
+    public static class CalibrationStationActions
+    {
+        public static CalibrationTransferResult DepositModules(CalibrationStationComponent component)
+        { return Deposit(component, "deposit.modules", CollectIds(CalibrationRuntimeConfig.ModuleIds.Values)); }
+        public static CalibrationTransferResult DepositDataAndEssence(CalibrationStationComponent component)
+        {
+            var ids = CollectIds(CalibrationRuntimeConfig.DataIds.Values);
+            if (CalibrationRuntimeConfig.BossEssenceId > 0) ids.Add(CalibrationRuntimeConfig.BossEssenceId);
+            return Deposit(component, "deposit.data", ids);
+        }
+        public static CalibrationTransferResult WithdrawProducts(CalibrationStationComponent component)
+        { return Withdraw(component, "withdraw.products", CollectIds(CalibrationRuntimeConfig.VariantIds.Values)); }
+        public static CalibrationTransferResult WithdrawAllMaterials(CalibrationStationComponent component)
+        {
+            var ids = CollectIds(CalibrationRuntimeConfig.ModuleIds.Values);
+            foreach (int id in CalibrationRuntimeConfig.DataIds.Values) if (!ids.Contains(id)) ids.Add(id);
+            if (CalibrationRuntimeConfig.BossEssenceId > 0 && !ids.Contains(CalibrationRuntimeConfig.BossEssenceId)) ids.Add(CalibrationRuntimeConfig.BossEssenceId);
+            return Withdraw(component, "withdraw.materials", ids);
+        }
+
+        private static List<int> CollectIds(IEnumerable<int> source)
+        {
+            var ids = new List<int>();
+            var seen = new HashSet<int>();
+            foreach (int id in source) if (id > 0 && seen.Add(id)) ids.Add(id);
+            return ids;
+        }
+
+        private static CalibrationTransferResult Deposit(CalibrationStationComponent component, string action, List<int> ids)
+        {
+            var res = new CalibrationTransferResult { Action = action };
+            if (component == null) { res.Error = "no_station"; return res; }
+            if (!CalibrationRuntimeConfig.Resolved) { res.Error = "not_resolved"; return res; }
+            if (GameMain.mainPlayer == null || GameMain.mainPlayer.package == null) { res.Error = "no_player"; return res; }
+            StorageComponent pkg = GameMain.mainPlayer.package;
+            StorageComponent storage = component.GetStorageComponent();
+            if (storage == null) { res.Error = "no_station"; return res; }
+            foreach (int id in ids)
+            {
+                int have = pkg.GetItemCount(id);
+                if (have <= 0) continue;
+                int inc;
+                int took = pkg.TakeItem(id, have, out inc);
+                if (took <= 0) continue;
+                int remainInc;
+                int added = storage.AddItem(id, took, 0, out remainInc, false);
+                if (added < took)
+                {
+                    int back;
+                    pkg.AddItem(id, took - added, 0, out back, false);
+                    res.Skipped += took - added;
+                }
+                if (added > 0) { res.Moved += added; res.Kinds++; }
+            }
+            if (res.Moved > 0) { storage.NotifyStorageChange(); pkg.NotifyStorageChange(); }
+            res.Ok = true;
+            return res;
+        }
+
+        private static CalibrationTransferResult Withdraw(CalibrationStationComponent component, string action, List<int> ids)
+        {
+            var res = new CalibrationTransferResult { Action = action };
+            if (component == null) { res.Error = "no_station"; return res; }
+            if (!CalibrationRuntimeConfig.Resolved) { res.Error = "not_resolved"; return res; }
+            if (GameMain.mainPlayer == null || GameMain.mainPlayer.package == null) { res.Error = "no_player"; return res; }
+            StorageComponent pkg = GameMain.mainPlayer.package;
+            StorageComponent storage = component.GetStorageComponent();
+            if (storage == null) { res.Error = "no_station"; return res; }
+            foreach (int id in ids)
+            {
+                int have = storage.GetItemCount(id);
+                if (have <= 0) continue;
+                int inc;
+                int took = storage.TakeItem(id, have, out inc);
+                if (took <= 0) continue;
+                int remainInc;
+                int added = pkg.AddItem(id, took, 0, out remainInc, false);
+                if (added < took)
+                {
+                    int back;
+                    storage.AddItem(id, took - added, 0, out back, false);
+                    res.Skipped += took - added;
+                }
+                if (added > 0) { res.Moved += added; res.Kinds++; }
+            }
+            if (res.Moved > 0) { storage.NotifyStorageChange(); pkg.NotifyStorageChange(); }
+            res.Ok = true;
+            return res;
+        }
     }
 }

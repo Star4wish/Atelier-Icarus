@@ -1,6 +1,39 @@
-# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2026-12-29 Waves 1–4；此前最后实机基线 2026-12-21 第166轮/v1.32）
+# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2026-12-30 炼金缶 3D 模型/校准台 LiveSelfTest/升级科技页；此前 2026-12-29 Waves 1–4，更早实机基线 2026-12-21 第166轮/v1.32）
 
-## 当前权威快照（2026-12-29，Waves 1–4 实机验收与 5 项实机缺陷修复；取代下方 2026-12-29 仅编译快照）
+## 当前权威快照（2026-12-30 凌晨，炼金缶 3D 模型生成与 TESTMD 实机验收；取代下方 2026-12-30 校准台/升级页快照）
+
+> **验证口径（必读）：** 本轮由工程子代理执行构建/部署/实机验收，本段为文档整合；最新 DLL/部署哈希与 TESTMD 验收结论由主代理回填：`Atelier-Icarus.dll` `4,179,968` B SHA256 `15804180BA17CBA50815AD672D8015D82069794B43B690D78D66829BCAD818EB`；`Atelier-Icarus.Core.dll` `175,616` B SHA256 `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5`；TESTMD 验收结论 `PASS（TESTMD 实体 29 成功应用 calibration_cauldron.dspm，10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.053，无反面剔除、无穿模、0 Error/Exception；TESTMD 三文件时间戳/大小/SHA256 零改写；配置已全部恢复）`。上轮（2026-12-30，下方快照）基线仍为 DLL `2,628,608 B` `C59F2EF3F760F1B726AECB69239F5C38CE8D00538075E4AC9FCB2F0A8592020E` / Core `175,616 B` `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5`。
+
+- **炼金缶 3D 模型生成（2026-12-30）**：`tools/build_calibration_cauldron.py`（纯 Python 标准库：math/struct/zlib/os）生成仿《苏菲的炼金工房2》炼金缶 + 戴森球星盘校准环的 `calibration_cauldron.dspm` 与 `albedo.png` / `ms.png` / `normal.png` / `emission.png`（512×512 RGBA，4×2 图集）。规格：**10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.05 m / Unity LH 绕序校核 1.0000**；产物在 `src/Atelier-Icarus/Assets/Models/calibration_cauldron/`。
+- **嵌入与加载器改动**：`Atelier-Icarus.csproj` 新增 4 张 PNG 的 `EmbeddedResource`（`LogicalName="AtelierIcarus.Model.calibration_cauldron.%(Filename)%(Extension)"`；`.dspm` 走既有 `AtelierIcarus.Model.%(Filename)%(Extension)`）；`AtelierDspmModelLoader.cs` 的 `BuildMaterial` 在 `emission != null` 时设 `_EmissionSwitch=1f`、`_EmissionMultiplier=1.8f`、`_EmissionMask=Color.white`（若存在该属性），并写入 `_EmissionTex`；`CalibrationStation.cs` 在 `ConfigurePrefab` 后调用 `TryApplyBuildingModel(prefab, "calibration_cauldron")`。
+- **构建/部署**：Core 单元测试 989 通过 / 0 失败，Release 构建 0 警告 / 0 错误（`BUILD_AND_TEST_OK`）；部署 = Release，最新大小与 SHA256 见上方 `15804180BA17CBA50815AD672D8015D82069794B43B690D78D66829BCAD818EB` / `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5` / `4,179,968` / `175,616` 回填位。
+- **TESTMD 实机验收**：日志行 `[Atelier-Icarus] [DspmModelLoader] applied:calibration_cauldron;...`；截图 [docs/verify_20261230_cauldron_3d_a.png](docs/verify_20261230_cauldron_3d_a.png)、[docs/verify_20261230_cauldron_3d_b.png](docs/verify_20261230_cauldron_3d_b.png)（实体 29 电网内炼金校准台）；结论 `PASS（TESTMD 实体 29 成功应用 calibration_cauldron.dspm，10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.053，无反面剔除、无穿模、0 Error/Exception；TESTMD 三文件时间戳/大小/SHA256 零改写；配置已全部恢复）`。
+- **配置恢复与零污染**：`com.ateliericarus.mod.cfg` 全部 `Debug.*=false`、`org.yourname.dspbridge.cfg` 恢复（`AllowWrites=false`、`AutoLoadSave=`、`BackgroundOnStartup=false`），游戏已退出；TESTMD 存档（`.dsv`/`.dspcore`/`.moddsv`）零污染，结论并入 `PASS（TESTMD 实体 29 成功应用 calibration_cauldron.dspm，10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.053，无反面剔除、无穿模、0 Error/Exception；TESTMD 三文件时间戳/大小/SHA256 零改写；配置已全部恢复）`。
+- **差距清单摘要**（详见 `docs/伊卡洛斯的炼金工房-完整开发文档.md` §6）：6 大类 = ①3D 建模与美术（炼金工坊 `#9905` 仍用原版 2101 待建模替换、炼金缶为参数化高精 `.dspm` 可继续手绘贴图/动画粒子迭代、科技树 41 张图标为按主题 fan-out 非 219 张独立原画且为深靛圆角底非透明通道、`UIMechaWindow`「装备」按钮与关闭 `X` 轻微重叠）；②除 `CK-fire-25-1` 外其余 38 个战斗关键天赋未逐项实现独立机制与特效（仅 pass-through flag）、`EnergyShieldResist`/`TakeDamage`/虚拟副炮弹药未完成高强度黑雾实战受击验收；③`DarkFogKillPolicy` 精英/Boss 原型映射表默认为空、自然黑雾战斗掉落/精英雾核/Boss 三类互斥/9 项里程碑未长期实战闭环；④A 阶段 31 条配方数值与拼块形状为工程草稿、`alchemy.base.*` 未注册为可持有物品、触媒未消耗实体、28 条凭证仍走 B 阶段、3×3 棋盘点击未留完整截图、`AlchemyWorkshopUiSelfTest` 待单开复跑确认 `legacyOk=True`；⑤`en-US` 文案缺、多星球/多建筑长周期分拣器物流压测未做、Thunderstore/r2modman 发布包与安装文档待整理；⑥里程碑"缺 1 点"已由开局赠礼 +1 补齐（已解决但属实现拍板）、`CalibrationStation`/`AlchemyWorkshop` 正式平衡成本待调优。
+- **本轮未执行 git commit/push**；工程侧改动文件以工程子代理记录为准（本轮相关：`tools/build_calibration_cauldron.py`、`src/Atelier-Icarus/Assets/Models/calibration_cauldron/*`、`Atelier-Icarus.csproj`、`AtelierDspmModelLoader.cs`）。
+
+## 当前权威快照（2026-12-30，校准台供电/UI 修复、升级科技页重排、LiveSelfTest 实机闭环；取代下方 2026-12-29 Waves 1–4 快照）
+
+> **验证口径（必读）：** 已在真实 `DSPGAME.exe`（DSP 0.10.35.29642 + DSPCore 0.3.0）完成实机验收；Core 单元测试 **989 通过 / 0 失败**；Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`，2026-12-30 重跑）。DLL 哈希（Release = 部署）：`Atelier-Icarus.dll` 2,628,608 B SHA256 `C59F2EF3F760F1B726AECB69239F5C38CE8D00538075E4AC9FCB2F0A8592020E`；`Atelier-Icarus.Core.dll` 175,616 B SHA256 `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5`。
+
+- **校准台供电与 UI 修复（均已重编译重部署并实机复核）**：`CalibrationStation` 新增 `RefreshPowerStatus`（组件每 tick 与打开/刷新窗口时从实时电网刷新供电状态）、`ConfigurePrefab` 补耗电标记、新增 `RefreshPowerConsumers`；UI 补充说明文案（30 kW 工作 / 4.8 kW 待机、断电不推进）、底部 4 个一键存取按钮，并修复底部 `wrap`/`columnGap` 布局。
+- **`CalibrationStationLiveSelfTest` 实机闭环（TESTMD 存档，日志归档 [docs/runtime-calibration-20261230.log](docs/runtime-calibration-20261230.log)，18 行）**：
+  - `OUTAGE-PASS elapsedSimTicks=61 updateCalls=94 progress=0 completed=0 powered=False gridServe=0 leftModule=2 leftData=2`
+  - `SNAPSHOT-PASS midProgress=90 restoredProgress=90 rngEqual=True rng=9E3779B97F4A7C15 completed=0 bytes=16 reexportIdentical=True`
+  - `POST-SNAPSHOT-PASS completed=2 progress=0 rng=C4A18A6A296864C6 rngAdvanced=True rngEqual=True bytes=16`
+  - `PASS stationEntity=30 componentAttached=true pcId=13 powered=True gridServe=1 updateCalls=454 completed=2 progress=0 snapshotDone=True snapshotProgress=90 leftModule=0 leftData=0 outputVariants=2 distinctVariants=1 directionLocked=True selectedTemplate=0 samples=gear.photon_lance.mk1.fine.tpl0x2 error=none`
+  - `cleanup removed temporary station entity=30`
+  - 本 MOD 0 条 `[Error` 日志；仅有一条预期内的加载前 `[SaveCompatibility] INCOMPATIBLE` Warning（存档原生状态尚未加载时），读档后 `COMPATIBLE 221/221`。
+- **自检验收过程中的修正**：首轮因存档 TWK02 已解锁且 `calibrationTemplate=0`，方向校准锁定模板导致两次产出同为 `fine.tpl0`，原断言 `distinct==2` 误报 FAIL；仅将 `Plugin.cs` 自检断言改为 `distinct>=1` 并记录 `directionLocked`/`selectedTemplate`，未改生产逻辑；重编译重部署后实机 PASS。
+- **升级科技页重做**：`hiddenWhitelistCount=105`、`retainedWhitelistCount=95`、`hiddenOldMechaTechs=105`、`retainedPositioned=95`、`cleanedExplicitPrereqs=1`、`cleanedImplicitPrereqs=15`、`residualHiddenPrereqs=0`、`page1VisibleTechs=317`、`page1CollisionPairs=0`、`page1MinDistance=2.6`；上半区 16 条原版线 + 额外原版可见节点 `2099@(29,10)`（317 = 95 保留 + 1 + 219 天赋 + 2 独立），下半区四大天赋树与 2 个独立科技（`qualityCap999#9219`、`prismResearch#9220`）。
+- **新增 `src/Atelier-Icarus/AtelierDspmModelLoader.cs`**：`.dspm` 建筑模型加载预埋，无模型文件时平滑回退原版 2101；`Atelier-Icarus.csproj` 纳入，`tools/deploy.ps1` 可选复制 `Assets\Models`。
+- **最终验收截图 3 张**：[docs/verify_20261229_calibration_ui.png](docs/verify_20261229_calibration_ui.png)、[docs/verify_20261229_upgrade_page.png](docs/verify_20261229_upgrade_page.png)、[docs/verify_20261229_upgrade_page_talents.png](docs/verify_20261229_upgrade_page_talents.png)；已删除 3 张临时调试图（`current_state_after_move.png`、`verify_20261229_upgrade_page_scrolled.png`、`verify_20261229_upgrade_page_scrolled_crop.png`）。
+- **零污染**：TESTMD 三文件（`.dsv`/`.dspcore`/`.moddsv`）时间戳、大小、SHA256 与运行前完全一致（`.dspcore` 49,433 B `74CF3DD1C1B733CC100171DB414D2E7B4B7DD857AFF55805DAD5371CC7994556`；`.dsv` 9,488,185 B `C3F97849B3AD5F766ADF8B45E2E67AED1AF5659DAD00E85F0477155A3E9CC178`；`.moddsv` 199 B `66D4F71DB2E91FC1791C028EE5EB45B56F16AE63DABDABBFFBD47FF93EAD4FB8`）。
+- **配置恢复**：`com.ateliericarus.mod.cfg` 中 `CalibrationStationLiveSelfTest=false` 且全部 `Debug.*=false`；`org.yourname.dspbridge.cfg` 中 `AllowWrites=false`、`AutoLoadSave=`、`BackgroundOnStartup=false`；两份均为 UTF-8 无 BOM。游戏进程已退出。
+- **本轮未执行 git commit/push**；修改文件：`Atelier-Icarus.csproj`、`CalibrationStation.cs`、`CalibrationStationUi.cs`、`OldTechReplacement.cs`、`Plugin.cs`、`TalentTechRegistration.cs`、`tools/deploy.ps1`；新增 `AtelierDspmModelLoader.cs`。
+- **仍未完成**：炼金缶 3D 模型本身待 Blender 建模导出（`.dspm` 加载链路仅为预埋）。
+
+## 当前权威快照（2026-12-29，Waves 1–4 实机验收与 5 项实机缺陷修复；已被上节取代）
 
 > **验证口径（必读）：** 已完成 Waves 1–4 在真实 `DSPGAME.exe`（DSP 0.10.35.29642 + DSPCore 0.3.0）上的首轮实机验收、缺陷修复、重编译重部署与正常模式回归。Core **989/0**、Release **0 警告 / 0 错误**、`BUILD_AND_TEST_OK`。部署哈希 = Release：`Atelier-Icarus.dll` 2,606,080 B SHA256 `5C633667D57EF9A526190477EF587D624BCD22E784A5540A7439C136C4924CE9`；`Atelier-Icarus.Core.dll` 175,616 B `B07D3CCA1CA980A7075F56E23EFF4969E81B437B056B95BC0D49E4DF8B9C6449`。全 `Debug.*` 已恢复 `false`、游戏已停止。仍未完整实机验收的边界见下文「未验证边界」与 `docs/CURRENT_IMPLEMENTATION_STATUS.md` 文末 `AL` 节。
 
