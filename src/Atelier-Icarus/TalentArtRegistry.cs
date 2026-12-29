@@ -22,13 +22,13 @@ namespace AtelierIcarus
             if (mod == null || assembly == null) throw new ArgumentNullException();
             var keys = AtelierTalentArtBindings.LibraryIconKeys.Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
             AvailableResourceCount = keys.Count(k => assembly.GetManifestResourceInfo(AtelierTalentArtBindings.ResourcePrefix + k + ".png") != null);
+            var mountedPaths = new HashSet<string>(AtelierIconPaths.MountTechIcons(mod), StringComparer.Ordinal);
             int registered = 0;
             foreach (var key in keys)
             {
                 string resource = AtelierTalentArtBindings.ResourcePrefix + key + ".png";
                 if (assembly.GetManifestResourceInfo(resource) == null) continue;
-                global::DSPCore.Icons.FromEmbedded("ateliericarus.techicon." + key, mod.Guid, assembly, resource);
-                registered++;
+                if (mountedPaths.Contains(AtelierIconPaths.TechPath(resource))) registered++;
             }
             RegisteredIconCount = registered;
         }

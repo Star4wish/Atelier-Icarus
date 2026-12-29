@@ -12,46 +12,30 @@ namespace AtelierIcarus
     [Serializable]
     public sealed class PluginSaveState
     {
-        [CoreSaveField("schema")]
+        // DSPCore 0.3.0 removed the public CoreSaveFieldAttribute schema marker.
+        // AIC2 stays an explicit PluginStateCodec stream registered through mod.Save.Register(...).
         public int schemaVersion = 1;
-        [CoreSaveField("mecha-level")]
         public int mechaLevel = 1;
-        [CoreSaveField("talent-points")]
         public int talentPoints;
-        [CoreSaveField("milestone-points")]
         public int milestonePointsGranted;
-        [CoreSaveField("normal-ranks")]
         public Dictionary<string, int> normalRanks = new Dictionary<string, int>(StringComparer.Ordinal);
-        [CoreSaveField("unlocked-keys")]
         public List<string> unlockedKeys = new List<string>();
-        [CoreSaveField("boss-wheel")]
         public int bossCoreWheelIndex;
-        [CoreSaveField("accepted-loot-events")]
         public int acceptedLootEvents;
-        [CoreSaveField("recent-loot-event-ids")]
         public List<string> recentLootEventIds = new List<string>();
-        [CoreSaveField("calibration-template")]
         public int calibrationTemplate = DirectionalCalibrationPolicy.RandomTemplate;
-        [CoreSaveField("gear-bonuses")]
         public Dictionary<string, int> gearBonuses = new Dictionary<string, int>(StringComparer.Ordinal);
-        [CoreSaveField("specializations")]
         public int[] specializations = { -1, -1, -1 };
-        [CoreSaveField("progression-initialized")]
         public bool progressionInitialized;
-        [CoreSaveField("talent-point-item-initialized")]
         public bool talentPointItemInitialized;
-        [CoreSaveField("talent-item-level")]
         public int talentItemLevel = 1;
-        [CoreSaveField("talent-item-pending")]
         public int talentPointItemsPending;
-        [CoreSaveField("workshop-batch-progress")]
         public Dictionary<string, int> workshopBatchProgress = new Dictionary<string, int>(StringComparer.Ordinal);
-        [CoreSaveField("talent-experience")]
         public int talentExperience;
-        [CoreSaveField("workshop-stacks")]
         public List<AlchemyStack> workshopStacks = new List<AlchemyStack>();
-        [CoreSaveField("loadout")]
         public string[] loadout = { null, null, null, null, null };
+        public List<PendingLootItem> pendingLootItems = new List<PendingLootItem>();
+        public List<string> completedMilestoneKeys = new List<string>();
     }
 
     /// <summary>
@@ -135,29 +119,153 @@ namespace AtelierIcarus
             else return false;
             return true;
         }
-        /// <summary>Resolve a trusted enemy-kill event, deliver every grant atomically to the real player package, then commit loot state/dedupe.</summary>
+        /// <summary>Resolve a trusted enemy-kill event, deliver every grant atomically to the real player package, then commit loot state/dedupe. Manual/debug semantics retained.</summary>
         public string GrantLootEvent(string argument)
         {
             LootEvent evt; bool normalDrop;
             if (!TryParseLootEvent(argument, out evt, out normalDrop)) return "error=usage:<Boss|Elite:Tier|Normal:Tier[:drop]>|eventId";
+            return GrantLootEventCore(evt, normalDrop, false);
+        }
+        /// <summary>Automatic kill bridge entry: same event commit/dedupe, but undelivered grants are stored in pendingLootItems instead of rolling back the event.</summary>
+        public string GrantLootEvent(string argument, bool deferUndelivered)
+        {
+            LootEvent evt; bool normalDrop;
+            if (!TryParseLootEvent(argument, out evt, out normalDrop)) return "error=usage:<Boss|Elite:Tier|Normal:Tier[:drop]>|eventId";
+            return GrantLootEventCore(evt, normalDrop, deferUndelivered);
+        }
+        private string GrantLootEventCore(LootEvent evt, bool normalDrop, bool deferUndelivered)
+        {
             if (GameMain.mainPlayer == null || GameMain.mainPlayer.package == null) return "error=player_package_unavailable";
             PluginSaveState live = AtelierIcarusPlugin.RuntimeTalentState ?? state;
             SyncLootRuntime(live);
-            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[LootRuntime] grant event=" + evt.EventId + " hostStateHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(state) + " liveStateHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(live) + " liveRecent=" + (live.recentLootEventIds == null ? 0 : live.recentLootEventIds.Count) + " resolverRecent=" + resolver.RecentEventIds.Count + " contains=" + resolver.RecentEventIds.Contains(evt.EventId) + " liveWheel=" + live.bossCoreWheelIndex + " liveAccepted=" + live.acceptedLootEvents);
+            if (!deferUndelivered)
+                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[LootRuntime] grant event=" + evt.EventId + " hostStateHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(state) + " liveStateHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(live) + " liveRecent=" + (live.recentLootEventIds == null ? 0 : live.recentLootEventIds.Count) + " resolverRecent=" + resolver.RecentEventIds.Count + " contains=" + resolver.RecentEventIds.Contains(evt.EventId) + " liveWheel=" + live.bossCoreWheelIndex + " liveAccepted=" + live.acceptedLootEvents);
             var trialState = new LootState { BossCoreWheelIndex = loot.BossCoreWheelIndex, AcceptedEvents = loot.AcceptedEvents };
             var trial = new LootResolver(resolver.RecentEventIds, 256).ResolveNew(evt, trialState, normalDrop);
             if (!trial.Accepted) return "accepted=False;duplicate=" + trial.Duplicate + ";delivered=0;reason=duplicate_event_or_rejected";
             var delivered = new List<(int id, int count)>();
+            var pending = new List<PendingLootItem>();
             foreach (var grant in trial.Grants)
             {
-                int runtimeId; if (!AtelierRuntimeItemMap.TryGet(grant.ItemId, out runtimeId)) return "error=runtime_item_unresolved;item=" + grant.ItemId;
-                int remain; int added = GameMain.mainPlayer.package.AddItem(runtimeId, grant.Count, 0, out remain, false);
-                if (added != grant.Count) { foreach (var d in delivered) { int inc; GameMain.mainPlayer.package.TakeItem(d.id, d.count, out inc); } if (added > 0) { int inc; GameMain.mainPlayer.package.TakeItem(runtimeId, added, out inc); } return "error=player_package_delivery_failed;item=" + grant.ItemId + ";wanted=" + grant.Count + ";added=" + added + ";rolledBack=True;eventCommitted=False"; }
-                delivered.Add((runtimeId, grant.Count));
+                int runtimeId;
+                if (!AtelierRuntimeItemMap.TryGet(grant.ItemId, out runtimeId))
+                {
+                    if (deferUndelivered) { AddPendingItem(pending, grant.ItemId, grant.Count); continue; }
+                    foreach (var d in delivered) { int inc; GameMain.mainPlayer.package.TakeItem(d.id, d.count, out inc); }
+                    return "error=runtime_item_unresolved;item=" + grant.ItemId;
+                }
+                int remain;
+                int added = GameMain.mainPlayer.package.AddItem(runtimeId, grant.Count, 0, out remain, false);
+                if (deferUndelivered)
+                {
+                    if (added > 0) delivered.Add((runtimeId, added));
+                    if (added < grant.Count) AddPendingItem(pending, grant.ItemId, grant.Count - added);
+                }
+                else
+                {
+                    if (added != grant.Count)
+                    {
+                        foreach (var d in delivered) { int inc; GameMain.mainPlayer.package.TakeItem(d.id, d.count, out inc); }
+                        if (added > 0) { int inc; GameMain.mainPlayer.package.TakeItem(runtimeId, added, out inc); }
+                        return "error=player_package_delivery_failed;item=" + grant.ItemId + ";wanted=" + grant.Count + ";added=" + added + ";rolledBack=True;eventCommitted=False";
+                    }
+                    delivered.Add((runtimeId, grant.Count));
+                }
             }
             var committed = resolver.ResolveNew(evt, loot, normalDrop);
             live.bossCoreWheelIndex = loot.BossCoreWheelIndex; live.acceptedLootEvents = loot.AcceptedEvents; live.recentLootEventIds = resolver.RecentEventIds.ToList();
-            return "accepted=True;duplicate=False;eventId=" + evt.EventId + ";wheelUsed=" + committed.BossCoreWheelIndexUsed + ";bossWheel=" + live.bossCoreWheelIndex + ";delivered=" + string.Join("+", delivered.Select(d => d.id + "x" + d.count)) + ";grants=" + string.Join("+", committed.Grants.Select(g => g.ItemId + "x" + g.Count + "[" + g.Purpose + "]"));
+            if (deferUndelivered)
+            {
+                CommitPendingItems(live, pending);
+                if (pending.Count > 0)
+                    AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [LootRuntime] PENDING items stored;event=" + evt.EventId + ";items=" + DescribePending(pending) + ";statePendingKinds=" + (live.pendingLootItems == null ? 0 : live.pendingLootItems.Count));
+            }
+            string result = "accepted=True;duplicate=False;eventId=" + evt.EventId + ";wheelUsed=" + committed.BossCoreWheelIndexUsed + ";bossWheel=" + live.bossCoreWheelIndex + ";delivered=" + string.Join("+", delivered.Select(d => d.id + "x" + d.count)) + ";grants=" + string.Join("+", committed.Grants.Select(g => g.ItemId + "x" + g.Count + "[" + g.Purpose + "]"));
+            if (deferUndelivered) result += ";pending=" + DescribePending(pending) + ";deferred=True";
+            return result;
+        }
+        private static void AddPendingItem(List<PendingLootItem> list, string itemId, int count)
+        {
+            if (list == null || string.IsNullOrEmpty(itemId) || count <= 0) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                PendingLootItem item = list[i];
+                if (item == null || item.ItemId != itemId) continue;
+                item.Count = checked(item.Count + count);
+                return;
+            }
+            list.Add(new PendingLootItem(itemId, count));
+        }
+        private static void CommitPendingItems(PluginSaveState live, List<PendingLootItem> pending)
+        {
+            if (live == null || pending == null || pending.Count == 0) return;
+            if (live.pendingLootItems == null) live.pendingLootItems = new List<PendingLootItem>();
+            for (int i = 0; i < pending.Count; i++)
+            {
+                PendingLootItem p = pending[i];
+                if (p != null) AddPendingItem(live.pendingLootItems, p.ItemId, p.Count);
+            }
+        }
+        private static string DescribePending(List<PendingLootItem> pending)
+        {
+            if (pending == null || pending.Count == 0) return string.Empty;
+            return string.Join("+", pending.Where(p => p != null && !string.IsNullOrEmpty(p.ItemId) && p.Count > 0).Select(p => p.ItemId + "x" + p.Count));
+        }
+        /// <summary>Retries persisted pendingLootItems against the real package; stable keys are resolved every attempt. Does not replay emits or advance the boss wheel.</summary>
+        public string RetryPendingLootItems()
+        {
+            PluginSaveState live = AtelierIcarusPlugin.RuntimeTalentState ?? state;
+            if (live == null || live.pendingLootItems == null || live.pendingLootItems.Count == 0) return "no-pending";
+            if (GameMain.mainPlayer == null || GameMain.mainPlayer.package == null) return "pending-blocked=player_package_unavailable";
+            StorageComponent package = GameMain.mainPlayer.package;
+            int delivered = 0, remaining = 0, unresolved = 0, kinds = 0;
+            for (int i = live.pendingLootItems.Count - 1; i >= 0; i--)
+            {
+                PendingLootItem item = live.pendingLootItems[i];
+                if (item == null || string.IsNullOrEmpty(item.ItemId) || item.Count <= 0) { live.pendingLootItems.RemoveAt(i); continue; }
+                int runtimeId;
+                if (!AtelierRuntimeItemMap.TryGet(item.ItemId, out runtimeId)) { unresolved += item.Count; remaining += item.Count; continue; }
+                try
+                {
+                    int remainInc;
+                    int added = package.AddItem(runtimeId, item.Count, 0, out remainInc, false);
+                    if (added > 0) { item.Count -= added; delivered += added; kinds++; }
+                    if (item.Count > 0) remaining += item.Count;
+                    else live.pendingLootItems.RemoveAt(i);
+                }
+                catch (Exception ex)
+                {
+                    remaining += item.Count;
+                    AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [LootRuntime] pending retry failed item=" + item.ItemId + ";error=" + ex.Message);
+                }
+            }
+            string result = "delivered=" + delivered + ";remaining=" + remaining + ";unresolved=" + unresolved + ";kinds=" + kinds;
+            if (delivered > 0) AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [LootRuntime] PENDING-DELIVERED " + result);
+            return result;
+        }
+        /// <summary>Trusted milestone reward path: adds real talent.point items to the existing pending counter and attempts immediate package delivery.</summary>
+        public string GrantMilestoneTalentItems(int count)
+        {
+            if (count <= 0) return "error=invalid_count";
+            PluginSaveState live = AtelierIcarusPlugin.RuntimeTalentState ?? state;
+            if (live == null) return "error=state_unavailable";
+            if (live.talentPointItemsPending < 0) live.talentPointItemsPending = 0;
+            int before = live.talentPointItemsPending;
+            try { live.talentPointItemsPending = checked(live.talentPointItemsPending + count); }
+            catch (OverflowException) { return "error=pending_overflow"; }
+            int delivered = 0, inventoryBefore = 0;
+            if (live.talentPointItemsPending > 0 && AtelierTalentTechRegistration.TalentPointRuntimeId > 0 && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null)
+            {
+                StorageComponent pkg = GameMain.mainPlayer.package;
+                int id = AtelierTalentTechRegistration.TalentPointRuntimeId;
+                int remain;
+                inventoryBefore = pkg.GetItemCount(id);
+                delivered = pkg.AddItem(id, live.talentPointItemsPending, 0, out remain, false);
+                if (delivered > 0) live.talentPointItemsPending -= delivered;
+            }
+            string result = "ok=milestoneGrant;requested=" + count + ";pendingBefore=" + before + ";delivered=" + delivered + ";pendingAfter=" + live.talentPointItemsPending + ";inventoryBefore=" + inventoryBefore + ";inventoryAfter=" + (AtelierTalentTechRegistration.TalentPointRuntimeId > 0 && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null ? GameMain.mainPlayer.package.GetItemCount(AtelierTalentTechRegistration.TalentPointRuntimeId) : -1);
+            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [TalentPointItem] " + result);
+            return result;
         }
         /// <summary>Interop selection for TWK02: accepts a/b/c/d, alpha/beta/gamma/delta or 0..3; empty/off resets to random.</summary>
         public string SelectCalibrationTemplate(string argument)
@@ -372,7 +480,7 @@ namespace AtelierIcarus
             int awarded = t.TalentPoints - beforePoints;
             return "ok=milestone;requested=" + desired + ";grantedBefore=" + beforeGranted + ";grantedAfter=" + t.MilestonePointsGranted + ";awardedPoints=" + awarded + ";pointsBefore=" + beforePoints + ";pointsAfter=" + t.TalentPoints + ";cap=" + t.MaxMilestonePoints + ";idempotentNoRevoke=true";
         }
-        internal static EquipLoadout LoadLoadout(PluginSaveState save)
+        internal static EquipLoadout LoadLoadout(PluginSaveState save, bool allowBarrageFlood = false)
         {
             var l = new EquipLoadout();
             if (save.loadout == null) { save.loadout = new string[5]; return l; }
@@ -380,10 +488,20 @@ namespace AtelierIcarus
             for (int i = 0; i < 5; i++)
             {
                 GearVariant v;
-                if (!string.IsNullOrEmpty(save.loadout[i]) && GearCatalog.TryGet(save.loadout[i], out v) && (int)v.Slot == i) l.Equip(v);
-                else save.loadout[i] = null;
+                if (string.IsNullOrEmpty(save.loadout[i]) || !GearCatalog.TryGet(save.loadout[i], out v)) { save.loadout[i] = null; continue; }
+                bool nativeSlot = (int)v.Slot == i;
+                bool barrageSecondary = allowBarrageFlood && i >= 1 && i <= 4 && v.Slot == GearSlot.Secondary;
+                if (nativeSlot || barrageSecondary) l.EquipAt(i, v);
+                // Keep a valid but currently disallowed entry in the save. The snapshot ignores it and an unlocked
+                // BarrageFlood can use it again; clearing here would drop the only record of a consumed real item.
             }
             return l;
+        }
+        private static bool BarrageFloodUnlockedForRuntime()
+        {
+            if (GameMain.history == null || !AtelierTalentTechRegistration.AllRuntimeResolved) return false;
+            AtelierNativeTalentSnapshot.Refresh(GameMain.history);
+            return AtelierNativeTalentSnapshot.CombatKeyFlags != null && AtelierNativeTalentSnapshot.CombatKeyFlags.HasBarrageFlood;
         }
         private static string DescribeLoadout(EquipLoadout l)
         {
@@ -392,10 +510,11 @@ namespace AtelierIcarus
             var bonuses = l.ComputeNodeBonuses();
             return slots + ";nodeBonuses=" + (bonuses.Count == 0 ? "none" : string.Join(",", bonuses.OrderBy(k => k.Key).Select(k => k.Key + "+" + k.Value)));
         }
-        private void SyncGearBonuses()
+        public void SyncGearBonuses()
         {
+            bool allowBarrageFlood = BarrageFloodUnlockedForRuntime();
             TalentState t = TalentPersistence.Load(state);
-            t.SetGearBonuses(LoadLoadout(state).ComputeNodeBonuses());
+            t.SetGearBonuses(LoadLoadout(state, allowBarrageFlood).ComputeNodeBonuses());
             TalentPersistence.Store(t, state);
             if (GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved) AtelierNativeTalentSnapshot.Refresh(GameMain.history);
         }
@@ -404,12 +523,12 @@ namespace AtelierIcarus
             string nodeId = (argument ?? string.Empty).Trim(); TalentState t = TalentPersistence.Load(state); int allocated = t.AllocatedRank(nodeId), effective = t.EffectiveRank(nodeId), gear; t.GearBonuses.TryGetValue(nodeId, out gear);
             return "node=" + nodeId + ";allocated=" + allocated + ";gear=" + gear + ";effective=" + effective + ";cappedByCore=true";
         }
-        public string EquipmentStatus() { PluginSaveState s = state; EquipLoadout l = LoadLoadout(s); return "slots=5;equipped=" + l.EquippedVariants().Count() + ";" + DescribeLoadout(l); }
+        public string EquipmentStatus() { PluginSaveState s = state; EquipLoadout l = LoadLoadout(s, BarrageFloodUnlockedForRuntime()); return "slots=5;equipped=" + l.EquippedVariants().Count() + ";" + DescribeLoadout(l); }
         public string EquipGear(string argument)
         {
             string key = (argument ?? string.Empty).Trim(); GearVariant v;
             if (!GearCatalog.TryGet(key, out v)) return "error=unknown_variant:" + key;
-            EquipLoadout l = LoadLoadout(state); string previous = l.Equip(v);
+            EquipLoadout l = LoadLoadout(state, BarrageFloodUnlockedForRuntime()); string previous = l.Equip(v);
             for (int i = 0; i < 5; i++) state.loadout[i] = l[i];
             SyncGearBonuses();
             return "ok=equipped;slot=" + v.Slot + ";variant=" + v.StableKey + ";previous=" + (previous ?? "empty") + ";" + DescribeLoadout(l);
@@ -418,7 +537,7 @@ namespace AtelierIcarus
         {
             string raw = (argument ?? string.Empty).Trim(); string n = raw.ToLowerInvariant(); int idx;
             switch (n) { case "maincannon": case "main": case "0": idx = 0; break; case "secondary": case "sidecannon": case "side": case "1": idx = 1; break; case "shield": case "2": idx = 2; break; case "armor": case "3": idx = 3; break; case "thruster": case "4": idx = 4; break; default: return "error=unknown_slot:" + raw; }
-            EquipLoadout l = LoadLoadout(state); string previous = l[(GearSlot)idx]; l.Unequip((GearSlot)idx);
+            EquipLoadout l = LoadLoadout(state, BarrageFloodUnlockedForRuntime()); string previous = l[(GearSlot)idx]; l.Unequip((GearSlot)idx);
             for (int i = 0; i < 5; i++) state.loadout[i] = l[i];
             SyncGearBonuses();
             return "ok=unequipped;slot=" + (GearSlot)idx + ";previous=" + (previous ?? "empty") + ";" + DescribeLoadout(l);
@@ -435,6 +554,7 @@ namespace AtelierIcarus
         public const string Version = "0.7.0";
         public static BepInEx.Logging.ManualLogSource RuntimeLog { get; private set; }
         public static AtelierIcarusPlugin Instance { get; private set; }
+        public static ModContext Mod { get; private set; }
         public PluginSaveState State { get; private set; }
         public static PluginSaveState RuntimeTalentState { get; private set; }
         public EngineHost Host { get; private set; }
@@ -587,6 +707,7 @@ namespace AtelierIcarus
         private TechState _wPersistOrigTwk01, _wPersistOrigTw04, _wPersistOrigTk03;
         private long _workshopPersistEnableTick; private DateTime _workshopPersistDeadline; private string _workshopPersistRestoredDetail = "";
         private long _lastNativeTalentSnapshotRefreshTick = -1;
+        private int _lastMechaStatRevision = -1;
         private bool _nativeWorkshopPolicyBridgeSelfTest, _nativeWorkshopPolicyBridgeDone;
         private bool _nativeAlchemyAllNodesSelfTest, _nativeAlchemyAllNodesDone;
         private bool _nativeCombatSnapshotGearSelfTest, _nativeCombatSnapshotGearDone;
@@ -697,13 +818,15 @@ namespace AtelierIcarus
             if (!saveCompatible || current == null || AtelierIcarusPlugin.RuntimeTalentState == null)
             {
                 if (_talentExperienceHistory != null) { _talentExperienceHistory.onTechUnlocked -= OnNativeTechUnlockedForTalentXp; _talentExperienceHistory = null; }
-                TalentExperienceRuntime.World = null; int ignored; while (TalentExperienceRuntime.Pending.TryDequeue(out ignored)) { } return;
+                TalentExperienceRuntime.World = null; int ignored; while (TalentExperienceRuntime.Pending.TryDequeue(out ignored)) { }
+                TalentExperienceRuntime.ClearKillFacts(); return;
             }
             if (_talentExperienceHistory != current)
             {
                 if (_talentExperienceHistory != null) _talentExperienceHistory.onTechUnlocked -= OnNativeTechUnlockedForTalentXp;
                 _talentExperienceHistory = current; _talentExperienceHistory.onTechUnlocked += OnNativeTechUnlockedForTalentXp;
                 TalentExperienceRuntime.World = GameMain.data; int ignored2; while (TalentExperienceRuntime.Pending.TryDequeue(out ignored2)) { }
+                TalentExperienceRuntime.ClearKillFacts();
                 Logger.LogInfo("[Atelier-Icarus] [TalentExperience] EVENTS-ATTACHED research=100;kill=5;excludedOwnedTalentTechs=true;world=" + (GameMain.data == null ? -1 : GameMain.data.GetHashCode()));
             }
             int queued = TalentExperienceRuntime.DrainAmount();
@@ -727,7 +850,18 @@ namespace AtelierIcarus
             bool saveCompatible = AtelierSaveCompatibility.IsCompatible;
             EnsureTalentExperienceEvents(saveCompatible);
             if (saveCompatible && GameMain.history != null) AtelierTalentTechRegistration.SyncIndependentTechCompletions(GameMain.history);
-            if (saveCompatible) AtelierWorkshopUi.EnsureInspectHook();
+            if (saveCompatible)
+            {
+                AtelierWorkshopUi.EnsureInspectHook();
+                CalibrationStationUi.EnsureInspectHook();
+                if (GameMain.isRunning && !DSPGame.IsMenuDemo)
+                {
+                    try { DarkFogLootBridge.Update(); }
+                    catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [DarkFogLoot] update failed " + ex); }
+                    try { TalentMilestoneTracker.Update(); }
+                    catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [TalentMilestone] update failed " + ex); }
+                }
+            }
             if (!_progressionInitChecked && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && AtelierIcarusPlugin.RuntimeTalentState != null && Host != null && saveCompatible)
             {
                 _progressionInitChecked = true;
@@ -812,6 +946,14 @@ namespace AtelierIcarus
                 {
                     _lastNativeTalentSnapshotRefreshTick = GameMain.gameTick;
                     AtelierNativeTalentSnapshot.Refresh(GameMain.history);
+                }
+                if (saveCompatible && GameMain.mainPlayer != null && GameMain.mainPlayer.mecha != null
+                    && AtelierNativeTalentSnapshot.Revision > 0
+                    && AtelierNativeTalentSnapshot.Revision != _lastMechaStatRevision)
+                {
+                    _lastMechaStatRevision = AtelierNativeTalentSnapshot.Revision;
+                    try { MechaStatBridge.Recompute(GameMain.mainPlayer.mecha); }
+                    catch (Exception statEx) { Logger.LogError("[Atelier-Icarus] [MechaStatBridge] recompute failed " + statEx); }
                 }
             }
             ObserveTalentTechSpike();
@@ -995,7 +1137,7 @@ namespace AtelierIcarus
                     if (entity.storageId <= 0) throw new InvalidOperationException("Spawned station has no StorageComponent id.");
                     StorageComponent storage = factory.factoryStorage.storagePool[entity.storageId];
                     CalibrationStationComponent component;
-                    if (!Components.TryGet(factory, eid, out component) || component == null) throw new InvalidOperationException("CalibrationStationComponent was not attached to spawned station.");
+                    if (!factory.TryGetComponent(eid, out component) || component == null) throw new InvalidOperationException("CalibrationStationComponent was not attached to spawned station.");
                     _liveTestModuleId = CalibrationRuntimeConfig.ModuleIds["photon_lance"];
                     _liveTestDataId = CalibrationRuntimeConfig.DataIds[CalibrationTier.T1];
                     int rem;
@@ -1015,7 +1157,7 @@ namespace AtelierIcarus
                 EntityData se = factory.entityPool[_liveTestEntityId];
                 StorageComponent st = factory.factoryStorage.storagePool[se.storageId];
                 CalibrationStationComponent c;
-                Components.TryGet(factory, _liveTestEntityId, out c);
+                factory.TryGetComponent(_liveTestEntityId, out c);
                 if (_liveTestPhase == 1)
                 {
                     if (c == null) throw new InvalidOperationException("Component disappeared during outage phase.");
@@ -1239,8 +1381,8 @@ namespace AtelierIcarus
                 int productA = invA2.GetCount("workshop.autoselftest.product", 90, new[] { "mist_crystal", "mist_echo" });
                 int echoB = invB2.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }); int crystalB = invB2.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }); int essenceB = invB2.GetCount("mat.boss.essence", 60, new string[0]);
                 int productB = invB2.GetTotalOfItem("workshop.persist.productB");
-                bool aDone = aHeld && ca.AutoCompletedCount == 2 && ca.AutoTw04GrantedTotal == 1 && ca.BatchProgress == 5 && ca.CycleProgressTicks == 5 && echoA == 1 && crystalA == 1 && essenceA == 4 && productA == 3;
-                bool bDone = bHeld && cb.AutoCompletedCount == 1 && cb.AutoTw04GrantedTotal == 0 && cb.BatchProgress == 5 && cb.CycleProgressTicks == 3 && echoB == 1 && crystalB == 1 && essenceB == 1 && productB == 1;
+                bool aDone = aHeld && ca.AutoCompletedCount == 2 && ca.AutoTw04GrantedTotal == 1 && ca.BatchProgress == 5 && ca.CycleProgressTicks == ca.EffectiveCycleRequiredTicks && echoA == 1 && crystalA == 1 && essenceA == 4 && productA == 3;
+                bool bDone = bHeld && cb.AutoCompletedCount == 1 && cb.AutoTw04GrantedTotal == 0 && cb.BatchProgress == 5 && cb.CycleProgressTicks == cb.EffectiveCycleRequiredTicks && echoB == 1 && crystalB == 1 && essenceB == 1 && productB == 1;
                 string aggStatus = AtelierWorkshopHost.InventoryStatus(AtelierIcarusPlugin.RuntimeTalentState ?? State);
                 bool aggOk = aggStatus.Contains("ok=workshopBuildings;activeBuildings=2;stacks=8;totalItems=13;autoBuildings=2;") && aggStatus.Contains("#" + aId + "{") && aggStatus.Contains("#" + bId + "{");
                 Logger.LogInfo("[Atelier-Icarus] [WorkshopPersist] INTEROP2 " + aggStatus);
@@ -1307,14 +1449,14 @@ namespace AtelierIcarus
                     EntityData ed = default(EntityData); ed.protoId = (short)stationId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = spot.magnitude; ed.localized = true;
                     int eid = factory.AddEntityDataWithComponents(ed, 0); if (eid <= 0) throw new InvalidOperationException("persist seed spawn failed");
                     _persistEntityId = eid; StorageComponent st = factory.factoryStorage.storagePool[factory.entityPool[eid].storageId];
-                    CalibrationStationComponent c; if (!Components.TryGet(factory, eid, out c) || c == null) throw new InvalidOperationException("persist seed component not attached");
+                    CalibrationStationComponent c; if (!factory.TryGetComponent(eid, out c) || c == null) throw new InvalidOperationException("persist seed component not attached");
                     int rem; int moduleId = CalibrationRuntimeConfig.ModuleIds["photon_lance"]; int dataId = CalibrationRuntimeConfig.DataIds[CalibrationTier.T1];
                     if (st.AddItem(moduleId, 1, 0, out rem, false) != 1 || st.AddItem(dataId, 1, 0, out rem, false) != 1) throw new InvalidOperationException("persist seed storage failed");
                     _persistStarted = true; _liveTestModuleId = moduleId; _liveTestDataId = dataId;
                     Logger.LogInfo("[Atelier-Icarus] [Persist] SEED-SPAWNED entity=" + eid + " pcId=" + c.PowerConsumerId + " module=" + moduleId + " data=" + dataId);
                     return;
                 }
-                CalibrationStationComponent comp; if (!Components.TryGet(factory, _persistEntityId, out comp) || comp == null) throw new InvalidOperationException("persist seed component vanished");
+                CalibrationStationComponent comp; if (!factory.TryGetComponent(_persistEntityId, out comp) || comp == null) throw new InvalidOperationException("persist seed component vanished");
                 if (comp.ProgressTicks >= 90 && comp.CompletedCount == 0)
                 {
                     _persistSeedProgress = comp.ProgressTicks;
@@ -1337,7 +1479,7 @@ namespace AtelierIcarus
                 if (!_persistVerifyChecked)
                 {
                     int stationId = CalibrationRuntimeConfig.StationItemId; int found = 0; CalibrationStationComponent comp = null;
-                    for (int i = 1; i < factory.entityPool.Length; i++) if (factory.entityPool[i].id == i && factory.entityPool[i].protoId == stationId) { found = i; Components.TryGet(factory, i, out comp); if (comp != null) break; }
+                    for (int i = 1; i < factory.entityPool.Length; i++) if (factory.entityPool[i].id == i && factory.entityPool[i].protoId == stationId) { found = i; factory.TryGetComponent(i, out comp); if (comp != null) break; }
                     if (found == 0) return;
                     if (comp == null) return;
                     EntityData e = factory.entityPool[found]; StorageComponent st = factory.factoryStorage.storagePool[e.storageId];
@@ -1348,7 +1490,7 @@ namespace AtelierIcarus
                     Logger.LogInfo("[Atelier-Icarus] [Persist] VERIFY-RESTORED entity=" + found + " pcId=" + comp.PowerConsumerId + " progress=" + comp.ProgressTicks + " seedProgress=" + _persistSeedProgress + " completed=" + comp.CompletedCount + " rng=" + comp.RngState.ToString("X16") + " leftModule=" + st.GetItemCount(_liveTestModuleId) + " leftData=" + st.GetItemCount(_liveTestDataId) + " existingVariants=" + variants + " updateCallsAtRestore=" + comp.UpdateCalls + " timingDriverHeldForCapture=True");
                     return;
                 }
-                CalibrationStationComponent c; if (!Components.TryGet(factory, _persistEntityId, out c) || c == null) { _persistFinished = true; Logger.LogWarning("[Atelier-Icarus] [Persist] VERIFY component disappeared"); return; }
+                CalibrationStationComponent c; if (!factory.TryGetComponent(_persistEntityId, out c) || c == null) { _persistFinished = true; Logger.LogWarning("[Atelier-Icarus] [Persist] VERIFY component disappeared"); return; }
                 if (c.CompletedCount >= 1)
                 {
                     EntityData e = factory.entityPool[_persistEntityId]; StorageComponent st = factory.factoryStorage.storagePool[e.storageId];
@@ -1371,7 +1513,7 @@ namespace AtelierIcarus
                 EntityData ed = default(EntityData); ed.protoId = (short)stationId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = spot.magnitude; ed.localized = true;
                 int eid = f.AddEntityDataWithComponents(ed, 0); if (eid <= 0) throw new InvalidOperationException("legend selftest spawn failed");
                 _legendEntityId = eid; StorageComponent st = f.factoryStorage.storagePool[f.entityPool[eid].storageId]; CalibrationStationComponent c;
-                if (!Components.TryGet(f, eid, out c) || c == null) throw new InvalidOperationException("legend selftest component not attached");
+                if (!f.TryGetComponent(eid, out c) || c == null) throw new InvalidOperationException("legend selftest component not attached");
                 int rem; int moduleId = CalibrationRuntimeConfig.ModuleIds["photon_lance"]; int legendId = CalibrationRuntimeConfig.DataIds[CalibrationTier.Legend];
                 if (st.AddItem(moduleId, 1, 0, out rem, false) != 1 || st.AddItem(legendId, 1, 0, out rem, false) != 1) throw new InvalidOperationException("legend selftest seed failed");
                 _legendStarted = true; _liveTestModuleId = moduleId; _liveTestDataId = legendId; _lastDrivenGameTick = GameMain.gameTick; _legendDeadline = DateTime.UtcNow.AddSeconds(25);
@@ -1379,7 +1521,7 @@ namespace AtelierIcarus
                 return;
             }
             PlanetFactory factory = GameMain.localPlanet == null ? null : GameMain.localPlanet.factory; if (factory == null || _legendEntityId <= 0 || _legendEntityId >= factory.entityPool.Length) return;
-            CalibrationStationComponent comp; if (!Components.TryGet(factory, _legendEntityId, out comp) || comp == null) throw new InvalidOperationException("legend selftest component vanished");
+            CalibrationStationComponent comp; if (!factory.TryGetComponent(_legendEntityId, out comp) || comp == null) throw new InvalidOperationException("legend selftest component vanished");
             StorageComponent storage = factory.factoryStorage.storagePool[factory.entityPool[_legendEntityId].storageId]; int essenceId = CalibrationRuntimeConfig.BossEssenceId;
             if (!_legendEssenceAdded)
             {
@@ -1437,14 +1579,14 @@ namespace AtelierIcarus
                 EntityData ed = default(EntityData); ed.protoId = (short)stationId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = spot.magnitude; ed.localized = true;
                 int eid = f.AddEntityDataWithComponents(ed, 0); if (eid <= 0) throw new InvalidOperationException("matrix spawn failed");
                 _matrixEntityId = eid; StorageComponent st = f.factoryStorage.storagePool[f.entityPool[eid].storageId]; CalibrationStationComponent c;
-                if (!Components.TryGet(f, eid, out c) || c == null) throw new InvalidOperationException("matrix component not attached");
+                if (!f.TryGetComponent(eid, out c) || c == null) throw new InvalidOperationException("matrix component not attached");
                 _matrixStarted = true; _matrixJobIndex = 0; _matrixBaselineCalls = c.UpdateCalls; _matrixBaselineRng = c.RngState; _lastDrivenGameTick = GameMain.gameTick; _matrixDeadline = DateTime.UtcNow.AddSeconds(45);
                 SeedMatrixJob(st, MatrixTiers[0]);
                 Logger.LogInfo("[Atelier-Icarus] [TierMatrix] START entity=" + eid + " pcId=" + c.PowerConsumerId + " tiers=T1,T2,T3,T4,T5 expectedWorkTicks=180,180,240,240,300");
                 return;
             }
             PlanetFactory factory = GameMain.localPlanet == null ? null : GameMain.localPlanet.factory; if (factory == null || _matrixEntityId <= 0 || _matrixEntityId >= factory.entityPool.Length) return;
-            CalibrationStationComponent comp; if (!Components.TryGet(factory, _matrixEntityId, out comp) || comp == null) throw new InvalidOperationException("matrix component vanished");
+            CalibrationStationComponent comp; if (!factory.TryGetComponent(_matrixEntityId, out comp) || comp == null) throw new InvalidOperationException("matrix component vanished");
             StorageComponent storage = factory.factoryStorage.storagePool[factory.entityPool[_matrixEntityId].storageId];
             int tiersDone = comp.CompletedCount;
             if (tiersDone > _matrixJobIndex)
@@ -1512,7 +1654,7 @@ namespace AtelierIcarus
                 EntityData ed = default(EntityData); ed.protoId = (short)stationId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = spot.magnitude; ed.localized = true;
                 int eid = factory.AddEntityDataWithComponents(ed, 0); if (eid <= 0) throw new InvalidOperationException("full-output spawn failed");
                 _fullOutputEntityId = eid; EntityData ent = factory.entityPool[eid]; StorageComponent st = factory.factoryStorage.storagePool[ent.storageId]; CalibrationStationComponent c;
-                if (!Components.TryGet(factory, eid, out c) || c == null) throw new InvalidOperationException("full-output component not attached");
+                if (!factory.TryGetComponent(eid, out c) || c == null) throw new InvalidOperationException("full-output component not attached");
                 _liveTestModuleId = CalibrationRuntimeConfig.ModuleIds["photon_lance"]; _liveTestDataId = CalibrationRuntimeConfig.DataIds[CalibrationTier.T1]; int rem;
                 if (st.AddItem(_liveTestModuleId, 1, 0, out rem, false) != 1 || st.AddItem(_liveTestDataId, 1, 0, out rem, false) != 1) throw new InvalidOperationException("full-output required input seed failed");
                 var candidates = new List<int>();
@@ -1534,7 +1676,7 @@ namespace AtelierIcarus
                 return;
             }
             if (_fullOutputEntityId <= 0 || _fullOutputEntityId >= factory.entityPool.Length) return;
-            CalibrationStationComponent comp; if (!Components.TryGet(factory, _fullOutputEntityId, out comp) || comp == null) throw new InvalidOperationException("full-output component vanished");
+            CalibrationStationComponent comp; if (!factory.TryGetComponent(_fullOutputEntityId, out comp) || comp == null) throw new InvalidOperationException("full-output component vanished");
             StorageComponent storage = factory.factoryStorage.storagePool[factory.entityPool[_fullOutputEntityId].storageId];
             if (_fullOutputPhase == 0)
             {
@@ -2589,11 +2731,11 @@ namespace AtelierIcarus
                 var invB = AlchemyInventory.FromSnapshot(cB.InventorySnapshot());
                 int bEcho = invB.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }); int bCrystal = invB.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" });
                 int bProduct = invB.GetCount("workshop.autoselftest.product", 90, new[] { "mist_crystal", "mist_echo" });
-                bool bOk = cB.AutoCompletedCount == 1 && cB.AutoTw04GrantedTotal == 0 && cB.BatchProgress == 5 && cB.CycleProgressTicks == 3 && bHeld && bEcho == 1 && bCrystal == 1 && bProduct == 1;
+                bool bOk = cB.AutoCompletedCount == 1 && cB.AutoTw04GrantedTotal == 0 && cB.BatchProgress == 5 && cB.CycleProgressTicks == cB.EffectiveCycleRequiredTicks && bHeld && bEcho == 1 && bCrystal == 1 && bProduct == 1;
                 var invA = AlchemyInventory.FromSnapshot(cA.InventorySnapshot());
                 int aEcho = invA.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }); int aCrystal = invA.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" });
                 int aProduct = invA.GetCount("workshop.autoselftest.product", 90, new[] { "mist_crystal", "mist_echo" });
-                bool aStill = aEcho == 8 && aCrystal == 4 && aProduct == 1 && cA.BatchProgress == 10 && cA.CycleProgressTicks == 1 && (cA.AutoLastStatus ?? string.Empty).StartsWith("output_storage_full", StringComparison.Ordinal);
+                bool aStill = aEcho == 8 && aCrystal == 4 && aProduct == 1 && cA.BatchProgress == 10 && cA.CycleProgressTicks == cA.EffectiveCycleRequiredTicks && (cA.AutoLastStatus ?? string.Empty).StartsWith("output_storage_full", StringComparison.Ordinal);
                 string aggStatus = AtelierWorkshopHost.InventoryStatus(AtelierIcarusPlugin.RuntimeTalentState ?? State);
                                 bool aggOk = aggStatus.Contains("ok=workshopBuildings;activeBuildings=2;stacks=6;totalItems=16;autoBuildings=2;") && aggStatus.Contains("#" + _wstEntityId + "{") && aggStatus.Contains("#" + _wstSecondEntityId + "{");
                 bool multiLegacyCmdOk = false; string multiLegacyCmd = ""; string multiLegacyExplicitCmd = "";
@@ -2723,7 +2865,8 @@ namespace AtelierIcarus
                     echoLeft = inv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }); crystalLeft = inv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" });
                     productCount = _awaExpectedTraits == null ? 0 : inv.GetCount("workshop.autoselftest.product", _awaExpectedQuality, _awaExpectedTraits);
                     countsOk = echoLeft == 1 && crystalLeft == 1 && productCount == expectedProduct;
-                    autoOk = comp.AutoCompletedCount == 2 && comp.AutoTw04GrantedTotal == 1 && comp.BatchProgress == 0 && comp.CycleProgressTicks == 5 && comp.LastPowered && comp.HasAutoScheme && comp.UpdateCalls >= 25 && (comp.AutoLastStatus ?? string.Empty).StartsWith("insufficient_inventory", StringComparison.Ordinal);
+                    int expectedEffectiveTicks = comp.EffectiveCycleRequiredTicks;
+                    autoOk = comp.AutoCompletedCount == 2 && comp.AutoTw04GrantedTotal == 1 && comp.BatchProgress == 0 && comp.CycleProgressTicks == expectedEffectiveTicks && comp.LastPowered && comp.HasAutoScheme && comp.UpdateCalls >= 25 && (comp.AutoLastStatus ?? string.Empty).StartsWith("insufficient_inventory", StringComparison.Ordinal);
                     using (var ms = new MemoryStream())
                     {
                         using (var bw = new BinaryWriter(ms)) comp.Export(bw);
@@ -2732,7 +2875,7 @@ namespace AtelierIcarus
                         using (var ms2 = new MemoryStream(bytes)) using (var br = new BinaryReader(ms2)) comp.Import(br);
                         var invAfter = AlchemyInventory.FromSnapshot(comp.InventorySnapshot());
                         int prodAfter = _awaExpectedTraits == null ? 0 : invAfter.GetCount("workshop.autoselftest.product", _awaExpectedQuality, _awaExpectedTraits);
-                        codecOk = comp.HasAutoScheme && comp.CycleProgressTicks == 5 && comp.BatchProgress == 0 && prodAfter == expectedProduct
+                        codecOk = comp.HasAutoScheme && comp.CycleProgressTicks == comp.EffectiveCycleRequiredTicks && comp.BatchProgress == 0 && prodAfter == expectedProduct
                             && invAfter.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1 && invAfter.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 1;
                     }
                     string interopStatus = AtelierWorkshopHost.InventoryStatus(AtelierIcarusPlugin.RuntimeTalentState ?? State);
@@ -2938,7 +3081,7 @@ namespace AtelierIcarus
             finally { AtelierWorkshopUi.CloseWindow(); CleanupAlchemyWorkshopUiSelfTestEntity(); }
             int activeEnd = AlchemyWorkshopComponent.RegisteredWorkshopCount; bool cleanupOk = activeEnd == _awuBeforeCount;
             pass = pass && cleanupOk;
-            Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiTest] " + (pass ? "PASS" : "FAIL") + " " + detail + ";activeBefore=" + _awuBeforeCount + ";activeEnd=" + activeEnd + ";cleanupOk=" + cleanupOk + ";dspCoreUiWindow=true;readonlyPrototype=true");
+            Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiTest] " + (pass ? "PASS" : "FAIL") + " " + detail + ";activeBefore=" + _awuBeforeCount + ";activeEnd=" + activeEnd + ";cleanupOk=" + cleanupOk + ";dspCoreUiWindow=true;inventoryAndWorkbench=true");
             _alchemyWorkshopUiSelfTestDone = true;
         }
         private void AlchemyWorkshopBuildingSelfTestUpdate()
@@ -3410,7 +3553,7 @@ namespace AtelierIcarus
             try
             {
                 var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                Type runtime = typeof(Components).Assembly.GetType("DSPCore.EntityLifecycleRuntime");
+                Type runtime = typeof(ModContext).Assembly.GetType("DSPCore.EntityLifecycleRuntime");
                 string counts = "rtype-null";
                 if (runtime != null)
                 {
@@ -3446,6 +3589,7 @@ namespace AtelierIcarus
         {
             Instance = this;
             RuntimeLog = Logger;
+            ResetCombatRuntime("awake");
             try
             {
                 _liveCalibrationSelfTest = Config.Bind("Debug", "CalibrationStationLiveSelfTest", false, "Developer only: spawn a temporary calibration station in the current test save, feed it once, verify output, then remove it.").Value;
@@ -3499,12 +3643,44 @@ namespace AtelierIcarus
                 _lootPersistVerify = Config.Bind("Debug", "LootPersistVerify", false, "Developer only with PersistVerify: verify disk-restored loot inventory/state/dedupe, remove the three test grants, restore empty loot state.").Value;
                 _directionSelfTest = Config.Bind("Debug", "CalibrationStationDirectionalSelfTest", false, "Developer only: temporarily unlock TWK02 in memory, select gamma, run the T1..T5 matrix, require every output template=2, then restore talent state.").Value;
                 ModContext mod = DspCore.Bind(this);
+                Mod = mod;
                 mod.SetDisplayName(DisplayName);
-                mod.BlockCompetitiveUpload();
+                DSPCore.Achievements.SetCompetitiveUploadBlocked(mod, true);
                 State = new PluginSaveState();
                 PluginSaveState liveState = State;
                 RuntimeTalentState = State;
-                mod.Save(writer => { Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] EXPORT initialized=" + liveState.progressionInitialized + " points=" + liveState.talentPoints + " level=" + liveState.mechaLevel); var exportState = AtelierIcarusPlugin.RuntimeTalentState ?? liveState; AtelierIcarusPlugin.RuntimeLog?.LogInfo("[StateDiag] EXPORT hash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(exportState) + " closureHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(liveState) + " wheel=" + exportState.bossCoreWheelIndex + " accepted=" + exportState.acceptedLootEvents + " recent=" + (exportState.recentLootEventIds == null ? 0 : exportState.recentLootEventIds.Count) + " initialized=" + exportState.progressionInitialized + " points=" + exportState.talentPoints); PluginStateCodec.Export(writer, exportState); }, reader => { Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-BEGIN"); try { if (!PluginStateCodec.Import(reader, AtelierIcarusPlugin.RuntimeTalentState ?? liveState)) PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState); } catch (InvalidDataException) { PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState); } Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-DONE initialized=" + liveState.progressionInitialized + " points=" + liveState.talentPoints + " level=" + liveState.mechaLevel); }, () => { Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] INTO-OTHER-SAVE reset-defaults"); PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState); });
+                mod.Save.Register(
+                    reader =>
+                    {
+                        Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-BEGIN");
+                        if (reader == null)
+                        {
+                            Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-NULL reset-defaults");
+                            PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState);
+                        }
+                        else
+                        {
+                            try
+                            {
+                                if (!PluginStateCodec.Import(reader, AtelierIcarusPlugin.RuntimeTalentState ?? liveState))
+                                    PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState);
+                            }
+                            catch (InvalidDataException)
+                            {
+                                PluginStateCodec.Reset(AtelierIcarusPlugin.RuntimeTalentState ?? liveState);
+                            }
+                        }
+                        ResetCombatRuntime("load");
+                        Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-DONE initialized=" + liveState.progressionInitialized + " points=" + liveState.talentPoints + " level=" + liveState.mechaLevel);
+                    },
+                    writer =>
+                    {
+                        Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] EXPORT initialized=" + liveState.progressionInitialized + " points=" + liveState.talentPoints + " level=" + liveState.mechaLevel);
+                        var exportState = AtelierIcarusPlugin.RuntimeTalentState ?? liveState;
+                        AtelierIcarusPlugin.RuntimeLog?.LogInfo("[StateDiag] EXPORT hash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(exportState) + " closureHash=" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(liveState) + " wheel=" + exportState.bossCoreWheelIndex + " accepted=" + exportState.acceptedLootEvents + " recent=" + (exportState.recentLootEventIds == null ? 0 : exportState.recentLootEventIds.Count) + " initialized=" + exportState.progressionInitialized + " points=" + exportState.talentPoints);
+                        PluginStateCodec.Export(writer, exportState);
+                    },
+                    null);
                 Host = new EngineHost(State);
                 if (_directionSelfTest) _matrixSelfTest = true;
                 AtelierContentCatalog.Register(mod);
@@ -3544,38 +3720,45 @@ namespace AtelierIcarus
                     Logger.LogInfo("[Atelier-Icarus] [TalentTechCapPatch] EXPLICIT-INSTALLED owned talent cap+gate+ordinary-first-level-unlock prefixes verified: " + mounted);
                 }
                 catch (Exception patchEx) { Logger.LogError("[Atelier-Icarus] [TalentTechCapPatch] install failed " + patchEx); }
-                mod.ComponentForItem<CalibrationStationComponent>(AtelierCalibrationStationRegistration.ComponentId, AtelierCalibrationStationRegistration.BuildingStableKey);
-                mod.ComponentForItem<AlchemyWorkshopComponent>(AtelierAlchemyWorkshopRegistration.ComponentId, AtelierAlchemyWorkshopRegistration.BuildingStableKey);
+                mod.RegisterComponentForItem<CalibrationStationComponent>(AtelierCalibrationStationRegistration.ComponentLocalId, AtelierCalibrationStationRegistration.BuildingStableKey);
+                mod.RegisterComponentForItem<AlchemyWorkshopComponent>(AtelierAlchemyWorkshopRegistration.ComponentLocalId, AtelierAlchemyWorkshopRegistration.BuildingStableKey);
                 Logger.LogInfo("[Atelier-Icarus] Calibration tick driver installed: main-thread GameMain.gameTick counter (parallel-factory-safe), deduplicated per station/time");
                 AtelierTalentArtRegistry.Register(mod, typeof(AtelierIcarusPlugin).Assembly);
-                mod.RegisterCommand<string, string>(PluginGuid + ":status", arg => Host.Status(), "Returns Atelier-Icarus core/runtime stage status.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":loot.simulate", arg => Host.SimulateLoot(arg), "Debug-only deterministic loot resolver input: 'Boss|eventId' or 'Elite:3|eventId'.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":loot.grant", arg => Host.GrantLootEvent(arg), "Trusted kill-event backend: resolves guarantees/dedupe, inserts every grant into the real player package atomically, then commits state.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":calibration.template", arg => Host.SelectCalibrationTemplate(arg), "TWK02 directional calibration selection: a/b/c/d (0..3) or off; rejected until the key is unlocked.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.status", arg => Host.TalentStatus(), "Returns persistent alchemy talent allocation and key unlock status.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.allocate", arg => Host.AllocateAlchemyNormal(arg), "Alchemy normal-node backend: '<nodeId> [levels]' spends persisted talent points atomically.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.unlock", arg => Host.UnlockAlchemyKey(arg), "Alchemy key-node backend: '<keyNodeId>' checks prerequisites and consumes exactly one real player-inventory key item.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.level", arg => Host.AdvanceMechaLevel(arg), "Idempotent level-event backend: target level 1..50; each crossed level +1 and each crossed multiple of5 another+2. No legacy conversion.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.items.level", arg => Host.GrantTalentItemsForLevel(arg), "v1.2 trusted level-event backend: grants real talent.point inventory items, 1 per crossed level +2 extra on each 5-multiple, idempotent, pending on full package.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.experience.add", arg => Host.AddTalentExperience(arg), "Trusted XP input: positive integer XP; normal path uses research +100 and player kills +5. Levels award real talent points.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.native.snapshot", arg => { string r = AtelierNativeTalentSnapshot.Describe(arg); return r.StartsWith("ok=", StringComparison.Ordinal) ? r : AtelierNativeTalentSnapshot.DescribeCombat(arg); }, "Read-only native talent snapshot: alchemy node id returns native rank/key; combat ordinary id returns effective rank including temporary gear; key returns binary effective unlock.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.milestone", arg => Host.UpdateMilestonePoints(arg), "Milestone event backend: cumulative unique milestone total 0..10; only increases, awards difference once and caps at10.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.reset", arg => Host.ResetTalents(arg), "Refund spent ordinary ranks and clear specializations; unlocked keys/gear stay, no Legacy conversion.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.combat.allocate", arg => Host.AllocateCombatNormal(arg), "Combat-tree normal allocation backend '<nodeId> [levels]'; shares persisted talent points.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.combat.unlock", arg => Host.UnlockCombatKey(arg), "Combat key voucher backend '<keyNodeId>'; enforces per-tree spent points/specialization and consumes one real inventory voucher.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":talent.combat.status", arg => Host.CombatTalentStatus(), "Read-only combat progression summary: shared points, per-tree spent/specialization, unlocked key counts, gear bonus count.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":equipment.status", arg => Host.EquipmentStatus(), "Returns five-slot persisted loadout and capped node bonuses from Core EquipLoadout.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":equipment.equip", arg => Host.EquipGear(arg), "Equip a validated gear variant stable key into its dedicated slot; persists only the five stable keys.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":equipment.unequip", arg => Host.UnequipGear(arg), "Unequip slot: maincannon/secondary/shield/armor/thruster or 0..4.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":equipment.effective", arg => Host.EquipmentEffectiveRank(arg), "Returns allocated/gear/effective rank for a node via Core TalentState; gear only boosts allocated combat normal nodes.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":workshop.inventory.status", arg => AtelierWorkshopHost.InventoryStatus(AtelierIcarusPlugin.RuntimeTalentState ?? State), "Read-only workshop status: active per-building AlchemyWorkshopComponent inventories/TW04/auto scheme state when buildings exist; legacy AIC2 workshopStacks fallback otherwise.");
-                mod.RegisterCommand<string, string>(PluginGuid + ":workshop.legacy.migrate", arg => AtelierWorkshopHost.MigrateLegacyInventoryCommand(AtelierIcarusPlugin.RuntimeTalentState ?? State, arg), "Move legacy AIC2 workshopStacks into one active building component inventory (specify entityId or omit when exactly one active workshop). Preserves item+quality+traits identity; remainder stays in legacy inventory.");                mod.DataPostLoad(ctx =>
+                try { CombatPatches.Install(); }
+                catch (Exception combatPatchEx) { Logger.LogError("[Atelier-Icarus] [CombatPatches] install failed " + combatPatchEx); }
+                try { AtelierEquipmentUi.Install(); }
+                catch (Exception equipmentUiEx) { Logger.LogError("[Atelier-Icarus] [EquipmentUi] install failed " + equipmentUiEx); }
+                mod.RegisterCommand<string, string>("status", arg => Host.Status(), "Returns Atelier-Icarus core/runtime stage status.");
+                mod.RegisterCommand<string, string>("loot.simulate", arg => Host.SimulateLoot(arg), "Debug-only deterministic loot resolver input: 'Boss|eventId' or 'Elite:3|eventId'.");
+                mod.RegisterCommand<string, string>("loot.grant", arg => Host.GrantLootEvent(arg), "Trusted kill-event backend: resolves guarantees/dedupe, inserts every grant into the real player package atomically, then commits state.");
+                mod.RegisterCommand<string, string>("calibration.template", arg => Host.SelectCalibrationTemplate(arg), "TWK02 directional calibration selection: a/b/c/d (0..3) or off; rejected until the key is unlocked.");
+                mod.RegisterCommand<string, string>("talent.status", arg => Host.TalentStatus(), "Returns persistent alchemy talent allocation and key unlock status.");
+                mod.RegisterCommand<string, string>("talent.allocate", arg => Host.AllocateAlchemyNormal(arg), "Alchemy normal-node backend: '<nodeId> [levels]' spends persisted talent points atomically.");
+                mod.RegisterCommand<string, string>("talent.unlock", arg => Host.UnlockAlchemyKey(arg), "Alchemy key-node backend: '<keyNodeId>' checks prerequisites and consumes exactly one real player-inventory key item.");
+                mod.RegisterCommand<string, string>("talent.level", arg => Host.AdvanceMechaLevel(arg), "Idempotent level-event backend: target level 1..50; each crossed level +1 and each crossed multiple of5 another+2. No legacy conversion.");
+                mod.RegisterCommand<string, string>("talent.items.level", arg => Host.GrantTalentItemsForLevel(arg), "v1.2 trusted level-event backend: grants real talent.point inventory items, 1 per crossed level +2 extra on each 5-multiple, idempotent, pending on full package.");
+                mod.RegisterCommand<string, string>("talent.experience.add", arg => Host.AddTalentExperience(arg), "Trusted XP input: positive integer XP; normal path uses research +100 and player kills +5. Levels award real talent points.");
+                mod.RegisterCommand<string, string>("talent.native.snapshot", arg => { string r = AtelierNativeTalentSnapshot.Describe(arg); return r.StartsWith("ok=", StringComparison.Ordinal) ? r : AtelierNativeTalentSnapshot.DescribeCombat(arg); }, "Read-only native talent snapshot: alchemy node id returns native rank/key; combat ordinary id returns effective rank including temporary gear; key returns binary effective unlock.");
+                mod.RegisterCommand<string, string>("talent.milestone", arg => Host.UpdateMilestonePoints(arg), "Milestone event backend: cumulative unique milestone total 0..10; only increases, awards difference once and caps at10.");
+                mod.RegisterCommand<string, string>("talent.reset", arg => Host.ResetTalents(arg), "Refund spent ordinary ranks and clear specializations; unlocked keys/gear stay, no Legacy conversion.");
+                mod.RegisterCommand<string, string>("talent.combat.allocate", arg => Host.AllocateCombatNormal(arg), "Combat-tree normal allocation backend '<nodeId> [levels]'; shares persisted talent points.");
+                mod.RegisterCommand<string, string>("talent.combat.unlock", arg => Host.UnlockCombatKey(arg), "Combat key voucher backend '<keyNodeId>'; enforces per-tree spent points/specialization and consumes one real inventory voucher.");
+                mod.RegisterCommand<string, string>("talent.combat.status", arg => Host.CombatTalentStatus(), "Read-only combat progression summary: shared points, per-tree spent/specialization, unlocked key counts, gear bonus count.");
+                mod.RegisterCommand<string, string>("equipment.status", arg => Host.EquipmentStatus(), "Returns five-slot persisted loadout and capped node bonuses from Core EquipLoadout.");
+                mod.RegisterCommand<string, string>("equipment.equip", arg => Host.EquipGear(arg), "Equip a validated gear variant stable key into its dedicated slot; persists only the five stable keys.");
+                mod.RegisterCommand<string, string>("equipment.unequip", arg => Host.UnequipGear(arg), "Unequip slot: maincannon/secondary/shield/armor/thruster or 0..4.");
+                mod.RegisterCommand<string, string>("equipment.effective", arg => Host.EquipmentEffectiveRank(arg), "Returns allocated/gear/effective rank for a node via Core TalentState; gear only boosts allocated combat normal nodes.");
+                mod.RegisterCommand<string, string>("workshop.inventory.status", arg => AtelierWorkshopHost.InventoryStatus(AtelierIcarusPlugin.RuntimeTalentState ?? State), "Read-only workshop status: active per-building AlchemyWorkshopComponent inventories/TW04/auto scheme state when buildings exist; legacy AIC2 workshopStacks fallback otherwise.");
+                mod.RegisterCommand<string, string>("workshop.legacy.migrate", arg => AtelierWorkshopHost.MigrateLegacyInventoryCommand(AtelierIcarusPlugin.RuntimeTalentState ?? State, arg), "Move legacy AIC2 workshopStacks into one active building component inventory (specify entityId or omit when exactly one active workshop). Preserves item+quality+traits identity; remainder stays in legacy inventory.");
+                mod.DataPostLoad(ctx =>
                 {
                     Logger.LogInfo("[Atelier-Icarus] Assembly recipes at PostLoad: " + AtelierRecipeCatalog.DescribeRuntime(ctx));
                     Logger.LogInfo("[Atelier-Icarus] Voucher recipes at PostLoad: " + AtelierRecipeCatalog.DescribeVoucherRuntime(ctx));
                     Logger.LogInfo("[Atelier-Icarus] Calibration station at PostLoad: " + AtelierCalibrationStationRegistration.DescribeRuntime(ctx));
                     Logger.LogInfo("[Atelier-Icarus] Alchemy workshop at PostLoad: " + AtelierAlchemyWorkshopRegistration.DescribeRuntime(ctx));
-                    Logger.LogInfo("[Atelier-Icarus] [RecipeTabs] " + AtelierRecipeCatalog.AuditFinalRecipeTabs(ctx, ctx.FindRecipe(AtelierCalibrationStationRegistration.RecipeStableKey)));
+                    RecipeProto stationRecipeForAudit;
+                    ctx.TryGetRecipe(AtelierCalibrationStationRegistration.RecipeStableKey, out stationRecipeForAudit);
+                    Logger.LogInfo("[Atelier-Icarus] [RecipeTabs] " + AtelierRecipeCatalog.AuditFinalRecipeTabs(ctx, stationRecipeForAudit));
                     Logger.LogInfo("[Atelier-Icarus] [OldTechReplacement] POSTLOAD " + AtelierOldTechReplacement.DescribeRuntime(ctx));
                     Logger.LogInfo("[Atelier-Icarus] Calibration storage contract: " + CalibrationStationComponent.RunIsolatedStorageContractCheck());
                     Logger.LogInfo("[Atelier-Icarus] Talent runtime keys at PostLoad: " + TalentRuntimeConfig.Resolve(ctx));
@@ -3586,12 +3769,34 @@ namespace AtelierIcarus
                 });
                 Logger.LogInfo("[Atelier-Icarus] BepInEx5 + DSPCore bound guid=" + PluginGuid + " version=" + Version + "; " + Host.Status());
                 Logger.LogInfo("[Atelier-Icarus] Content: registered items=" + AtelierContentCatalog.RegisteredItemCount + " plusMachines=2 pages=" + AtelierContentCatalog.RegisteredPageCount + " tabs=" + AtelierContentCatalog.RegisteredTabs + " recipes=15+28voucher+1station+1workshop recipeTab=" + AtelierRecipeCatalog.RegisteredRecipeTab + " finalArtItems=" + AtelierContentCatalog.RegisteredFinalIconCount + "/" + AtelierContentCatalog.RegisteredItemCount + " embeddedFiles=" + AtelierContentCatalog.EmbeddedIconCount + " talentArt=" + AtelierTalentArtRegistry.RegisteredIconCount + "/" + AtelierTalentArtRegistry.AvailableResourceCount + " boundNodes=" + AtelierTalentArtRegistry.BoundNodeCount + "; stage=PROTOTYPE-ALPHA.");
-                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA. Shared Atelier tab; calibration station with real power/output gating, T1-T5+Legend timing, AIC2 persistence and native-snapshot TWK02 direction. Registered 219 native talent technologies plus independent 220th quality-cap-999 technology and the prism-research gate technology (real Rare-variant cost, unlocks transitional prism recipe), explicit old-mecha 206 replacement, Harmony research gates and native effective-unlock prefixes. Still incomplete: playable alchemy workshop/inventory/auto loop/production, full talent formula/writeback and combat effects, normal XP/voucher production, final fresh-save/UI acceptance. Authoritative status: docs/CURRENT_IMPLEMENTATION_STATUS.md and docs/DESIGN_CONFORMANCE.md.");
+                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA (2026-12-29 Waves 1–4 code milestone; NOT yet game-verified). DSPCore 0.3.0 adapters; shared Atelier tab; calibration station power/T1-T5+Legend/AIC2/native-TWK02; 219 native talent technologies plus the independent 220th quality-cap-999 technology and prism-research gate; explicit old-mecha 206 replacement; Harmony research gates; combat aggregation and baseline-safe Mecha bridge; five-slot equipment window; Dark Fog structured-kill loot bridge and nine milestones; calibration window; TW01/TW02 auto-cycle reductions; A-stage alchemy catalog and two-view workshop window. Evidence so far: Core 989/0 and Release build 0 warnings/0 errors only; Waves 1–4 never launched DSPGAME.exe and are not gameplay acceptance. Authoritative status: docs/CURRENT_IMPLEMENTATION_STATUS.md and docs/DESIGN_CONFORMANCE.md.");
             }
             catch (Exception ex)
             {
                 Logger.LogError("[Atelier-Icarus] Awake failed: " + ex);
             }
+        }
+
+        /// <summary>Resets bridge/UI state on plugin startup, save load and unload. Safe to call repeatedly.</summary>
+        private void ResetCombatRuntime(string reason)
+        {
+            _lastNativeTalentSnapshotRefreshTick = -1;
+            _lastMechaStatRevision = -1;
+            try { MechaStatBridge.ResetBaseline(); }
+            catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [MechaStatBridge] " + reason + " reset failed " + ex); }
+            try { AtelierEquipmentUi.Reset(); }
+            catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [EquipmentUi] " + reason + " reset failed " + ex); }
+            try { CalibrationStationUi.Reset(); }
+            catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [CalibrationStationUi] " + reason + " reset failed " + ex); }
+            try { DarkFogLootBridge.ResetState(); }
+            catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [DarkFogLoot] " + reason + " reset failed " + ex); }
+            try { TalentMilestoneTracker.ResetState(); }
+            catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [TalentMilestone] " + reason + " reset failed " + ex); }
+        }
+
+        private void OnDestroy()
+        {
+            ResetCombatRuntime("destroy");
         }
     }
 

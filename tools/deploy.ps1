@@ -1,8 +1,19 @@
 # ASCII-only deploy helper. Only writes BepInEx\plugins\Atelier-Icarus (backs up previous files inside that folder).
 param(
-    [string]$GameDir = 'C:\Games\Steam\steamapps\common\Dyson Sphere Program'
+    [string]$GameDir = ''
 )
 $ErrorActionPreference = 'Stop'
+if (-not $GameDir) {
+    if ($env:DSP_GAME_DIR) {
+        $GameDir = $env:DSP_GAME_DIR
+    }
+    elseif (Test-Path -LiteralPath 'C:\Program Files (x86)\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed') {
+        $GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\Dyson Sphere Program'
+    }
+    else {
+        $GameDir = 'C:\Games\Steam\steamapps\common\Dyson Sphere Program'
+    }
+}
 $root = Split-Path -Parent $PSScriptRoot
 $release = Join-Path $root 'src\Atelier-Icarus\bin\Release'
 $dst = Join-Path $GameDir 'BepInEx\plugins\Atelier-Icarus'

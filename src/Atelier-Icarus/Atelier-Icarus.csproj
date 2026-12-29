@@ -13,7 +13,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <Deterministic>true</Deterministic>
-    <GameDir Condition="'$(GameDir)' == ''">$(DSP_GAME_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' and '$(DSP_GAME_DIR)' != ''">$(DSP_GAME_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' and Exists('C:\Program Files (x86)\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed')">C:\Program Files (x86)\Steam\steamapps\common\Dyson Sphere Program</GameDir>
     <GameDir Condition="'$(GameDir)' == ''">C:\Games\Steam\steamapps\common\Dyson Sphere Program</GameDir>
     <GameManaged>$(GameDir)\DSPGAME_Data\Managed</GameManaged>
   </PropertyGroup>

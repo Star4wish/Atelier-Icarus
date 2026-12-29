@@ -246,26 +246,26 @@ namespace AtelierIcarus
 
         public static void RegisterText(ModContext mod)
         {
-            mod.Text(TalentPointNameKey, "zh-CN", "天赋点");
-            mod.Text(TalentPointNameKey, "en-US", "Talent Point");
-            mod.Text(TalentPointDescKey, "zh-CN", "机甲升级时定量发放。在原版科技页的升级标签中手动研究普通天赋科技时消耗，每提升1级消耗1点。关键天赋消耗专用凭证，不耗点。");
-            mod.Text(TalentPointDescKey, "en-US", "Granted in fixed amounts on mecha level-up. Consumed by mecha manual research of ordinary talent technologies in the vanilla Upgrade page, one per level. Key talents use dedicated vouchers, never talent points.");
+            mod.Localization.SetText(TalentPointNameKey, "zh-CN", "天赋点");
+            mod.Localization.SetText(TalentPointNameKey, "en-US", "Talent Point");
+            mod.Localization.SetText(TalentPointDescKey, "zh-CN", "机甲升级时定量发放。在原版科技页的升级标签中手动研究普通天赋科技时消耗，每提升1级消耗1点。关键天赋消耗专用凭证，不耗点。");
+            mod.Localization.SetText(TalentPointDescKey, "en-US", "Granted in fixed amounts on mecha level-up. Consumed by mecha manual research of ordinary talent technologies in the vanilla Upgrade page, one per level. Key talents use dedicated vouchers, never talent points.");
             foreach (NativeTalentSpec s in Specs)
             {
-                if (s.NodeId == "TW04") { mod.Text(Tw04NameKey, "zh-CN", "分装增效"); mod.Text(Tw04NameKey, "en-US", "Batch Packaging Efficiency"); mod.Text(Tw04DescKey, "zh-CN", "炼金普通天赋 TW04。以天赋点逐级研究，基础封顶5级；每级按定稿数值生效。当前为原生科技接入节点，实际炼金效果写回尚未完成。"); mod.Text(Tw04DescKey, "en-US", "Alchemy ordinary talent TW04. Native five-level talent technology costing one Talent Point per level; effect writeback is not implemented yet."); continue; }
+                if (s.NodeId == "TW04") { mod.Localization.SetText(Tw04NameKey, "zh-CN", "分装增效"); mod.Localization.SetText(Tw04NameKey, "en-US", "Batch Packaging Efficiency"); mod.Localization.SetText(Tw04DescKey, "zh-CN", "炼金普通天赋 TW04。以天赋点逐级研究，基础封顶5级；每级按定稿数值生效。当前为原生科技接入节点，实际炼金效果写回尚未完成。"); mod.Localization.SetText(Tw04DescKey, "en-US", "Alchemy ordinary talent TW04. Native five-level talent technology costing one Talent Point per level; effect writeback is not implemented yet."); continue; }
                 string zh = s.NameZh + "（" + s.NodeId + "）— " + s.Effect + "。基础封顶" + s.MaxLevel + "级" + (s.IsKey ? "，专用凭证解锁且不耗天赋点；凭证/前置等级门槛的完整运行时裁定与实际效果写回尚未完成。" : "，每级消耗1个天赋点；实际数值效果写回尚未完成。");
                 string en = s.NodeId + " native " + (s.IsKey ? "key voucher technology (max level 1, no talent point cost). " : "ordinary talent technology (max level 5, one Talent Point per level). ") + "Effect writeback and full eligibility gating are not implemented yet.";
-                mod.Text(s.NameKey, "zh-CN", s.NameZh); mod.Text(s.NameKey, "en-US", s.NameZh);
-                mod.Text(s.DescKey, "zh-CN", zh); mod.Text(s.DescKey, "en-US", en);
+                mod.Localization.SetText(s.NameKey, "zh-CN", s.NameZh); mod.Localization.SetText(s.NameKey, "en-US", s.NameZh);
+                mod.Localization.SetText(s.DescKey, "zh-CN", zh); mod.Localization.SetText(s.DescKey, "en-US", en);
             }
-            mod.Text(QualityCapTechNameKey, "zh-CN", "炼金品质上限·999");
-            mod.Text(QualityCapTechNameKey, "en-US", "Alchemy Quality Cap 999");
-            mod.Text(QualityCapTechDescKey, "zh-CN", "第220个独立原生科技。完成后，本MOD自管炼金产物的品质上限由100提升至999；不影响物品堆叠上限，也不是原版增产点数。过渡期设计：1级、无前置，研究消耗1个天赋点物品（沿用普通天赋的原生研究机制）；最终前置与材料表尚未定稿。");
-            mod.Text(QualityCapTechDescKey, "en-US", "Independent 220th native technology. When completed, the mod's alchemy quality ceiling rises from 100 to 999. Not stack size and not vanilla proliferator points. Transitional design: max level 1, no prerequisite, one talent-point item via the native research mechanism; final prerequisite/cost table not finalized.");
-            mod.Text(PrismResearchTechNameKey, "zh-CN", "校准棱镜解析");
-            mod.Text(PrismResearchTechNameKey, "en-US", "Calibration Prism Analysis");
-            mod.Text(PrismResearchTechDescKey, "zh-CN", "独立原生科技（B阶段过渡）。研究成本实际消耗1件真实稀有变体：MK-I稀有·光子长矛（模板α）（gear.photon_lance.mk1.rare.tpl0）。完成后解锁过渡配方【校准棱镜（过渡）】（处理器×2＋金刚石×2＋钛合金×4 → 校准棱镜×1，8秒）。不建立任何“曾产出稀有变体”持久标记，仅由原生TechState记录完成；具体变体/稀有度范围/数量为过渡设计，待定稿。");
-            mod.Text(PrismResearchTechDescKey, "en-US", "Independent native technology (B-stage transitional). Research actually consumes one real Rare gear variant item: MK-I Rare Photon Lance (Template Alpha) (gear.photon_lance.mk1.rare.tpl0). Completion unlocks the transitional Calibration Prism recipe (processor 2 + diamond 2 + titanium alloy 4 -> 1 prism, 8s). No persistent 'rare variant crafted' marker is created; only native TechState records completion. Exact variant/rarity range/count are transitional and not final.");
+            mod.Localization.SetText(QualityCapTechNameKey, "zh-CN", "炼金品质上限·999");
+            mod.Localization.SetText(QualityCapTechNameKey, "en-US", "Alchemy Quality Cap 999");
+            mod.Localization.SetText(QualityCapTechDescKey, "zh-CN", "第220个独立原生科技。完成后，本MOD自管炼金产物的品质上限由100提升至999；不影响物品堆叠上限，也不是原版增产点数。过渡期设计：1级、无前置，研究消耗1个天赋点物品（沿用普通天赋的原生研究机制）；最终前置与材料表尚未定稿。");
+            mod.Localization.SetText(QualityCapTechDescKey, "en-US", "Independent 220th native technology. When completed, the mod's alchemy quality ceiling rises from 100 to 999. Not stack size and not vanilla proliferator points. Transitional design: max level 1, no prerequisite, one talent-point item via the native research mechanism; final prerequisite/cost table not finalized.");
+            mod.Localization.SetText(PrismResearchTechNameKey, "zh-CN", "校准棱镜解析");
+            mod.Localization.SetText(PrismResearchTechNameKey, "en-US", "Calibration Prism Analysis");
+            mod.Localization.SetText(PrismResearchTechDescKey, "zh-CN", "独立原生科技（B阶段过渡）。研究成本实际消耗1件真实稀有变体：MK-I稀有·光子长矛（模板α）（gear.photon_lance.mk1.rare.tpl0）。完成后解锁过渡配方【校准棱镜（过渡）】（处理器×2＋金刚石×2＋钛合金×4 → 校准棱镜×1，8秒）。不建立任何“曾产出稀有变体”持久标记，仅由原生TechState记录完成；具体变体/稀有度范围/数量为过渡设计，待定稿。");
+            mod.Localization.SetText(PrismResearchTechDescKey, "en-US", "Independent native technology (B-stage transitional). Research actually consumes one real Rare gear variant item: MK-I Rare Photon Lance (Template Alpha) (gear.photon_lance.mk1.rare.tpl0). Completion unlocks the transitional Calibration Prism recipe (processor 2 + diamond 2 + titanium alloy 4 -> 1 prism, 8s). No persistent 'rare variant crafted' marker is created; only native TechState records completion. Exact variant/rarity range/count are transitional and not final.");
         }
 
         public static void Register(ModContext mod)
@@ -280,59 +280,61 @@ namespace AtelierIcarus
             if (assembly.GetManifestResourceInfo(PrismResearchTechIconResource) == null) throw new InvalidOperationException("Missing prism-research tech icon " + PrismResearchTechIconResource);
             if (AtelierOldTechReplacement.VanillaOldMechaTechIds.Contains(QualityCapTechPreferredId)) throw new InvalidOperationException("Independent quality-cap tech id collides with the old mecha replacement whitelist: " + QualityCapTechPreferredId);
             if (AtelierOldTechReplacement.VanillaOldMechaTechIds.Contains(PrismResearchTechPreferredId)) throw new InvalidOperationException("Independent prism-research tech id collides with the old mecha replacement whitelist: " + PrismResearchTechPreferredId);
+            AtelierIconPaths.MountItemIcons(mod);
+            AtelierIconPaths.MountTechIcons(mod);
             mod.Data(data =>
             {
-                data.CreateItem(TalentPointId, TalentPointNameKey).Description(TalentPointDescKey).Type(EItemType.Material).StackSize(TalentPointStack).IconFromEmbedded(assembly, pointIcon).UnlockAlways().Build();
+                data.CreateHiddenItem(TalentPointId, EItemType.Material, TalentPointStack).Name(TalentPointNameKey).Description(TalentPointDescKey).Icon(AtelierIconPaths.ItemPath(pointIcon)).UnlockAlways();
                 foreach (NativeTalentSpec s in Specs)
                 {
-                    var builder = data.CreateTech(s.StableKey, s.NameKey, Tw04HashNeeded, s.PreferredId).Description(s.DescKey).AsUpgrade().LabTech(false).CostItem(s.CostItemKey, Tw04ItemPoints).Position(s.X, s.Y).IconFromEmbedded(assembly, s.IconResource);
+                    var builder = data.CreateTech(new ProtoStableId(s.StableKey, s.PreferredId), ResearchCost.Hash(Tw04HashNeeded, new ItemAmount(s.CostItemKey, Tw04ItemPoints)))
+                        .Name(s.NameKey).Description(s.DescKey).Page(TechPage.Upgrade).LabTech(false).Position(s.X, s.Y).Icon(AtelierIconPaths.TechPath(s.IconResource));
                     foreach (string pre in s.PreNodeIds) builder.PreTech(StableKeyFor(pre));
-                    builder.Configure(proto => { proto.Level = 0; proto.MaxLevel = s.MaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; }).Build();
+                    builder.Configure(proto => { proto.Level = 0; proto.MaxLevel = s.MaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; });
                 }
-                var capBuilder = data.CreateTech(QualityCapTechStableKey, QualityCapTechNameKey, QualityCapTechHashNeeded, QualityCapTechPreferredId)
-                    .Description(QualityCapTechDescKey).AsUpgrade().LabTech(false).CostItem(TalentPointId, QualityCapTechItemPoints)
-                    .Position(QualityCapTechPosX, QualityCapTechPosY).IconFromEmbedded(assembly, QualityCapTechIconResource);
-                capBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = QualityCapTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; }).Build();
-                var prismBuilder = data.CreateTech(PrismResearchTechStableKey, PrismResearchTechNameKey, PrismResearchTechHashNeeded, PrismResearchTechPreferredId)
-                    .Description(PrismResearchTechDescKey).AsUpgrade().LabTech(false)
-                    .CostItem(CalibrationPrismResearchPolicy.CostItemStableKey, PrismResearchTechItemPoints)
+                var capBuilder = data.CreateTech(new ProtoStableId(QualityCapTechStableKey, QualityCapTechPreferredId), ResearchCost.Hash(QualityCapTechHashNeeded, new ItemAmount(TalentPointId, QualityCapTechItemPoints)))
+                    .Name(QualityCapTechNameKey).Description(QualityCapTechDescKey).Page(TechPage.Upgrade).LabTech(false)
+                    .Position(QualityCapTechPosX, QualityCapTechPosY).Icon(AtelierIconPaths.TechPath(QualityCapTechIconResource));
+                capBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = QualityCapTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; });
+                var prismBuilder = data.CreateTech(new ProtoStableId(PrismResearchTechStableKey, PrismResearchTechPreferredId), ResearchCost.Hash(PrismResearchTechHashNeeded, new ItemAmount(CalibrationPrismResearchPolicy.CostItemStableKey, PrismResearchTechItemPoints)))
+                    .Name(PrismResearchTechNameKey).Description(PrismResearchTechDescKey).Page(TechPage.Upgrade).LabTech(false)
                     .UnlockRecipe(CalibrationPrismResearchPolicy.PrismRecipeStableKey)
-                    .Position(PrismResearchTechPosX, PrismResearchTechPosY).IconFromEmbedded(assembly, PrismResearchTechIconResource);
-                prismBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = PrismResearchTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; }).Build();
-            }, purpose: "Atelier-Icarus v1.2 all 219 frozen talent nodes, the independent quality-cap-999 technology, and the prism-research gate technology (real rare variant cost, unlocks prism recipe)");
-            mod.DataFinalFixes(ctx => AtelierOldTechReplacement.Apply(ctx), purpose: "Atelier-Icarus v1.2 old mecha-upgrade technology hide/unlock-function removal before gameplay");
+                    .Position(PrismResearchTechPosX, PrismResearchTechPosY).Icon(AtelierIconPaths.TechPath(PrismResearchTechIconResource));
+                prismBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = PrismResearchTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; });
+            }, options: o => o.Purpose = "Atelier-Icarus v1.2 all 219 frozen talent nodes, the independent quality-cap-999 technology, and the prism-research gate technology (real rare variant cost, unlocks prism recipe)");
+            mod.DataFinalFixes(ctx => AtelierOldTechReplacement.Apply(ctx), options: o => o.Purpose = "Atelier-Icarus v1.2 old mecha-upgrade technology hide/unlock-function removal before gameplay");
         }
 
         public static void ResolveRuntime(ProtoPhaseContext ctx)
         {
             OwnedRuntimeTechIds.Clear(); QualityCapTechRuntimeId = 0; PrismResearchTechRuntimeId = 0; PrismRecipeRuntimeId = 0;
             if (ctx == null) { RuntimeSummary = "postload-context-null"; RuntimeTableSummary = RuntimeSummary; return; }
-            int itemId; bool itemOk = ctx.TryResolveItemId(TalentPointId, out itemId);
+            int itemId; bool itemOk = ctx.TryGetItemId(TalentPointId, out itemId);
             TalentPointRuntimeId = itemOk ? itemId : 0;
             var invalid = new List<string>(); int normals = 0, keys = 0, pricesOk = 0, prereqsOk = 0;
             foreach (NativeTalentSpec s in Specs)
             {
-                TechProto tech = ctx.FindTech(s.PreferredId);
-                if (tech == null) { invalid.Add(s.NodeId + ":missing"); continue; }
+                TechProto tech;
+                if (!ctx.TryGetTech(s.PreferredId, out tech) || tech == null) { invalid.Add(s.NodeId + ":missing"); continue; }
                 OwnedRuntimeTechIds.Add(tech.ID);
                 if (tech.page != 1 || tech.IsLabTech || tech.Published == false || tech.IsHiddenTech || tech.IsObsolete) invalid.Add(s.NodeId + ":flags");
                 if (tech.MaxLevel != s.MaxLevel) invalid.Add(s.NodeId + ":max=" + tech.MaxLevel);
-                int costId; bool resolved = ctx.TryResolveItemId(s.CostItemKey, out costId);
+                int costId; bool resolved = ctx.TryGetItemId(s.CostItemKey, out costId);
                 if (!resolved || tech.Items == null || tech.Items.Length != 1 || tech.Items[0] != costId || tech.ItemPoints == null || tech.ItemPoints.Length != 1 || tech.ItemPoints[0] != Tw04ItemPoints) invalid.Add(s.NodeId + ":cost");
                 else pricesOk++;
-                if (s.IsKey) { keys++; if (tech.Items[0] == itemId || !ctx.TryResolveItemId(s.CostItemKey, out costId)) invalid.Add(s.NodeId + ":key-costs-points"); }
+                if (s.IsKey) { keys++; if (tech.Items[0] == itemId || !ctx.TryGetItemId(s.CostItemKey, out costId)) invalid.Add(s.NodeId + ":key-costs-points"); }
                 else { normals++; if (!resolved || tech.Items[0] != itemId) invalid.Add(s.NodeId + ":normal-not-point"); }
                 if (tech.PreTechs != null && tech.PreTechs.Length == s.PreNodeIds.Count) prereqsOk++; else invalid.Add(s.NodeId + ":prereq=" + (tech.PreTechs == null ? -1 : tech.PreTechs.Length));
             }
             bool capOk = false;
-            TechProto capTech = ctx.FindTech(QualityCapTechPreferredId);
-            if (capTech == null) invalid.Add("QUALITY_CAP_999:missing");
+            TechProto capTech;
+            if (!ctx.TryGetTech(QualityCapTechPreferredId, out capTech) || capTech == null) invalid.Add("QUALITY_CAP_999:missing");
             else
             {
                 QualityCapTechRuntimeId = capTech.ID;
                 bool capFlags = capTech.page == 1 && !capTech.IsLabTech && capTech.Published && !capTech.IsHiddenTech && !capTech.IsObsolete;
                 bool capMax = capTech.MaxLevel == QualityCapTechMaxLevel;
-                int capCostId; bool capCostResolved = ctx.TryResolveItemId(TalentPointId, out capCostId);
+                int capCostId; bool capCostResolved = ctx.TryGetItemId(TalentPointId, out capCostId);
                 bool capCost = capCostResolved && capTech.Items != null && capTech.Items.Length == 1 && capTech.Items[0] == capCostId && capTech.ItemPoints != null && capTech.ItemPoints.Length == 1 && capTech.ItemPoints[0] == QualityCapTechItemPoints;
                 bool capPrereq = capTech.PreTechs != null && capTech.PreTechs.Length == 0;
                 if (!capFlags) invalid.Add("QUALITY_CAP_999:flags");
@@ -342,11 +344,12 @@ namespace AtelierIcarus
                 capOk = capFlags && capMax && capCost && capPrereq;
             }
             bool prismOk = false;
-            int variantRuntimeId; bool variantResolved = ctx.TryResolveItemId(CalibrationPrismResearchPolicy.CostItemStableKey, out variantRuntimeId);
-            RecipeProto prismRecipe = ctx.FindRecipe(CalibrationPrismResearchPolicy.PrismRecipeStableKey);
+            int variantRuntimeId; bool variantResolved = ctx.TryGetItemId(CalibrationPrismResearchPolicy.CostItemStableKey, out variantRuntimeId);
+            RecipeProto prismRecipe;
+            ctx.TryGetRecipe(CalibrationPrismResearchPolicy.PrismRecipeStableKey, out prismRecipe);
             PrismRecipeRuntimeId = prismRecipe == null ? 0 : prismRecipe.ID;
-            TechProto prismTech = ctx.FindTech(PrismResearchTechPreferredId);
-            if (prismTech == null) invalid.Add("PRISM_RESEARCH:missing");
+            TechProto prismTech;
+            if (!ctx.TryGetTech(PrismResearchTechPreferredId, out prismTech) || prismTech == null) invalid.Add("PRISM_RESEARCH:missing");
             else
             {
                 PrismResearchTechRuntimeId = prismTech.ID;

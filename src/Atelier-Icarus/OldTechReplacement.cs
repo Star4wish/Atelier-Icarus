@@ -38,24 +38,27 @@ namespace AtelierIcarus
             var ids = new List<int>(); var skippedOwned = new List<int>();
             foreach (int id in VanillaOldMechaTechIds.OrderBy(x => x))
             {
-                TechProto tech = ctx.FindTech(id); if (tech == null || tech.page != 1) continue;
+                TechProto tech; if (!ctx.TryGetTech(id, out tech) || tech == null || tech.page != 1) continue;
                 if (AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(id)) { skippedOwned.Add(id); continue; }
-                tech.Published = false; tech.IsHiddenTech = true; tech.IsObsolete = true; tech.UnlockFunctions = Array.Empty<int>(); tech.UnlockValues = Array.Empty<double>();
+                // Preserve UnlockValues because vanilla GameHistoryData.Import indexes UnlockValues[0]/[1] for techs 2701..2706 without length checks;
+                // GameHistoryData.UnlockTech iterates UnlockFunctions.Length, so clearing UnlockFunctions prevents all legacy effects.
+                tech.Published = false; tech.IsHiddenTech = true; tech.IsObsolete = true; tech.UnlockFunctions = Array.Empty<int>();
                 ids.Add(id);
             }
             HiddenCount = ids.Count;
-            LastSummary = "phase=DataFinalFixes;whitelistCount=" + VanillaOldMechaTechIds.Count + ";hiddenOldMechaTechs=" + ids.Count + ";idMin=" + (ids.Count == 0 ? 0 : ids.Min()) + ";idMax=" + (ids.Count == 0 ? 0 : ids.Max()) + ";ownedSkipped=" + string.Join(",", skippedOwned) + ";published=false;isHiddenTech=true;isObsolete=true;unlockFunctions=0;unlockValues=0;explicitVanillaIds:" + string.Join(",", ids);
+            LastSummary = "phase=DataFinalFixes;whitelistCount=" + VanillaOldMechaTechIds.Count + ";hiddenOldMechaTechs=" + ids.Count + ";idMin=" + (ids.Count == 0 ? 0 : ids.Min()) + ";idMax=" + (ids.Count == 0 ? 0 : ids.Max()) + ";ownedSkipped=" + string.Join(",", skippedOwned) + ";published=false;isHiddenTech=true;isObsolete=true;unlockFunctions=0;unlockValues=preservedForImportCompat;explicitVanillaIds:" + string.Join(",", ids);
             AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [OldTechReplacement] " + LastSummary);
         }
         public static string DescribeRuntime(ProtoPhaseContext ctx)
         {
             if (ctx == null) return "postload-context-null";
-            TechProto ordinary = ctx.FindTech(1001); TechProto owned = ctx.FindTech(AtelierTalentTechRegistration.Tw04PreferredId);
-            TechProto qualityCap = ctx.FindTech(AtelierTalentTechRegistration.QualityCapTechPreferredId);
+            TechProto ordinary; ctx.TryGetTech(1001, out ordinary);
+            TechProto owned; ctx.TryGetTech(AtelierTalentTechRegistration.Tw04PreferredId, out owned);
+            TechProto qualityCap; ctx.TryGetTech(AtelierTalentTechRegistration.QualityCapTechPreferredId, out qualityCap);
             int hidden = 0, withFunctions = 0, published = 0, notObsolete = 0;
             foreach (int id in VanillaOldMechaTechIds)
             {
-                TechProto t = ctx.FindTech(id); if (t == null || t.page != 1 || AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(id)) continue;
+                TechProto t; if (!ctx.TryGetTech(id, out t) || t == null || t.page != 1 || AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(id)) continue;
                 if (t.IsHiddenTech) hidden++;
                 if (!t.IsObsolete) notObsolete++;
                 if (t.UnlockFunctions != null && t.UnlockFunctions.Length > 0) withFunctions++;

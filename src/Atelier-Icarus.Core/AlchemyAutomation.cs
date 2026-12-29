@@ -6,8 +6,8 @@ using System.Linq;
 namespace AtelierIcarus.Core
 {
     /// <summary>Saved auto-alchemy scheme for the workshop: captured from an explicit manual synthesis request while TWK01 is unlocked.
-    /// Auto replay only repeats these explicit materials/placements/planOps; no search or temporary locked skills. Base cycle ticks/power are caller-supplied
-    /// transitional values; TW01/TW02 production reductions are intentionally NOT applied here per the user's deferral.</summary>
+    /// Auto replay only repeats these explicit materials/placements/planOps; no search or temporary locked skills. Base cycle ticks/power are caller-supplied;
+    /// the live automatic cycle applies finalized native TW01/TW02 reductions through WorkshopTalentPolicy.</summary>
     public sealed class AlchemyScheme
     {
         public string RecipeKey { get; private set; } = string.Empty;
@@ -243,23 +243,41 @@ namespace AtelierIcarus.Core
 
     /// <summary>Deterministic auto-mode cycle engine: explicit scheme replay only. TWK01 is required; ticks hold under no power and full cycles hold (without consuming)
     /// when materials/output space fail. Each successful automatic completion accrues TW04 progress and grants extra product one by one transactionally;
-    /// ten points are deducted only for granted extras. Manual completions never call this engine. TW01/TW02 production parameters are deliberately not applied.</summary>
+    /// ten points are deducted only for granted extras. Manual completions never call this engine. Automatic cycle ticks use TW01 and automatic power use TW02
+    /// through the finalized 25% floor policy; base values remain visible for UI/backward compatibility.</summary>
     public static class AlchemyAutoCycleEngine
     {
+        /// <summary>Finalized automatic cycle duration: TW01 reduces base ticks by 4% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
+        public static int EffectiveCycleTicks(AlchemyScheme scheme, AlchemyTalentRanks talents)
+        {
+            if (scheme == null) return 0;
+            AlchemyTalentRanks t = talents ?? new AlchemyTalentRanks();
+            return WorkshopTalentPolicy.AutoCycleTicks(scheme.BaseCycleTicks, t.TW01);
+        }
+
+        /// <summary>Finalized automatic cycle power: TW02 reduces base power by 5% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
+        public static int EffectiveCyclePower(AlchemyScheme scheme, AlchemyTalentRanks talents)
+        {
+            if (scheme == null) return 0;
+            AlchemyTalentRanks t = talents ?? new AlchemyTalentRanks();
+            return WorkshopTalentPolicy.AutoPower(scheme.BaseCyclePower, t.TW02);
+        }
+
         public static AlchemyAutoCycleOutcome Advance(AlchemyInventory inventory, AlchemyScheme scheme, AlchemyTalentRanks talents, int qualityCap, bool twk01Unlocked, bool powered, int tw04EffectiveRank, int cycleProgressTicks, int tw04Progress)
         {
             var o = new AlchemyAutoCycleOutcome { ProgressTicks = Math.Max(0, cycleProgressTicks), Tw04Progress = Math.Max(0, tw04Progress), Powered = powered };
             if (scheme == null) { o.Error = "no_scheme"; return o; }
             if (!twk01Unlocked) { o.Error = "TWK01_locked"; return o; }
             if (inventory == null) throw new ArgumentNullException(nameof(inventory));
-            o.RequiredTicks = scheme.BaseCycleTicks;
+            AlchemyTalentRanks t = talents ?? new AlchemyTalentRanks();
+            int requiredTicks = WorkshopTalentPolicy.AutoCycleTicks(scheme.BaseCycleTicks, t.TW01);
+            o.RequiredTicks = requiredTicks;
             if (!powered) { o.Error = "no_power"; o.HeldWaiting = o.ProgressTicks >= o.RequiredTicks; return o; }
             if (o.ProgressTicks < o.RequiredTicks)
             {
                 o.ProgressTicks++;
                 if (o.ProgressTicks < o.RequiredTicks) { o.InProgress = true; o.Error = "in_progress"; return o; }
             }
-            AlchemyTalentRanks t = talents ?? new AlchemyTalentRanks();
             AlchemySynthesisRequest req = scheme.ToRequest(t, qualityCap);
             AlchemyInventory trial = AlchemyInventory.FromSnapshot(inventory.ExportSnapshot());
             AlchemySynthesisResult syn = AlchemyWorkshopEngine.Execute(trial, req);

@@ -253,15 +253,15 @@ namespace AtelierIcarus
             mod.Localization.SetDefaultLanguage("zh-CN");
             foreach (var page in PageDefs)
             {
-                mod.Text(page.TitleKey, "zh-CN", page.TitleZh);
-                mod.Text(page.TitleKey, "en-US", page.TitleEn);
+                mod.Localization.SetText(page.TitleKey, "zh-CN", page.TitleZh);
+                mod.Localization.SetText(page.TitleKey, "en-US", page.TitleEn);
             }
             foreach (var item in Items)
             {
-                mod.Text(item.NameKey, "zh-CN", item.NameZh);
-                mod.Text(item.NameKey, "en-US", item.NameEn);
-                mod.Text(item.DescriptionKey, "zh-CN", item.DescriptionZh);
-                mod.Text(item.DescriptionKey, "en-US", item.DescriptionEn);
+                mod.Localization.SetText(item.NameKey, "zh-CN", item.NameZh);
+                mod.Localization.SetText(item.NameKey, "en-US", item.NameEn);
+                mod.Localization.SetText(item.DescriptionKey, "zh-CN", item.DescriptionZh);
+                mod.Localization.SetText(item.DescriptionKey, "en-US", item.DescriptionEn);
             }
         }
 
@@ -294,11 +294,10 @@ namespace AtelierIcarus
             AtelierRecipeCatalog.RegisterText(mod);
             AtelierCalibrationStationRegistration.RegisterText(mod);
             AtelierAlchemyWorkshopRegistration.RegisterText(mod);
-            foreach (var page in PageDefs)
-                global::DSPCore.Icons.FromEmbedded(page.IconId, mod.Guid, assembly, page.IconResource);
+            AtelierIconPaths.MountItemIcons(mod);
             if (PageDefs.Count != 1) throw new InvalidOperationException("Atelier-Icarus intentionally exposes exactly one custom tab.");
             AtelierPageDef unified = PageDefs[0];
-            TabSlot unifiedTab = mod.AddTab(unified.Id, unified.TitleKey, unified.IconId, order: unified.Order);
+            TabSlot unifiedTab = mod.RegisterTab(unified.Id, unified.TitleKey, AtelierIconPaths.ItemPath(unified.IconResource));
             AtelierRecipeCatalog.BindSharedTab(unifiedTab);
             RegisteredPageCount = 1;
             RegisteredTab = unifiedTab.Value.ToString();
@@ -309,19 +308,16 @@ namespace AtelierIcarus
                 for (int i = 0; i < Items.Count; i++)
                 {
                     var item = Items[i];
-                    data.CreateItem(item.Id, item.NameKey)
+                    data.CreateItem(item.Id, EItemType.Material, item.StackSize, AtelierIconPaths.ItemPath(item.IconResource), AtelierIconPaths.ItemIconTag, 0)
+                        .Name(item.NameKey)
                         .Description(item.DescriptionKey)
-                        .Type(EItemType.Material)
-                        .StackSize(item.StackSize)
                         .Grid(unifiedTab, row: i / ColumnsPerPage + 1, index: i % ColumnsPerPage + 1)
-                        .IconFromEmbedded(assembly, item.IconResource)
-                        .UnlockAlways()
-                        .Build();
+                        .UnlockAlways();
                 }
                 AtelierCalibrationStationRegistration.RegisterData(data, unifiedTab);
                 AtelierAlchemyWorkshopRegistration.RegisterData(data, unifiedTab);
                 AtelierRecipeCatalog.RegisterData(data, unifiedTab);
-            }, purpose: "Atelier-Icarus unified tab: 238 ordinary items (30x8 dynamic picker grid) + 15 equipment assembly recipes on one shared TabSlot");
+            }, options: o => o.Purpose = "Atelier-Icarus unified tab: 238 ordinary items (30x8 dynamic picker grid) + 15 equipment assembly recipes on one shared TabSlot");
             RegisteredItemCount = Items.Count;
         }
     }

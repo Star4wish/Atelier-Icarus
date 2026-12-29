@@ -8,18 +8,25 @@ using UnityEngine.UI;
 
 namespace AtelierIcarus
 {
-    /// <summary>DSPCore standard UiWindow for the Atelier workshop: read-only view of the selected building component's self-managed inventory and TW04 progress.
-    /// Player interaction/manual-auto synthesis entries and recipe/catalyst catalogs are later slices.</summary>
-    public sealed class AtelierWorkshopWindow : UiWindow
+    /// <summary>DSPCore standard UiWindow for the Atelier workshop with two switchable views: the original inventory/transfer
+    /// view and the A-stage interactive alchemy workbench (recipe/material selection, board editing, live preview, manual
+    /// synthesis and auto-scheme arming). All UI previews are dry runs; only explicit execute buttons mutate real state.</summary>
+    public sealed partial class AtelierWorkshopWindow : UiWindow
     {
         private AlchemyWorkshopComponent _component;
         private UiPagedList<AlchemyStack> _list;
-        private UiPageLayout.HeaderRefs _header;
+        private Text _summaryText;
         private Text _statusText;
-        private const string InitialStatusZh = "可存取精英/Boss雾核、取出K类凭证、导入旧库存；手动调合/自动方案UI与真实配方目录尚未接入；TW01/TW02暂缓";
 
-        public void Configure(AlchemyWorkshopComponent component) { _component = component; }
-        public string SummaryText { get { return _header.Summary == null ? string.Empty : _header.Summary.text; } }
+        public void Configure(AlchemyWorkshopComponent component)
+        {
+            bool changed = !ReferenceEquals(_component, component);
+            _component = component;
+            if (changed) ResetWorkshopViewState();
+            RefreshWorkshopWindow();
+            if (changed) SelectWorkshopView((int)WorkshopView.Inventory);
+        }
+        public string SummaryText { get { return _summaryText == null ? string.Empty : _summaryText.text; } }
         public int ListSourceCount { get { return CurrentStacks().Count; } }
 
         private IReadOnlyList<AlchemyStack> CurrentStacks()
@@ -29,60 +36,7 @@ namespace AtelierIcarus
             catch (Exception) { return Array.Empty<AlchemyStack>(); }
         }
 
-        public override void _OnCreate()
-        {
-            RectTransform root = GetComponent<RectTransform>();
-            root.sizeDelta = new Vector2(UiPageLayout.DesignWidth, UiPageLayout.DesignHeight);
-            LayoutGrid layout = GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(76f), GridDsl.Fr(1f), GridDsl.Px(40f), GridDsl.Px(52f) },
-                cols: new LayoutTrack[] { GridDsl.Fr(1f) },
-                rowGap: 12f,
-                children: new LayoutNode[]
-                {
-                    GridDsl.Header("炼金工坊", "自管库存", row: 0, col: 0, onBuilt: h => { _header = h; }),
-                    GridDsl.ContentCard(
-                        row: 1, col: 0,
-                        rows: new LayoutTrack[] { GridDsl.Px(UiPageLayout.CardHeaderHeight), GridDsl.Fr(1f) },
-                        cols: new LayoutTrack[] { GridDsl.Fr(1f) }, rowGap: 6f,
-                        children: new LayoutNode[]
-                        {
-                            GridDsl.CardTitleNode("自管库存（每建筑独立，随建筑组件存档）", row: 0, col: 0),
-                            GridDsl.Node(row: 1, col: 0, objectName: "workshop-inventory-list", build: (wnd, cell) =>
-                            {
-                                float width = cell.sizeDelta.x > 0f ? cell.sizeDelta.x : 900f;
-                                float height = cell.sizeDelta.y > 0f ? cell.sizeDelta.y : 400f;
-                                _list = Ui.PagedList<AlchemyStack>(cell, "workshop-inventory-paged", 0f, 0f, width, height,
-                                    keySelector: s => s.ItemId + "|" + s.Quality + "|" + s.TraitKey,
-                                    bind: BindSlot, pageSize: 8, emptyText: "暂无自管库存（可存入精英/Boss雾核）");
-                                _list.Source = CurrentStacks;
-                                _list.RefreshInterval = 0.5f;
-                            })
-                        }),
-                    GridDsl.Grid(
-                        row: 2, col: 0,
-                        rows: new LayoutTrack[] { GridDsl.Px(40f) },
-                        cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) },
-                        columnGap: 8f,
-                        children: new LayoutNode[]
-                        {
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.deposit", () => OnDeposit(), row: 0, col: 0),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdraw", () => OnWithdraw(), row: 0, col: 1),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.refresh", () => OnRefresh(), row: 0, col: 2),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.disarm", () => OnDisarm(), row: 0, col: 3),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.importlegacy", () => OnImportLegacy(), row: 0, col: 4),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdrawkeys", () => OnWithdrawKeys(), row: 0, col: 5)
-                        }),
-                    GridDsl.FooterCard(
-                        row: 3, col: 0,
-                        cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Px(120f) },
-                        children: new LayoutNode[]
-                        {
-                            GridDsl.TextNode(InitialStatusZh, fontSize: UiPageLayout.BodyFontSize, onBuilt: t => { _statusText = t; }, row: 0, col: 0),
-                            GridDsl.ButtonNode("ateliericarus.ui.close", () => Close(), row: 0, col: 1)
-                        })
-                });
-            GridDsl.BuildLayout(this, root, layout);
-        }
+        public override void _OnCreate() { BuildWorkshopWindow(); }
 
         private void OnDeposit()
         {
@@ -134,8 +88,9 @@ namespace AtelierIcarus
             slot.HideProgress();
         }
 
-        public override void _OnUpdate()
+        protected override void _OnUpdate()
         {
+            base._OnUpdate();
             int kinds = 0, total = 0; string summary;
             if (_component == null) summary = "工坊建筑不存在";
             else
@@ -144,7 +99,8 @@ namespace AtelierIcarus
                 kinds = snap.Count; for (int i = 0; i < snap.Count; i++) total += snap[i].Count;
                 summary = "自管库存 " + kinds + " 种 / " + total + " 件 · TW04进度 " + _component.BatchProgress + " · 品质上限 " + AtelierNativeTalentSnapshot.QualityCap + " · 自动:" + AtelierWorkshopActions.DescribeAutoState(_component);
             }
-            if (_header.Summary != null) _header.Summary.text = summary;
+            if (_summaryText != null) _summaryText.text = summary;
+            UpdateWorkshopView();
         }
     }
 
@@ -191,9 +147,17 @@ namespace AtelierIcarus
             if (component == null) return;
             if (_window == null || _window.destroyed)
             {
-                _window = UiWindowManager.CreateWindow<AtelierWorkshopWindow>("atelier-workshop-window", "");
+                ModContext mod = AtelierIcarusPlugin.Mod;
+                if (mod == null)
+                {
+                    AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [AlchemyWorkshopUi] window-create-failed: Mod context is missing");
+                    return;
+                }
+                _window = mod.CreateWindow<AtelierWorkshopWindow>("atelier-workshop-window", "");
                 AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUi] window-created");
             }
+            try { if (GameMain.history != null) AtelierNativeTalentSnapshot.Refresh(GameMain.history); }
+            catch (Exception) { }
             _window.Configure(component);
             if (!_window.active) _window.Open();
             OpenedCount++;
@@ -251,7 +215,7 @@ namespace AtelierIcarus
             if (component == null) return "无工坊";
             if (!component.HasAutoScheme) return "无方案";
             string err = component.AutoLastStatus ?? string.Empty;
-            string progress = component.CycleProgressTicks + "/" + Math.Max(1, component.AutoCycleRequiredTicks);
+            string progress = component.CycleProgressTicks + "/" + Math.Max(1, component.EffectiveCycleRequiredTicks);
             if (err == "restored") return "已恢复 " + progress;
             if (err.Length == 0 || err == "armed" || err == "persist-seeded" || err == "in_progress" || err == "ready")
                 return "进行中 " + progress;

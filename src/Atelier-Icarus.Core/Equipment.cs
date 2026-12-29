@@ -179,6 +179,14 @@ namespace AtelierIcarus.Core
             int i = (int)variant.Slot; string previous = slots[i]; slots[i] = variant.StableKey; return previous;
         }
         public string EquipByKey(string stableKey) { return Equip(GearCatalog.Get(stableKey)); }
+        /// <summary>Positional placement for rules that allow an item outside its native slot (BarrageFlood secondary weapons in slots 1-4).
+        /// Callers validate slot legality; this only stores the stable key and returns the previous occupant.</summary>
+        public string EquipAt(int slotIndex, GearVariant variant)
+        {
+            if (variant == null) throw new ArgumentNullException(nameof(variant));
+            if (slotIndex < 0 || slotIndex >= slots.Length) throw new ArgumentOutOfRangeException(nameof(slotIndex));
+            string previous = slots[slotIndex]; slots[slotIndex] = variant.StableKey; return previous;
+        }
         public string Unequip(GearSlot slot) { int i = (int)slot; string p = slots[i]; slots[i] = null; return p; }
         public IEnumerable<GearVariant> EquippedVariants()
         {

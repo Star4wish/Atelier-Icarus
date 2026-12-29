@@ -41,7 +41,8 @@ namespace AtelierIcarus
         public const int UnlockTechId = 1001; // vanilla Electromagnetism; confirmed against workspace tech tables
         public const int VoucherRecipeCount = 28;
         // Normative source: 开发文档/DSPCore-配方页签与GridIndex写法规范.md (2026-12-19).
-        // One runtime TabSlot from mod.AddTab is kept as TabSlot (never replaced by a literal page number).
+        // One runtime TabSlot from mod.RegisterTab is kept as TabSlot (never replaced by a literal page number).
+        // DSPCore 0.3.0: CreateRecipe takes SECONDS (double) and internally converts them to ticks (60/s); TabSlot/GridIndex semantics are unchanged.
         // All 16 recipes (15 assembly + 1 calibration-station crafting recipe) are assigned explicit sparse cells
         // inside the replicator-visible range row=1..8, index=1..14. Cells were audited against the live recipe snapshot
         // with the pre-refactor Atelier entries excluded (page 3 contained 80 Mechanical Dawn raw recipes).
@@ -115,17 +116,17 @@ namespace AtelierIcarus
         {
             foreach (var r in Recipes)
             {
-                mod.Text(r.NameKey, "zh-CN", r.NameZh);
-                mod.Text(r.NameKey, "en-US", r.NameEn);
-                mod.Text(r.DescriptionKey, "zh-CN", r.DescriptionZh);
-                mod.Text(r.DescriptionKey, "en-US", r.DescriptionEn);
+                mod.Localization.SetText(r.NameKey, "zh-CN", r.NameZh);
+                mod.Localization.SetText(r.NameKey, "en-US", r.NameEn);
+                mod.Localization.SetText(r.DescriptionKey, "zh-CN", r.DescriptionZh);
+                mod.Localization.SetText(r.DescriptionKey, "en-US", r.DescriptionEn);
             }
             foreach (var spec in VoucherTransitionCatalog.All)
             {
-                mod.Text(NameKey(spec.StableKey), "zh-CN", VoucherRecipeName(spec, true));
-                mod.Text(NameKey(spec.StableKey), "en-US", VoucherRecipeName(spec, false));
-                mod.Text(DescriptionKey(spec.StableKey), "zh-CN", VoucherRecipeDescription(spec, true));
-                mod.Text(DescriptionKey(spec.StableKey), "en-US", VoucherRecipeDescription(spec, false));
+                mod.Localization.SetText(NameKey(spec.StableKey), "zh-CN", VoucherRecipeName(spec, true));
+                mod.Localization.SetText(NameKey(spec.StableKey), "en-US", VoucherRecipeName(spec, false));
+                mod.Localization.SetText(DescriptionKey(spec.StableKey), "zh-CN", VoucherRecipeDescription(spec, true));
+                mod.Localization.SetText(DescriptionKey(spec.StableKey), "en-US", VoucherRecipeDescription(spec, false));
             }
         }
 
@@ -227,24 +228,26 @@ namespace AtelierIcarus
             if (Recipes.Select(r => r.StableKey).Distinct(StringComparer.Ordinal).Count() != Recipes.Count) throw new InvalidOperationException("Duplicate recipe stable key.");
             ValidateLayout();
             if (BoundRecipeTabSlot == null || BoundRecipeTabSlot.Value.Value != tab.Value)
-                throw new InvalidOperationException("Recipe layout requires the TabSlot returned by mod.AddTab; refusing an unbound or different tab.");
+                throw new InvalidOperationException("Recipe layout requires the TabSlot returned by mod.RegisterTab; refusing an unbound or different tab.");
             for (int i = 0; i < Recipes.Count; i++)
             {
                 var r = Recipes[i];
-                var builder = data.CreateRecipe(r.StableKey, ERecipeType.Assemble, r.Seconds * 60, r.NameKey)
-                    .TimeSpend(r.Seconds * 60)
+                var inputs = new ItemAmount[r.Inputs.Count];
+                for (int j = 0; j < r.Inputs.Count; j++)
+                {
+                    var input = r.Inputs[j];
+                    inputs[j] = input.VanillaItemId > 0
+                        ? new ItemAmount(input.VanillaItemId, input.Count)
+                        : new ItemAmount(input.LocalItemKey, input.Count);
+                }
+                ItemAmount[] outputs = { new ItemAmount(r.OutputItemId, 1) };
+                data.CreateRecipe(new ProtoStableId(r.StableKey), ERecipeType.Assemble, r.Seconds, inputs, outputs)
+                    .Name(r.NameKey)
                     .Handcraft(true)
                     .Productive(true)
-                    .Grid(tab, row: SharedRecipeRows[i], index: SharedRecipeColumns[i]);
-                foreach (var input in r.Inputs)
-                {
-                    if (input.VanillaItemId > 0) builder.Input(input.VanillaItemId, input.Count);
-                    else builder.Input(input.LocalItemKey, input.Count);
-                }
-                builder.Output(r.OutputItemId, 1)
+                    .Grid(tab, row: SharedRecipeRows[i], index: SharedRecipeColumns[i])
                     .Configure(proto => { proto.Description = r.DescriptionKey; })
                     .UnlockByTech(UnlockTechId);
-                builder.Build();
             }
             RegisterVoucherRecipes(data, tab);
             RegisteredRecipeCount = Recipes.Count + VoucherTransitionCatalog.All.Count;
@@ -266,51 +269,53 @@ namespace AtelierIcarus
                 if (spec.RequiresFixedEliteFogCores && !spec.Inputs.Any(i => string.Equals(i.LocalItemKey, "carrier.elite.echo", StringComparison.Ordinal)) || spec.RequiresFixedEliteFogCores && !spec.Inputs.Any(i => string.Equals(i.LocalItemKey, "carrier.elite.crystal", StringComparison.Ordinal))) throw new InvalidOperationException("Fusion codex must keep fixed real elite fog core inputs: " + spec.StableKey);
                 string unlockTechKey = spec.RequiresQualityCap999Tech ? AtelierTalentTechRegistration.QualityCapTechStableKey
                     : (spec.ResearchUnlockConsumesRareVariant ? CalibrationPrismResearchPolicy.TechStableKey : null);
-                var builder = data.CreateRecipe(spec.StableKey, ERecipeType.Assemble, spec.Seconds * 60, NameKey(spec.StableKey))
-                    .TimeSpend(spec.Seconds * 60)
-                    .Handcraft(true)
-                    .Productive(true)
-                    .Grid(tab, row: SharedRecipeRows[cellIndex], index: SharedRecipeColumns[cellIndex]);
+                var inputs = new List<ItemAmount>();
                 foreach (var input in spec.Inputs)
                 {
-                    if (input.VanillaItemId > 0) builder.Input(input.VanillaItemId, input.Count);
-                    else if (!string.IsNullOrEmpty(input.LocalItemKey)) builder.Input(input.LocalItemKey, input.Count);
+                    if (input.VanillaItemId > 0) inputs.Add(new ItemAmount(input.VanillaItemId, input.Count));
+                    else if (!string.IsNullOrEmpty(input.LocalItemKey)) inputs.Add(new ItemAmount(input.LocalItemKey, input.Count));
                     else throw new InvalidOperationException("Invalid voucher recipe input in " + spec.StableKey);
                 }
-                builder.Output(spec.OutputItemId, 1)
+                ItemAmount[] outputs = { new ItemAmount(spec.OutputItemId, 1) };
+                var builder = data.CreateRecipe(new ProtoStableId(spec.StableKey), ERecipeType.Assemble, spec.Seconds, inputs.ToArray(), outputs)
+                    .Name(NameKey(spec.StableKey))
+                    .Handcraft(true)
+                    .Productive(true)
+                    .Grid(tab, row: SharedRecipeRows[cellIndex], index: SharedRecipeColumns[cellIndex])
                     .Configure(proto => { proto.Description = DescriptionKey(spec.StableKey); });
                 if (unlockTechKey != null) builder.UnlockByTech(unlockTechKey);
                 else builder.UnlockByTech(UnlockTechId);
-                builder.Build();
             }
         }
 
-        /// <summary>Read-only post-load diagnostic: proves every symbolic input/output resolved to a live integer prototype id.</summary>
+        /// <summary>Read-only post-load diagnostic: proves every symbolic input/output resolved to a live integer prototype id and every equipment recipe duration matches the 0.3.0 seconds API.</summary>
         public static string DescribeRuntime(ProtoPhaseContext ctx)
         {
             if (ctx == null) return "postload-context-null";
             var parts = new List<string>();
             int attached = 0;
-            TechProto tech = ctx.FindTech(UnlockTechId);
+            TechProto tech; ctx.TryGetTech(UnlockTechId, out tech);
             int[] unlockedByTech = tech == null ? null : tech.UnlockRecipes;
             if (BoundRecipeTabSlot == null) throw new InvalidOperationException("No bound recipe TabSlot.");
             TabSlot tab = BoundRecipeTabSlot.Value;
             for (int i = 0; i < Recipes.Count; i++)
             {
                 var r = Recipes[i];
-                RecipeProto p = ctx.FindRecipe(r.StableKey);
-                if (p == null) { parts.Add(r.StableKey + "=MISSING"); continue; }
+                RecipeProto p;
+                if (!ctx.TryGetRecipe(r.StableKey, out p) || p == null) { parts.Add(r.StableKey + "=MISSING"); continue; }
                 if (unlockedByTech != null && Array.IndexOf(unlockedByTech, p.ID) >= 0) attached++;
                 string ins = string.Join("+", Enumerable.Range(0, p.Items.Length).Select(i => p.Items[i] + "x" + p.ItemCounts[i]));
                 string outs = string.Join("+", Enumerable.Range(0, p.Results.Length).Select(i => p.Results[i] + "x" + p.ResultCounts[i]));
                 int expected = tab.Value * 1000 + SharedRecipeRows[i] * 100 + SharedRecipeColumns[i];
                 if (p.GridIndex != expected) throw new InvalidOperationException("Final RecipeProto.GridIndex was overwritten or encoded differently: " + r.StableKey + " actual=" + p.GridIndex + " expected=" + expected);
+                int expectedTimeSpend = r.Seconds * 60;
+                if (p.TimeSpend != expectedTimeSpend) throw new InvalidOperationException("Final RecipeProto.TimeSpend does not match the 0.3.0 seconds API: " + r.StableKey + " actual=" + p.TimeSpend + " expected=" + expectedTimeSpend + " (seconds=" + r.Seconds + ")");
                 parts.Add(r.StableKey + "#" + p.ID + "[" + p.Type + "," + p.TimeSpend + "t," + ins + "->" + outs + ",hand=" + p.Handcraft + ",icon=" + (!string.IsNullOrEmpty(p.IconPath) || p.iconSprite != null) + ",grid=" + p.GridIndex + "@r" + SharedRecipeRows[i] + "c" + SharedRecipeColumns[i] + "]");
             }
             return "tech" + UnlockTechId + "_attached=" + attached + "/" + Recipes.Count + "; " + string.Join("; ", parts);
         }
 
-        /// <summary>Read-only post-load audit of all 28 voucher recipes: GridIndex, resolved inputs/outputs, and tech unlock attachment/gating.</summary>
+        /// <summary>Read-only post-load audit of all 28 voucher recipes: GridIndex, resolved inputs/outputs, seconds-derived TimeSpend, and tech unlock attachment/gating.</summary>
         public static string DescribeVoucherRuntime(ProtoPhaseContext ctx)
         {
             if (ctx == null) return "postload-context-null";
@@ -320,13 +325,13 @@ namespace AtelierIcarus
             VoucherRuntimeIds.Clear();
             var failed = new List<string>(); var parts = new List<string>();
             int ok = 0, unlock1001 = 0, unlock9219 = 0, unlock9220 = 0;
-            TechProto t1001 = ctx.FindTech(UnlockTechId);
-            TechProto tCap = ctx.FindTech(AtelierTalentTechRegistration.QualityCapTechPreferredId);
-            TechProto tPrism = ctx.FindTech(AtelierTalentTechRegistration.PrismResearchTechPreferredId);
+            TechProto t1001; ctx.TryGetTech(UnlockTechId, out t1001);
+            TechProto tCap; ctx.TryGetTech(AtelierTalentTechRegistration.QualityCapTechPreferredId, out tCap);
+            TechProto tPrism; ctx.TryGetTech(AtelierTalentTechRegistration.PrismResearchTechPreferredId, out tPrism);
             foreach (var spec in VoucherTransitionCatalog.All)
             {
-                RecipeProto p = ctx.FindRecipe(spec.StableKey);
-                if (p == null) { failed.Add(spec.StableKey + ":missing"); continue; }
+                RecipeProto p;
+                if (!ctx.TryGetRecipe(spec.StableKey, out p) || p == null) { failed.Add(spec.StableKey + ":missing"); continue; }
                 VoucherRuntimeIds[spec.StableKey] = p.ID;
                 int cellIdx = VoucherCellIndex(spec.StableKey);
                 int expectedGrid = tab.Value * 1000 + SharedRecipeRows[cellIdx] * 100 + SharedRecipeColumns[cellIdx];
@@ -335,11 +340,11 @@ namespace AtelierIcarus
                 foreach (var input in spec.Inputs)
                 {
                     int id;
-                    bool resolved = input.VanillaItemId > 0 ? (id = input.VanillaItemId) > 0 : ctx.TryResolveItemId(input.LocalItemKey, out id);
+                    bool resolved = input.VanillaItemId > 0 ? (id = input.VanillaItemId) > 0 : ctx.TryGetItemId(input.LocalItemKey, out id);
                     if (!resolved) { inputsResolve = false; break; }
                     expIds.Add(id); expCounts.Add(input.Count);
                 }
-                int outId; bool outResolve = ctx.TryResolveItemId(spec.OutputItemId, out outId);
+                int outId; bool outResolve = ctx.TryGetItemId(spec.OutputItemId, out outId);
                 bool ioOk = inputsResolve && outResolve && p.Items != null && p.ItemCounts != null && p.Items.Length == expIds.Count && p.Items.SequenceEqual(expIds) && p.ItemCounts.SequenceEqual(expCounts) && p.Results != null && p.Results.Length == 1 && p.Results[0] == outId && p.ResultCounts[0] == 1;
                 bool timeOk = p.TimeSpend == spec.Seconds * 60 && p.Handcraft && p.Type == ERecipeType.Assemble;
                 if (!ioOk) failed.Add(spec.StableKey + ":io");
@@ -368,7 +373,8 @@ namespace AtelierIcarus
             int checkedOurs = 0;
             for (int i = 0; i < Recipes.Count; i++)
             {
-                RecipeProto p = ctx.FindRecipe(Recipes[i].StableKey) ?? throw new InvalidOperationException("Missing registered recipe " + Recipes[i].StableKey);
+                RecipeProto p;
+                if (!ctx.TryGetRecipe(Recipes[i].StableKey, out p) || p == null) throw new InvalidOperationException("Missing registered recipe " + Recipes[i].StableKey);
                 int expected = tab.Value * 1000 + SharedRecipeRows[i] * 100 + SharedRecipeColumns[i];
                 if (p.GridIndex != expected) throw new InvalidOperationException("Late GridIndex override detected for " + Recipes[i].StableKey + ": actual=" + p.GridIndex + " expected=" + expected);
                 checkedOurs++;
@@ -380,13 +386,15 @@ namespace AtelierIcarus
             for (int i = 0; i < VoucherTransitionCatalog.All.Count; i++)
             {
                 var spec = VoucherTransitionCatalog.All[i];
-                RecipeProto p = ctx.FindRecipe(spec.StableKey) ?? throw new InvalidOperationException("Missing registered voucher recipe " + spec.StableKey);
+                RecipeProto p;
+                if (!ctx.TryGetRecipe(spec.StableKey, out p) || p == null) throw new InvalidOperationException("Missing registered voucher recipe " + spec.StableKey);
                 int cellIdx = VoucherCellIndex(spec.StableKey);
                 int expected = tab.Value * 1000 + SharedRecipeRows[cellIdx] * 100 + SharedRecipeColumns[cellIdx];
                 if (p.GridIndex != expected) throw new InvalidOperationException("Late GridIndex override detected for voucher recipe " + spec.StableKey + ": actual=" + p.GridIndex + " expected=" + expected);
                 checkedOurs++;
             }
-            RecipeProto workshopRecipe = ctx.FindRecipe(AtelierAlchemyWorkshopRegistration.RecipeStableKey) ?? throw new InvalidOperationException("Missing registered alchemy workshop recipe.");
+            RecipeProto workshopRecipe;
+            if (!ctx.TryGetRecipe(AtelierAlchemyWorkshopRegistration.RecipeStableKey, out workshopRecipe) || workshopRecipe == null) throw new InvalidOperationException("Missing registered alchemy workshop recipe.");
             int workshopExpected = tab.Value * 1000 + SharedRecipeRows[WorkshopRecipeCellIndex] * 100 + SharedRecipeColumns[WorkshopRecipeCellIndex];
             if (workshopRecipe.GridIndex != workshopExpected) throw new InvalidOperationException("Late GridIndex override detected for alchemy workshop recipe: actual=" + workshopRecipe.GridIndex + " expected=" + workshopExpected);
             checkedOurs++;

@@ -12,7 +12,7 @@ namespace AtelierIcarus
     /// <summary>
     /// Real cloned alchemy-workshop building component: owns this building's self-managed AlchemyStack inventory, TW04 batch progress and an optional
     /// explicit auto scheme persisted through DSPCore component Export/Import (per building). Manual synthesis uses the formal native snapshot talents/quality cap.
-    /// Auto replay requires TWK01 and power; TW01/TW02 production values remain deferred by user decision.
+    /// Auto replay requires TWK01 and power; automatic cycle ticks and power are reduced by native TW01/TW02 under the finalized 25% floor policy.
     /// </summary>
     public sealed class AlchemyWorkshopComponent : CoreFactoryComponent
     {
@@ -34,6 +34,8 @@ namespace AtelierIcarus
         public int CycleProgressTicks { get { return cycleProgressTicks; } }
         public int AutoCycleRequiredTicks { get { return autoScheme == null ? 0 : autoScheme.BaseCycleTicks; } }
         public int AutoCyclePower { get { return autoScheme == null ? 0 : autoScheme.BaseCyclePower; } }
+        public int EffectiveCycleRequiredTicks { get { return autoScheme == null ? 0 : AlchemyAutoCycleEngine.EffectiveCycleTicks(autoScheme, AtelierNativeTalentSnapshot.Alchemy); } }
+        public int EffectiveCyclePower { get { return autoScheme == null ? 0 : AlchemyAutoCycleEngine.EffectiveCyclePower(autoScheme, AtelierNativeTalentSnapshot.Alchemy); } }
         public long UpdateCalls { get; private set; }
         public int AutoCompletedCount { get; private set; }
         public int AutoTw04GrantedTotal { get; private set; }
@@ -67,7 +69,8 @@ namespace AtelierIcarus
                 if (factory == null || factory.powerSystem == null || factory.entityPool == null || EntityId <= 0 || EntityId >= factory.entityPool.Length) return false;
                 int existing = factory.entityPool[EntityId].powerConId;
                 PowerSystem ps = factory.powerSystem;
-                long work = autoScheme != null && autoScheme.BaseCyclePower > 0 ? autoScheme.BaseCyclePower : DefaultWorkEnergyPerTick;
+                int effectivePower = EffectiveCyclePower;
+                long work = autoScheme != null && effectivePower > 0 ? effectivePower : DefaultWorkEnergyPerTick;
                 if (existing > 0 && existing < ps.consumerPool.Length && ps.consumerPool[existing].id == existing && ps.consumerPool[existing].entityId == EntityId) powerConsumerId = existing;
                 else powerConsumerId = ps.NewConsumerComponent(EntityId, work, IdleEnergyPerTick);
                 AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [AlchemyWorkshop] power consumer attached: entity=" + EntityId + " pcId=" + powerConsumerId + " work=" + work + " idle=" + IdleEnergyPerTick);
@@ -166,13 +169,16 @@ namespace AtelierIcarus
                 AutoLastStatus = autoScheme == null ? "idle" : (isActive ? AutoLastStatus : "inactive");
                 return null;
             }
-            bool attemptNow = cycleProgressTicks + 1 >= autoScheme.BaseCycleTicks;
-            if (attemptNow && (lastAutoSnapshotTime < 0 || time - lastAutoSnapshotTime >= 30))
+            // Refresh native ranks at a bounded cadence so changed TW01/TW02 ranks take effect for both the
+            // effective cycle gate and the effective power demand without reading game tech state every tick.
+            if (lastAutoSnapshotTime < 0 || time - lastAutoSnapshotTime >= 30)
             {
                 AtelierNativeTalentSnapshot.Refresh(GameMain.history);
                 lastAutoSnapshotTime = time;
             }
-            long need = autoScheme.BaseCyclePower;
+            int requiredTicks = EffectiveCycleRequiredTicks;
+            bool attemptNow = cycleProgressTicks + 1 >= requiredTicks;
+            long need = EffectiveCyclePower;
             bool powered = true; float serve = 1f;
             if (need > 0)
             {
@@ -196,7 +202,7 @@ namespace AtelierIcarus
             if (o.Success)
             {
                 inventory.Clear(); inventory.AddRange(inv.ExportSnapshot()); AutoCompletedCount++; AutoTw04GrantedTotal += o.Tw04Granted;
-                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [AlchemyWorkshopAuto] completed entity=" + EntityId + ";quality=" + o.Synthesis.Quality + ";output=" + o.Synthesis.OutputCount + ";extraOutputs=" + o.Synthesis.ExtraOutputs + ";tw04Granted=" + o.Tw04Granted + ";tw04Progress=" + batchProgress + ";tw04Held=" + o.Tw04HasUngrantedThreshold + ";baseTicks=" + autoScheme.BaseCycleTicks + ";basePower=" + autoScheme.BaseCyclePower + ";powered=" + powered + ";twk01=true");
+                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [AlchemyWorkshopAuto] completed entity=" + EntityId + ";quality=" + o.Synthesis.Quality + ";output=" + o.Synthesis.OutputCount + ";extraOutputs=" + o.Synthesis.ExtraOutputs + ";tw04Granted=" + o.Tw04Granted + ";tw04Progress=" + batchProgress + ";tw04Held=" + o.Tw04HasUngrantedThreshold + ";baseTicks=" + autoScheme.BaseCycleTicks + ";effectiveTicks=" + requiredTicks + ";basePower=" + autoScheme.BaseCyclePower + ";effectivePower=" + need + ";powered=" + powered + ";twk01=true");
                 lastLoggedAutoStatus = "completed";
             }
             else if (o.HeldWaiting && !string.Equals(lastLoggedAutoStatus, "held:" + o.Error, StringComparison.Ordinal))
@@ -271,6 +277,7 @@ namespace AtelierIcarus
     {
         public const string BuildingStableKey = "atelier-alchemy-workshop";
         public const string ComponentId = "com.ateliericarus.mod:alchemy-workshop";
+        public const string ComponentLocalId = "alchemy-workshop";
         public const string RecipeStableKey = "recipe.build.alchemy_workshop";
         public const string NameKey = "ateliericarus.workshop.name";
         public const string DescriptionKey = "ateliericarus.workshop.desc";
@@ -283,51 +290,67 @@ namespace AtelierIcarus
 
         public static void RegisterText(ModContext mod)
         {
-            mod.Text(NameKey, "zh-CN", "炼金工坊"); mod.Text(NameKey, "en-US", "Atelier");
-            mod.Text(DescriptionKey, "zh-CN", "炼金工坊原型建筑：每建筑独立自管库存、自动方案存储与TW04进度随组件存档；带真实供电消耗与按tick自动复放（保存方案需原生TWK01）。点击可打开DSPCore窗口查看库存/自动状态、存取已定义的精英与Boss雾核、取出K类凭证、导入旧插件库存、停止自动方案。仍无玩家手动调合/保存自动方案界面与炼金配方/触媒/M类物品目录；TW01/TW02生产参数按用户决定暂缓。");
-            mod.Text(DescriptionKey, "en-US", "Prototype Atelier building: per-building self-managed inventory, saved auto scheme and TW04 progress persist in the component; real power draw and per-tick explicit scheme replay (saving a scheme requires native TWK01). Inspect it to open a DSPCore window showing inventory/auto state, deposit/withdraw defined elite/boss fog cores, withdraw fixed K-class vouchers, import legacy plugin inventory, or stop the auto scheme. No manual-synthesis/save-scheme UI, recipe/catalyst catalog or M-class item catalog yet; TW01/TW02 production values remain deferred.");
-            mod.Text(RecipeNameKey, "zh-CN", "制作炼金工坊（原型）"); mod.Text(RecipeNameKey, "en-US", "Build Atelier (Prototype)");
-            mod.Text(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一座炼金工坊原型建筑：铁块×12、电路板×4、玻璃×4，耗时12秒。过渡原型成本，非定稿。");
-            mod.Text(RecipeDescriptionKey, "en-US", "Assemble one prototype Atelier from iron ingot 12, circuit board 4 and glass 4 in 12s. Transitional prototype cost, not final.");
-            mod.Text("ateliericarus.ui.close", "zh-CN", "关闭"); mod.Text("ateliericarus.ui.close", "en-US", "Close");
-            mod.Text("ateliericarus.ui.workshop.deposit", "zh-CN", "存入雾核素材"); mod.Text("ateliericarus.ui.workshop.deposit", "en-US", "Deposit Fog Cores");
-            mod.Text("ateliericarus.ui.workshop.withdraw", "zh-CN", "取出雾核素材"); mod.Text("ateliericarus.ui.workshop.withdraw", "en-US", "Withdraw Fog Cores");
-            mod.Text("ateliericarus.ui.workshop.refresh", "zh-CN", "刷新"); mod.Text("ateliericarus.ui.workshop.refresh", "en-US", "Refresh");
-            mod.Text("ateliericarus.ui.workshop.disarm", "zh-CN", "停止自动"); mod.Text("ateliericarus.ui.workshop.disarm", "en-US", "Stop Auto");
-            mod.Text("ateliericarus.ui.workshop.importlegacy", "zh-CN", "导入旧库存"); mod.Text("ateliericarus.ui.workshop.importlegacy", "en-US", "Import Legacy");
-            mod.Text("ateliericarus.ui.workshop.withdrawkeys", "zh-CN", "取出凭证"); mod.Text("ateliericarus.ui.workshop.withdrawkeys", "en-US", "Withdraw Vouchers");
+            mod.Localization.SetText(NameKey, "zh-CN", "炼金工坊"); mod.Localization.SetText(NameKey, "en-US", "Atelier");
+            mod.Localization.SetText(DescriptionKey, "zh-CN", "炼金工坊原型建筑：每建筑独立自管库存、自动方案与TW04进度随组件存档；真实供电与自动复放需原生TWK01。检查可打开双视图：库存存取/导入旧库存/停止自动；调合工作台可选A阶段草稿配方与材料，在3×3棋盘放置、旋转、镜像、撤销、清空，使用TK01/TK02/TK03、特性与触媒并实时预览，执行手动调合或保存自动方案。配方周期/功率/触媒与材料片形为工程草稿；B阶段原版制造台配方未改动。");
+            mod.Localization.SetText(DescriptionKey, "en-US", "Prototype Atelier building: per-building self-managed inventory, saved auto scheme and TW04 progress persist in the component; real power draw and per-tick explicit scheme replay require native TWK01. Inspect it for two switchable views: inventory/transfer/legacy import/stop auto, or the alchemy workbench with A-stage draft recipes and materials, a 3x3 placement board (rotate, mirror, undo, clear), TK01/TK02/TK03, trait and catalyst controls, live dry-run preview, manual synthesis and saved auto-scheme arming. Recipe cycle/power/catalyst values and material piece shapes are engineering drafts; B-stage native manufacturing recipes are unchanged.");
+            mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金工坊（原型）"); mod.Localization.SetText(RecipeNameKey, "en-US", "Build Atelier (Prototype)");
+            mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一座炼金工坊原型建筑：铁块×12、电路板×4、玻璃×4，耗时12秒。过渡原型成本，非定稿。");
+            mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one prototype Atelier from iron ingot 12, circuit board 4 and glass 4 in 12s. Transitional prototype cost, not final.");
+            mod.Localization.SetText("ateliericarus.ui.close", "zh-CN", "关闭"); mod.Localization.SetText("ateliericarus.ui.close", "en-US", "Close");
+            mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "zh-CN", "存入雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "en-US", "Deposit Fog Cores");
+            mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "zh-CN", "取出雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "en-US", "Withdraw Fog Cores");
+            mod.Localization.SetText("ateliericarus.ui.workshop.refresh", "zh-CN", "刷新"); mod.Localization.SetText("ateliericarus.ui.workshop.refresh", "en-US", "Refresh");
+            mod.Localization.SetText("ateliericarus.ui.workshop.disarm", "zh-CN", "停止自动"); mod.Localization.SetText("ateliericarus.ui.workshop.disarm", "en-US", "Stop Auto");
+            mod.Localization.SetText("ateliericarus.ui.workshop.importlegacy", "zh-CN", "导入旧库存"); mod.Localization.SetText("ateliericarus.ui.workshop.importlegacy", "en-US", "Import Legacy");
+            mod.Localization.SetText("ateliericarus.ui.workshop.withdrawkeys", "zh-CN", "取出凭证"); mod.Localization.SetText("ateliericarus.ui.workshop.withdrawkeys", "en-US", "Withdraw Vouchers");
+            mod.Localization.SetText("ateliericarus.ui.workshop.tab.inventory", "zh-CN", "库存与存取"); mod.Localization.SetText("ateliericarus.ui.workshop.tab.inventory", "en-US", "Inventory & Storage");
+            mod.Localization.SetText("ateliericarus.ui.workshop.tab.workbench", "zh-CN", "调合工作台"); mod.Localization.SetText("ateliericarus.ui.workshop.tab.workbench", "en-US", "Alchemy Workbench");
+            mod.Localization.SetText("ateliericarus.ui.workshop.rotate", "zh-CN", "旋转90°"); mod.Localization.SetText("ateliericarus.ui.workshop.rotate", "en-US", "Rotate 90°");
+            mod.Localization.SetText("ateliericarus.ui.workshop.mirror", "zh-CN", "镜像"); mod.Localization.SetText("ateliericarus.ui.workshop.mirror", "en-US", "Mirror");
+            mod.Localization.SetText("ateliericarus.ui.workshop.cellonly", "zh-CN", "仅清重叠格"); mod.Localization.SetText("ateliericarus.ui.workshop.cellonly", "en-US", "Cell-only Overwrite");
+            mod.Localization.SetText("ateliericarus.ui.workshop.undo", "zh-CN", "撤销"); mod.Localization.SetText("ateliericarus.ui.workshop.undo", "en-US", "Undo");
+            mod.Localization.SetText("ateliericarus.ui.workshop.clearboard", "zh-CN", "清空棋盘"); mod.Localization.SetText("ateliericarus.ui.workshop.clearboard", "en-US", "Clear Board");
+            mod.Localization.SetText("ateliericarus.ui.workshop.clickmode", "zh-CN", "点击模式"); mod.Localization.SetText("ateliericarus.ui.workshop.clickmode", "en-US", "Click Mode");
+            mod.Localization.SetText("ateliericarus.ui.workshop.tk01", "zh-CN", "TK01调律"); mod.Localization.SetText("ateliericarus.ui.workshop.tk01", "en-US", "TK01 Tune");
+            mod.Localization.SetText("ateliericarus.ui.workshop.tk02", "zh-CN", "TK02星结赋形"); mod.Localization.SetText("ateliericarus.ui.workshop.tk02", "en-US", "TK02 Link Morph");
+            mod.Localization.SetText("ateliericarus.ui.workshop.tk03", "zh-CN", "TK03额外槽"); mod.Localization.SetText("ateliericarus.ui.workshop.tk03", "en-US", "TK03 Extra Slot");
+            mod.Localization.SetText("ateliericarus.ui.workshop.catalyst", "zh-CN", "触媒"); mod.Localization.SetText("ateliericarus.ui.workshop.catalyst", "en-US", "Catalyst");
+            mod.Localization.SetText("ateliericarus.ui.workshop.execute", "zh-CN", "执行手动调合"); mod.Localization.SetText("ateliericarus.ui.workshop.execute", "en-US", "Execute Manual Synthesis");
+            mod.Localization.SetText("ateliericarus.ui.workshop.saveauto", "zh-CN", "保存并启用自动方案"); mod.Localization.SetText("ateliericarus.ui.workshop.saveauto", "en-US", "Save & Arm Auto Scheme");
+            mod.Localization.SetText("ateliericarus.ui.workshop.cell", "zh-CN", "·"); mod.Localization.SetText("ateliericarus.ui.workshop.cell", "en-US", "·");
+            mod.Localization.SetText("ateliericarus.ui.workshop.trait", "zh-CN", "特性"); mod.Localization.SetText("ateliericarus.ui.workshop.trait", "en-US", "Trait");
         }
         public static void RegisterData(ProtoPhaseContext data, TabSlot sharedTab)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
-            var assembly = typeof(AtelierIcarusPlugin).Assembly;
-            ItemProto workshop = data.CloneBuilding(BuildingStableKey, 2101, NameKey)
+            data.CloneBuilding(BuildingStableKey, 2101)
+                .Name(NameKey)
                 .Description(DescriptionKey)
                 .Grid(sharedTab, row: 8, index: 30)
-                .IconFromEmbedded(assembly, IconResource)
+                .Icon(AtelierIconPaths.ItemPath(IconResource))
                 .BuildBar(category: 4, row: 5, index: 10)
-                .UnlockAlways()
-                .Build();
+                .UnlockAlways();
             AtelierRecipeCatalog.ValidateLayout();
-            data.CreateRecipe(RecipeStableKey, ERecipeType.Assemble, 720, RecipeNameKey)
-                .Input(1101, 12)
-                .Input(1301, 4)
-                .Input(1110, 4)
-                .Output(BuildingStableKey, 1)
-                .TimeSpend(720)
+            data.CreateRecipe(
+                    new ProtoStableId(RecipeStableKey),
+                    ERecipeType.Assemble,
+                    12.0,
+                    new[] { new ItemAmount(1101, 12), new ItemAmount(1301, 4), new ItemAmount(1110, 4) },
+                    new[] { new ItemAmount(BuildingStableKey, 1) })
+                .Name(RecipeNameKey)
                 .Handcraft(true)
                 .Productive(true)
                 .Grid(sharedTab, row: AtelierRecipeCatalog.WorkshopRecipeRow, index: AtelierRecipeCatalog.WorkshopRecipeColumn)
                 .Configure(proto => { proto.Description = RecipeDescriptionKey; })
-                .UnlockByTech(1001)
-                .Build();
+                .UnlockByTech(1001);
         }
         public static string DescribeRuntime(ProtoPhaseContext ctx)
         {
             if (ctx == null) return "context-null";
             int buildingId;
-            if (!ctx.TryResolveItemId(BuildingStableKey, out buildingId)) return "MISSING building";
-            RecipeProto recipeProto = ctx.FindRecipe(RecipeStableKey);
+            if (!ctx.TryGetItemId(BuildingStableKey, out buildingId)) return "MISSING building";
+            RecipeProto recipeProto = null;
+            ctx.TryGetRecipe(RecipeStableKey, out recipeProto);
             BuildingItemId = buildingId; RecipeRuntimeId = recipeProto == null ? 0 : recipeProto.ID;
             string gridInfo = "MISSING";
             if (recipeProto != null)
@@ -335,9 +358,10 @@ namespace AtelierIcarus
                 int tabValue = AtelierRecipeCatalog.BoundRecipeTabSlot == null ? -1 : AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value;
                 int expected = tabValue * 1000 + AtelierRecipeCatalog.WorkshopRecipeRow * 100 + AtelierRecipeCatalog.WorkshopRecipeColumn;
                 if (recipeProto.GridIndex != expected) throw new InvalidOperationException("Alchemy workshop recipe GridIndex mismatch actual=" + recipeProto.GridIndex + " expected=" + expected);
+                if (recipeProto.TimeSpend != 720) throw new InvalidOperationException("Alchemy workshop recipe TimeSpend mismatch actual=" + recipeProto.TimeSpend + " expected=720");
                 gridInfo = recipeProto.ID + "@" + recipeProto.GridIndex + "(expected " + expected + ")";
             }
-            RuntimeSummary = "workshopBuildingId=" + buildingId + ";component=" + ComponentId + ";recipe=" + gridInfo + ";ui=readonlyWindow;auto=explicitSchemeOnly";
+            RuntimeSummary = "workshopBuildingId=" + buildingId + ";component=" + ComponentId + ";recipe=" + gridInfo + ";ui=inventoryAndWorkbench;auto=explicitSchemeOnly";
             return RuntimeSummary;
         }
     }

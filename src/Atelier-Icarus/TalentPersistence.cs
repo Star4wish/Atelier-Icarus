@@ -13,7 +13,7 @@ namespace AtelierIcarus
         public static int Resolve(ProtoPhaseContext ctx)
         {
             if (ctx == null) return 0; ItemIds.Clear();
-            foreach (var item in AtelierContentCatalog.Items) { int id; if (ctx.TryResolveItemId(item.Id, out id)) ItemIds[item.Id] = id; }
+            foreach (var item in AtelierContentCatalog.Items) { int id; if (ctx.TryGetItemId(item.Id, out id)) ItemIds[item.Id] = id; }
             return ItemIds.Count;
         }
         public static bool TryGet(string stableKey, out int runtimeId) { return ItemIds.TryGetValue(stableKey ?? string.Empty, out runtimeId); }
@@ -30,7 +30,7 @@ namespace AtelierIcarus
             foreach (var def in AlchemyTalentCatalog.All.Where(n => n.IsKey))
             {
                 int id;
-                if (!ctx.TryResolveItemId(def.KeyItemId, out id)) { Resolved = false; return "MISSING " + def.Id + ":" + def.KeyItemId; }
+                if (!ctx.TryGetItemId(def.KeyItemId, out id)) { Resolved = false; return "MISSING " + def.Id + ":" + def.KeyItemId; }
                 AlchemyKeyItemIds[def.KeyItemId] = id;
             }
             Resolved = true;
@@ -64,7 +64,17 @@ namespace AtelierIcarus
         }
     }
 
-    /// <summary>Explicit plugin save codec. Used with mod.Save so export reads the live State object directly.</summary>
+    /// <summary>Stable-key item stack whose delivery was postponed because the real player package was full.</summary>
+    [Serializable]
+    public sealed class PendingLootItem
+    {
+        public string ItemId = string.Empty;
+        public int Count;
+        public PendingLootItem() { }
+        public PendingLootItem(string itemId, int count) { ItemId = itemId ?? string.Empty; Count = count; }
+    }
+
+    /// <summary>Explicit plugin save codec. Used with mod.Save.Register so export reads the live State object directly.</summary>
     public static class PluginStateCodec
     {
         private const int Magic = 0x32434941; // "AIC2"
@@ -97,6 +107,16 @@ namespace AtelierIcarus
                 writer.Write(traits.Count);
                 for (int j = 0; j < traits.Count; j++) writer.Write(traits[j] ?? string.Empty);
             }
+            // AIC2 tail extension (version stays 2 for EOF-compatible reading of older streams).
+            var pending = s.pendingLootItems ?? new List<PendingLootItem>();
+            writer.Write(pending.Count);
+            for (int i = 0; i < pending.Count; i++)
+            {
+                PendingLootItem p = pending[i] ?? new PendingLootItem();
+                writer.Write(p.ItemId ?? string.Empty);
+                writer.Write(p.Count);
+            }
+            WriteList(writer, s.completedMilestoneKeys);
         }
         public static bool Import(BinaryReader reader, PluginSaveState s)
         {
@@ -136,6 +156,31 @@ namespace AtelierIcarus
                     if (count > 0) s.workshopStacks.Add(new AlchemyStack(itemId, count, quality, traits));
                 }
             }
+            // Tail fields are optional so every older AIC2 stream remains readable. Defaults are empty.
+            s.pendingLootItems = new List<PendingLootItem>();
+            if (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                int pendingCount = reader.ReadInt32();
+                if (pendingCount < 0 || pendingCount > 100000) throw new InvalidDataException("Bad pending loot count");
+                for (int i = 0; i < pendingCount; i++)
+                {
+                    string itemId = reader.ReadString();
+                    int count = reader.ReadInt32();
+                    if (string.IsNullOrEmpty(itemId) || count <= 0) continue;
+                    PendingLootItem existing = null;
+                    for (int j = 0; j < s.pendingLootItems.Count; j++)
+                        if (string.Equals(s.pendingLootItems[j].ItemId, itemId, StringComparison.Ordinal)) { existing = s.pendingLootItems[j]; break; }
+                    if (existing != null)
+                    {
+                        if (existing.Count > int.MaxValue - count) throw new InvalidDataException("Pending loot count overflow");
+                        existing.Count += count;
+                    }
+                    else s.pendingLootItems.Add(new PendingLootItem(itemId, count));
+                }
+            }
+            s.completedMilestoneKeys = new List<string>();
+            if (reader.BaseStream.Position < reader.BaseStream.Length)
+                s.completedMilestoneKeys = ReadList(reader);
             return true;
         }
         public static void Reset(PluginSaveState s)
@@ -150,6 +195,8 @@ namespace AtelierIcarus
             s.workshopBatchProgress = new Dictionary<string, int>(StringComparer.Ordinal);
             s.talentExperience = 0;
             s.workshopStacks = new List<AlchemyStack>();
+            s.pendingLootItems = new List<PendingLootItem>();
+            s.completedMilestoneKeys = new List<string>();
         }
         private static void WriteDict(BinaryWriter w, Dictionary<string, int> d) { d = d ?? new Dictionary<string, int>(); w.Write(d.Count); foreach (var kv in d) { w.Write(kv.Key); w.Write(kv.Value); } }
         private static Dictionary<string, int> ReadDict(BinaryReader r) { int n = r.ReadInt32(); if (n < 0 || n > 100000) throw new InvalidDataException("Bad dict count"); var d = new Dictionary<string, int>(StringComparer.Ordinal); for (int i = 0; i < n; i++) d[r.ReadString()] = r.ReadInt32(); return d; }

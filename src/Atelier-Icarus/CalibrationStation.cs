@@ -126,6 +126,25 @@ namespace AtelierIcarus
             return null;
         }
 
+        /// <summary>Read-only access for CalibrationStationWindow; returns the building-owned storage component.</summary>
+        public StorageComponent GetStorageComponent() { return FindStorage(); }
+
+        /// <summary>Find the live station component attached to a selected building entity (same pattern as the workshop).</summary>
+        public static bool TryGetForEntity(PlanetFactory factory, int entityId, out CalibrationStationComponent component)
+        {
+            component = null;
+            if (factory == null || entityId <= 0) return false;
+            lock (ActiveStations)
+            {
+                for (int i = 0; i < ActiveStations.Count; i++)
+                {
+                    CalibrationStationComponent c = ActiveStations[i];
+                    if (c != null && c.EntityId == entityId && ReferenceEquals(c.Factory, factory)) { component = c; return true; }
+                }
+            }
+            return false;
+        }
+
         private static ulong Next(ref ulong x)
         {
             do
@@ -268,6 +287,7 @@ namespace AtelierIcarus
     {
         public const string BuildingStableKey = "atelier-calibration-station";
         public const string ComponentId = "com.ateliericarus.mod:calibration-station";
+        public const string ComponentLocalId = "calibration-station";
         public const string RecipeStableKey = "recipe.build.calibration_station";
         public const string NameKey = "ateliericarus.station.name";
         public const string DescriptionKey = "ateliericarus.station.desc";
@@ -276,61 +296,65 @@ namespace AtelierIcarus
         private const string IconResource = "AtelierIcarus.Icon.key_alch_calibration_prism.png";
         public static void RegisterText(ModContext mod)
         {
-            mod.Text(NameKey, "zh-CN", "炼金校准台"); mod.Text(NameKey, "en-US", "Atelier Calibration Station");
-            mod.Text(DescriptionKey, "zh-CN", "用于将未校准模块校准为随机装备变体的工坊建筑。向仓内放入未校准模块与对应校准数据；传说校准另需首领源质×1。完成时间T1/T2=3秒、T3/T4=4秒、T5=5秒、传说=6秒。自动消耗各1件并产出1个合法变体，可堆叠数据按低档优先。原型机暂未接电力门槛与定向校准天赋。");
-            mod.Text(DescriptionKey, "en-US", "Atelier machine that consumes one uncalibrated module plus matching calibration data (and one boss essence for Legendary) over 3-6 seconds and inserts one random valid gear variant into its storage. Prototype: no power gate or directional-template talent yet.");
-            mod.Text(RecipeNameKey, "zh-CN", "制作炼金校准台"); mod.Text(RecipeNameKey, "en-US", "Craft Atelier Calibration Station");
-            mod.Text(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一台炼金校准台：钢材8、电路板6、处理器2、玻璃4。");
-            mod.Text(RecipeDescriptionKey, "en-US", "Assemble one Atelier Calibration Station from steel 8, circuit board 6, processor 2 and glass 4.");
+            mod.Localization.SetText(NameKey, "zh-CN", "炼金校准台"); mod.Localization.SetText(NameKey, "en-US", "Atelier Calibration Station");
+            mod.Localization.SetText(DescriptionKey, "zh-CN", "用于将未校准模块校准为随机装备变体的工坊建筑。向仓内放入未校准模块与对应校准数据；传说校准另需首领源质×1。完成时间T1/T2=3秒、T3/T4=4秒、T5=5秒、传说=6秒。自动消耗各1件并产出1个合法变体，可堆叠数据按低档优先。原型机暂未接电力门槛与定向校准天赋。");
+            mod.Localization.SetText(DescriptionKey, "en-US", "Atelier machine that consumes one uncalibrated module plus matching calibration data (and one boss essence for Legendary) over 3-6 seconds and inserts one random valid gear variant into its storage. Prototype: no power gate or directional-template talent yet.");
+            mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金校准台"); mod.Localization.SetText(RecipeNameKey, "en-US", "Craft Atelier Calibration Station");
+            mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一台炼金校准台：钢材8、电路板6、处理器2、玻璃4。");
+            mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one Atelier Calibration Station from steel 8, circuit board 6, processor 2 and glass 4.");
         }
         public static void RegisterData(ProtoPhaseContext data, TabSlot sharedTab)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
-            var assembly = typeof(AtelierIcarusPlugin).Assembly;
-            ItemProto station = data.CloneBuilding(BuildingStableKey, 2101, NameKey)
+            data.CloneBuilding(BuildingStableKey, 2101)
+                .Name(NameKey)
                 .Description(DescriptionKey)
                 .Grid(sharedTab, row: 8, index: 29)
-                .IconFromEmbedded(assembly, IconResource)
+                .Icon(AtelierIconPaths.ItemPath(IconResource))
                 .BuildBar(category: 4, row: 5, index: 9)
-                .UnlockAlways()
-                .Build();
+                .UnlockAlways();
             StationRecipeBuilder(data, sharedTab);
         }
         private static void StationRecipeBuilder(ProtoPhaseContext data, TabSlot sharedTab)
         {
             AtelierRecipeCatalog.ValidateLayout();
-            data.CreateRecipe(RecipeStableKey, ERecipeType.Assemble, 180, RecipeNameKey)
-                .Input(GearAssemblyCatalog.Steel, 8)
-                .Input(1301, 6)
-                .Input(GearAssemblyCatalog.Processor, 2)
-                .Input(GearAssemblyCatalog.Glass, 4)
-                .Output(BuildingStableKey, 1)
-                .TimeSpend(180)
+            var inputs = new[]
+            {
+                new ItemAmount(GearAssemblyCatalog.Steel, 8),
+                new ItemAmount(1301, 6),
+                new ItemAmount(GearAssemblyCatalog.Processor, 2),
+                new ItemAmount(GearAssemblyCatalog.Glass, 4)
+            };
+            var outputs = new[] { new ItemAmount(BuildingStableKey, 1) };
+            data.CreateRecipe(new ProtoStableId(RecipeStableKey), ERecipeType.Assemble, 3.0, inputs, outputs)
+                .Name(RecipeNameKey)
                 .Handcraft(true)
                 .Productive(true)
                 .Grid(sharedTab, row: AtelierRecipeCatalog.StationRecipeRow, index: AtelierRecipeCatalog.StationRecipeColumn)
                 .Configure(proto => { proto.Description = RecipeDescriptionKey; })
-                .UnlockByTech(1001)
-                .Build();
+                .UnlockByTech(1001);
         }
         public static string DescribeRuntime(ProtoPhaseContext ctx)
         {
             if (ctx == null) return "context-null";
             int stationId;
-            if (!ctx.TryResolveItemId(BuildingStableKey, out stationId)) return "MISSING station";
+            if (!ctx.TryGetItemId(BuildingStableKey, out stationId)) return "MISSING station";
             CalibrationRuntimeConfig.StationItemId = stationId;
             CalibrationRuntimeConfig.ModuleIds.Clear();
-            foreach (var b in GearCatalog.Bases) { int id; if (!ctx.TryResolveItemId("gear.uncalibrated." + b.Id, out id)) return "MISSING module " + b.Id; CalibrationRuntimeConfig.ModuleIds[b.Id] = id; }
+            foreach (var b in GearCatalog.Bases) { int id; if (!ctx.TryGetItemId("gear.uncalibrated." + b.Id, out id)) return "MISSING module " + b.Id; CalibrationRuntimeConfig.ModuleIds[b.Id] = id; }
             CalibrationRuntimeConfig.DataIds.Clear();
-            foreach (var tier in new[] { CalibrationTier.T1, CalibrationTier.T2, CalibrationTier.T3, CalibrationTier.T4, CalibrationTier.T5, CalibrationTier.Legend }) { int id; if (!ctx.TryResolveItemId(CalibrationRules.CalibrationDataItemId(tier), out id)) return "MISSING data " + tier; CalibrationRuntimeConfig.DataIds[tier] = id; }
-            int essence; if (!ctx.TryResolveItemId(DarkFogCatalog.BossEquipmentEssenceId, out essence)) return "MISSING boss essence"; CalibrationRuntimeConfig.BossEssenceId = essence;
+            foreach (var tier in new[] { CalibrationTier.T1, CalibrationTier.T2, CalibrationTier.T3, CalibrationTier.T4, CalibrationTier.T5, CalibrationTier.Legend }) { int id; if (!ctx.TryGetItemId(CalibrationRules.CalibrationDataItemId(tier), out id)) return "MISSING data " + tier; CalibrationRuntimeConfig.DataIds[tier] = id; }
+            int essence; if (!ctx.TryGetItemId(DarkFogCatalog.BossEquipmentEssenceId, out essence)) return "MISSING boss essence"; CalibrationRuntimeConfig.BossEssenceId = essence;
             CalibrationRuntimeConfig.VariantIds.Clear();
-            foreach (var v in GearCatalog.Variants) { int id; if (!ctx.TryResolveItemId(v.StableKey, out id)) return "MISSING variant " + v.StableKey; CalibrationRuntimeConfig.VariantIds[v.StableKey] = id; }
+            foreach (var v in GearCatalog.Variants) { int id; if (!ctx.TryGetItemId(v.StableKey, out id)) return "MISSING variant " + v.StableKey; CalibrationRuntimeConfig.VariantIds[v.StableKey] = id; }
             CalibrationRuntimeConfig.Resolved = true;
-            RecipeProto stationRecipe = ctx.FindRecipe(RecipeStableKey);
+            RecipeProto stationRecipe = null;
+            ctx.TryGetRecipe(RecipeStableKey, out stationRecipe);
             int expectedGrid = AtelierRecipeCatalog.BoundRecipeTabSlot == null ? -1 : AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value * 1000 + AtelierRecipeCatalog.StationRecipeRow * 100 + AtelierRecipeCatalog.StationRecipeColumn;
             if (stationRecipe != null && (stationRecipe.GridIndex != expectedGrid || stationRecipe.GridIndex / 1000 != AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value || (stationRecipe.GridIndex % 1000) / 100 != AtelierRecipeCatalog.StationRecipeRow || stationRecipe.GridIndex % 100 != AtelierRecipeCatalog.StationRecipeColumn))
                 throw new InvalidOperationException("Calibration station recipe final GridIndex mismatch actual=" + stationRecipe.GridIndex + " expected=" + expectedGrid);
+            if (stationRecipe != null && stationRecipe.TimeSpend != 180)
+                throw new InvalidOperationException("Calibration station recipe final TimeSpend mismatch actual=" + stationRecipe.TimeSpend + " expected=180");
             return "stationId=" + stationId + "; modules=" + CalibrationRuntimeConfig.ModuleIds.Count + "; data=" + CalibrationRuntimeConfig.DataIds.Count + "; variants=" + CalibrationRuntimeConfig.VariantIds.Count + "; bossEssenceId=" + essence + "; stationRecipe=" + (stationRecipe == null ? "MISSING" : stationRecipe.ID + "@" + stationRecipe.GridIndex + " tabSlot=" + AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value + " row=" + AtelierRecipeCatalog.StationRecipeRow + " index=" + AtelierRecipeCatalog.StationRecipeColumn + " time=" + stationRecipe.TimeSpend + " hand=" + stationRecipe.Handcraft) + "; ready=true";
         }
     }

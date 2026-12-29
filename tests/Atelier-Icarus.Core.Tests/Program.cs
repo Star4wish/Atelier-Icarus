@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using AtelierIcarus.Core;
 
 internal static class Program
@@ -24,7 +25,7 @@ internal static class Program
     {
         var t = new Action[]
         {
-            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, IntegrationSmoke
+            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, IntegrationSmoke, CombatStatAggregatorTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
         };
         foreach (var test in t)
         {
@@ -674,8 +675,8 @@ internal static class Program
         var a3 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a2.ProgressTicks, a2.Tw04Progress);
         var a4 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a3.ProgressTicks, a3.Tw04Progress);
         var a5 = AlchemyAutoCycleEngine.Advance(ai, scheme, new AlchemyTalentRanks(), 100, true, true, 0, a4.ProgressTicks, a4.Tw04Progress);
-        Check(!a1.Success && a1.InProgress && a1.ProgressTicks == 1 && !a2.Success && a2.ProgressTicks == 2 && !a3.Success && a3.ProgressTicks == 3 && !a4.Success && a4.ProgressTicks == 4,
-            "v1.8 auto cycle: fixed base ticks accumulate deterministically (TW01/TW02 not applied)");
+        Check(!a1.Success && a1.InProgress && a1.ProgressTicks == 1 && !a2.Success && a2.ProgressTicks == 2 && !a3.Success && a3.ProgressTicks == 3 && !a4.Success && a4.ProgressTicks == 4 && a1.RequiredTicks == 5,
+            "v1.8 auto cycle: unmodified base ticks accumulate deterministically when TW01 rank is 0");
         Check(a5.Success && a5.CycleCompleted && a5.ProgressTicks == 0 && a5.Synthesis.Success && a5.Tw04Progress == 0 && a5.Tw04Granted == 0 && a5.Synthesis.Quality == 90
             && ai.GetCount("workshop.auto.product", 90, a5.Synthesis.FinalTraits) == a5.Synthesis.OutputCount && ai.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 8
             && ai.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 4,
@@ -897,5 +898,776 @@ internal static class Program
             && tkOvInv.GetCount("mat.boss.essence", 60, new string[0]) == 0
             && tkOvInv.GetCount("workshop.tk03.overwrite.product", tkOvRes.Quality, tkOvRes.FinalTraits) == tkOvRes.OutputCount,
             "v1.10 TK03/overwrite: extra ingredient needs only one surviving piece (overwritten duplicate is not consumed or counted)");
+    }
+
+    private static void AlchemyWave4Tests()
+    {
+        Func<AlchemySynthesisRequest> autoRequestFactory = () => new AlchemySynthesisRequest
+        {
+            RecipeKey = "wave4.auto.tw01", ProductItemId = "workshop.auto.tw01.product", Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 0, Col = 1 },
+            },
+            BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+        };
+        Func<AlchemyInventory> autoInventoryFactory = () =>
+        {
+            var inv = new AlchemyInventory(); int remainder;
+            inv.Add(new AlchemyStack("carrier.elite.echo", 10, 80, new[] { "mist_echo" }), 100, out remainder);
+            inv.Add(new AlchemyStack("carrier.elite.crystal", 5, 70, new[] { "mist_crystal" }), 100, out remainder);
+            return inv;
+        };
+
+        var scheme5 = AlchemyScheme.Capture(autoRequestFactory(), true, 5, 500);
+        var tw01Ranks = new AlchemyTalentRanks { TW01 = 1 };
+        Check(AlchemyAutoCycleEngine.EffectiveCycleTicks(scheme5, new AlchemyTalentRanks()) == 5
+            && AlchemyAutoCycleEngine.EffectiveCycleTicks(scheme5, tw01Ranks) == 4
+            && scheme5.BaseCycleTicks == 5,
+            "wave4 TW01: automatic cycle helper reduces base 5 ticks to 4 at rank1 and leaves stored base ticks unchanged");
+        var tw01Inv = autoInventoryFactory(); int progress = 0; AlchemyAutoCycleOutcome outcome = null;
+        for (int tick = 0; tick < 3; tick++)
+        {
+            outcome = AlchemyAutoCycleEngine.Advance(tw01Inv, scheme5, tw01Ranks, 100, true, true, 0, progress, 0);
+            progress = outcome.ProgressTicks;
+        }
+        bool heldAtThree = outcome != null && !outcome.Success && outcome.InProgress && outcome.ProgressTicks == 3 && outcome.RequiredTicks == 4;
+        outcome = AlchemyAutoCycleEngine.Advance(tw01Inv, scheme5, tw01Ranks, 100, true, true, 0, progress, 0);
+        Check(heldAtThree && outcome.Success && outcome.CycleCompleted && outcome.RequiredTicks == 4,
+            "wave4 TW01: Advance exposes reduced required ticks and completes on tick 4 instead of base tick 5");
+
+        Check(AlchemyAutoCycleEngine.EffectiveCyclePower(scheme5, new AlchemyTalentRanks()) == 500
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(scheme5, new AlchemyTalentRanks { TW02 = 5 }) == 375
+            && scheme5.BaseCyclePower == 500,
+            "wave4 TW02: effective power helper reduces 500 kW to 375 kW at rank5 while stored base power stays 500");
+        var clampScheme = AlchemyScheme.Capture(autoRequestFactory(), true, 1000, 1000);
+        Check(AlchemyAutoCycleEngine.EffectiveCycleTicks(clampScheme, new AlchemyTalentRanks { TW01 = 99 }) == 250
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(clampScheme, new AlchemyTalentRanks { TW02 = 99 }) == 250
+            && AlchemyAutoCycleEngine.EffectiveCycleTicks(clampScheme, new AlchemyTalentRanks { TW01 = 5 }) == 800
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(clampScheme, new AlchemyTalentRanks { TW02 = 5 }) == 750,
+            "wave4 TW01/TW02: 25% clamp applies before flooring (1000@rank99->250, 1000@rank5->800/750)");
+        var minimumScheme = AlchemyScheme.Capture(autoRequestFactory(), true, 1, 1);
+        Check(AlchemyAutoCycleEngine.EffectiveCycleTicks(minimumScheme, new AlchemyTalentRanks { TW01 = 99 }) == 1
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(minimumScheme, new AlchemyTalentRanks { TW02 = 99 }) == 1
+            && AlchemyAutoCycleEngine.EffectiveCycleTicks(minimumScheme, new AlchemyTalentRanks { TW01 = 99 }) == 1,
+            "wave4 TW01/TW02: positive base still keeps at least 1 tick and 1 kW after 25% clamp and floor");
+
+        var manualBaseReq = autoRequestFactory(); manualBaseReq.Talents = new AlchemyTalentRanks();
+        var manualReducedReq = autoRequestFactory(); manualReducedReq.Talents = new AlchemyTalentRanks { TW01 = 3, TW02 = 3 };
+        var manualBaseInv = autoInventoryFactory(); var manualReducedInv = autoInventoryFactory();
+        var manualBase = AlchemyWorkshopEngine.Execute(manualBaseInv, manualBaseReq);
+        var manualReduced = AlchemyWorkshopEngine.Execute(manualReducedInv, manualReducedReq);
+        Check(manualBase.Success && manualReduced.Success
+            && manualBase.Quality == manualReduced.Quality && manualBase.OutputCount == manualReduced.OutputCount
+            && manualBase.ExtraOutputs == manualReduced.ExtraOutputs && manualBase.FusionCount == manualReduced.FusionCount
+            && manualBase.FinalTraits.SequenceEqual(manualReduced.FinalTraits)
+            && manualBaseInv.GetTotalOfItem("carrier.elite.echo") == manualReducedInv.GetTotalOfItem("carrier.elite.echo")
+            && manualBaseInv.GetTotalOfItem("carrier.elite.crystal") == manualReducedInv.GetTotalOfItem("carrier.elite.crystal"),
+            "wave4 manual alchemy: native TW01/TW02 ranks do not alter manual quality, traits, outputs or material consumption");
+
+        IReadOnlyList<AlchemyRecipe> all = AlchemyRecipeCatalog.All;
+        Check(all.Count == 31 && all.Count(r => r.IsVoucher) == 28
+            && all.Count(r => r.Category == AlchemyRecipeCategory.BaseIntermediate) == 2
+            && all.Count(r => r.Category == AlchemyRecipeCategory.Catalyst) == 1
+            && all.Select(r => r.RecipeKey).Distinct(StringComparer.Ordinal).Count() == all.Count
+            && all.Select(r => r.OutputItemId).Distinct(StringComparer.Ordinal).Count() == all.Count,
+            "wave4 catalog: 28 unique voucher recipes plus 3 representative base/intermediate/catalyst drafts, unique keys and outputs");
+        Check(all.All(r => !string.IsNullOrEmpty(r.NameZh) && !string.IsNullOrEmpty(r.NoteZh) && r.NoteZh.Contains("工程草稿")
+            && r.BaseCycleTicks >= 1 && r.BaseCyclePower >= 1 && r.BaseMaterialSlots >= 1 && r.BaseStackCap >= 1 && r.CatalystBonus >= 0),
+            "wave4 catalog: every entry has required metadata and positive draft cycle/power/slot/cap numbers");
+
+        var dawn = all.Where(r => r.IsVoucher && r.OutputItemId.EndsWith(".dawn", StringComparison.Ordinal)).ToList();
+        var star = all.Where(r => r.IsVoucher && r.OutputItemId.EndsWith(".star", StringComparison.Ordinal)).ToList();
+        var crown = all.Where(r => r.IsVoucher && r.OutputItemId.EndsWith(".crown", StringComparison.Ordinal)).ToList();
+        var expectedCombatKeys = new HashSet<string>(CombatTalentCatalog.Keys.Select(k => k.ItemId), StringComparer.Ordinal);
+        var actualCombatKeys = new HashSet<string>(all.Where(r => r.IsVoucher && r.OutputItemId.StartsWith("key.combat.", StringComparison.Ordinal)).Select(r => r.OutputItemId), StringComparer.Ordinal);
+        var expectedAlchemyKeys = new HashSet<string>(AlchemyTalentCatalog.All.Where(n => n.IsKey).Select(n => n.KeyItemId), StringComparer.Ordinal);
+        var actualAlchemyKeys = new HashSet<string>(all.Where(r => r.IsVoucher && r.OutputItemId.StartsWith("key.alch.", StringComparison.Ordinal)).Select(r => r.OutputItemId), StringComparer.Ordinal);
+        Check(dawn.Count == 3 && star.Count == 9 && crown.Count == 9
+            && expectedCombatKeys.SetEquals(actualCombatKeys) && expectedAlchemyKeys.SetEquals(actualAlchemyKeys),
+            "wave4 catalog: 3 Dawn Dew, 9 Star Pacts, 9 Crowns and all 7 alchemy key vouchers exactly cover the native key rosters");
+        Check(crown.All(r => r.RequiresQualityCap999 && r.ForbidsBossCoreConsumption)
+            && all.Count(r => r.RequiresQualityCap999) == 9
+            && all.All(r => r.RequiredFixedInputs.All(f => f.ItemId != DarkFogCatalog.BossEquipmentEssenceId && !ItemUsagePolicy.IsBossTraitCarrier(f.ItemId))),
+            "wave4 catalog: all 9 Crowns require the 999 quality-cap tech and forbid Boss essence/Boss trait-core inputs");
+
+        AlchemyRecipe prism = all.Single(r => r.OutputItemId == "key.alch.calibration_prism");
+        TalentNodeDef twk02; AlchemyTalentCatalog.TryGet("TWK02", out twk02);
+        Check(prism.RequiresPrismResearch && twk02 != null && twk02.KeyItemId == prism.OutputItemId
+            && all.Count(r => r.RequiresPrismResearch) == 1 && prism.Category == AlchemyRecipeCategory.Voucher,
+            "wave4 catalog: TWK02 calibration prism is a voucher recipe gated by completed prism research");
+        AlchemyRecipe codex = all.Single(r => r.OutputItemId == "key.alch.fusion_codex");
+        var fixedIds = codex.RequiredFixedInputs.Select(f => f.ItemId + "x" + f.Count).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        Check(fixedIds.SequenceEqual(new[] { "carrier.elite.crystalx1", "carrier.elite.echox1" })
+            && codex.RequiredFixedInputs.Count == 2,
+            "wave4 catalog: TAK02 fusion codex has fixed elite echo x1 and elite crystal x1 inputs");
+
+        Check(all.All(r => r.RequiredFixedInputs.All(f => ItemUsagePolicy.CanUse(f.ItemId, ItemUsage.AlchemyRecipe)))
+            && all.Where(r => r.IsVoucher).All(r => ItemUsagePolicy.CanUse(r.OutputItemId, ItemUsage.TalentUnlock))
+            && all.Where(r => !r.IsVoucher).All(r => ItemUsagePolicy.CanUse(r.OutputItemId, ItemUsage.AlchemyRecipe)),
+            "wave4 catalog: fixed inputs satisfy AlchemyRecipe usage policy; voucher outputs are TalentUnlock keys; draft outputs are ordinary recipe items");
+        Check(all.All(r => r.Panel != null && r.Panel.Width == 3 && r.Panel.Height == 3 && r.Panel.TotalCells == 9)
+            && all.Any(r => r.Panel.HintAt(0, 0) == ElementCode.Fire) && all.Any(r => r.Panel.HintAt(1, 1) == ElementCode.Light),
+            "wave4 catalog: all panels are valid 3x3 boards and the representative drafts exercise hint-board support");
+        var baseDrafts = all.Where(r => !r.IsVoucher).ToList();
+        Check(baseDrafts.Count == 3 && baseDrafts.All(r => r.OutputItemId.StartsWith("alchemy.base.", StringComparison.Ordinal) && r.NoteZh.Contains("尚未登记")),
+            "wave4 catalog: the 3 representative base drafts explicitly mark their unregistered product boundary");
+        AlchemyRecipe byKey; AlchemyRecipe byOutput; string missingError;
+        Check(AlchemyRecipeCatalog.TryGet(prism.RecipeKey, out byKey) && ReferenceEquals(byKey, prism)
+            && AlchemyRecipeCatalog.TryGetByOutput(prism.OutputItemId, out byOutput) && ReferenceEquals(byOutput, prism)
+            && !AlchemyRecipeCatalog.TryGet("missing", out byKey) && !AlchemyRecipeCatalog.TryValidateUse(null, null, true, true, out missingError)
+            && missingError == "no_recipe",
+            "wave4 catalog: lookup by stable key/output works and invalid recipe validation is rejected");
+
+        AlchemySynthesisRequest crownReq = new AlchemySynthesisRequest
+        {
+            Panel = crown[0].Panel,
+            Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80 } },
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1200000000", Row = 0, Col = 0 } },
+        };
+        string err;
+        bool crownWrongCap = AlchemyRecipeCatalog.TryValidateUse(crown[0], crownReq, false, true, out err);
+        string crownWrongCapError = err;
+        bool crownOk = AlchemyRecipeCatalog.TryValidateUse(crown[0], crownReq, true, true, out err);
+        AlchemySynthesisRequest bossReq = new AlchemySynthesisRequest
+        {
+            Panel = crown[0].Panel,
+            Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "b0", ItemId = "carrier.boss.echo", Quality = 100, Traits = new List<string> { "boss_origin_echo" } } },
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "b0", PieceCode = "5200000000", Row = 0, Col = 0 } },
+        };
+        bool bossBlocked = !AlchemyRecipeCatalog.TryValidateUse(crown[0], bossReq, true, true, out err) && err == "boss_core_forbidden";
+        AlchemySynthesisRequest essenceReq = new AlchemySynthesisRequest
+        {
+            Panel = crown[0].Panel,
+            Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "e0", ItemId = "mat.boss.essence", Quality = 100 } },
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "e0", PieceCode = "1100000000", Row = 0, Col = 0 } },
+        };
+        bool essenceBlocked = !AlchemyRecipeCatalog.TryValidateUse(crown[0], essenceReq, true, true, out err) && err == "boss_core_forbidden";
+        Check(!crownWrongCap && crownWrongCapError == "quality_cap_999_required" && crownOk && bossBlocked && essenceBlocked,
+            "wave4 catalog validation: Crown rejects missing 999 cap and Boss core/essence placed inputs, accepts a valid elite-only request");
+
+        AlchemyRecipe prismSame = prism;
+        string prismErr;
+        bool prismLocked = !AlchemyRecipeCatalog.TryValidateUse(prism, new AlchemySynthesisRequest
+        {
+            Panel = prism.Panel,
+            Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80 } },
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1200000000", Row = 0, Col = 0 } },
+        }, false, false, out prismErr) && prismErr == "prism_research_required";
+        bool prismOk = AlchemyRecipeCatalog.TryValidateUse(prismSame, new AlchemySynthesisRequest
+        {
+            Panel = prism.Panel,
+            Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80 } },
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1200000000", Row = 0, Col = 0 } },
+        }, false, true, out prismErr);
+        Check(prismLocked && prismOk, "wave4 catalog validation: TWK02 prism requires completed prism research and passes once unlocked");
+
+        AlchemySynthesisRequest allFixedReq = new AlchemySynthesisRequest
+        {
+            Panel = codex.Panel,
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "e", ItemId = "carrier.elite.echo", Quality = 80 },
+                new AlchemyMaterialUse { Id = "c", ItemId = "carrier.elite.crystal", Quality = 70 },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "e", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "c", PieceCode = "1100000000", Row = 0, Col = 1 },
+            },
+        };
+        bool fixedOk = AlchemyRecipeCatalog.TryValidateUse(codex, allFixedReq, true, true, out err);
+        var fixedMissingReq = new AlchemySynthesisRequest
+        {
+            Panel = codex.Panel,
+            Materials = allFixedReq.Materials,
+            Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "e", PieceCode = "1100000000", Row = 0, Col = 0 } },
+        };
+        bool fixedMissing = !AlchemyRecipeCatalog.TryValidateUse(codex, fixedMissingReq, true, true, out err) && err == "missing_fixed_input:carrier.elite.crystal";
+        var overwrittenReq = new AlchemySynthesisRequest
+        {
+            Panel = codex.Panel,
+            Materials = allFixedReq.Materials,
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "e", PieceCode = "1100000000", Row = 0, Col = 0 },
+                new AlchemyPlacement { MaterialId = "c", PieceCode = "1100000000", Row = 0, Col = 0 },
+            },
+        };
+        bool fixedOverwrittenBlocked = !AlchemyRecipeCatalog.TryValidateUse(codex, overwrittenReq, true, true, out err) && err == "missing_fixed_input:carrier.elite.echo";
+        Check(fixedOk && fixedMissing && fixedOverwrittenBlocked,
+            "wave4 catalog validation: TAK02 requires both fixed elite inputs to survive on the board; missing/overwritten inputs fail");
+    }
+
+    private static void CombatStatAggregatorTests()
+    {
+        var neutral = CombatStatAggregator.Aggregate(null, null, null);
+        Check(neutral.EquippedCount == 0 && neutral.SecondaryCount == 0 && neutral.ConstructionDroneBonus == 0 && neutral.AutoPickupRadiusMeters == 0f && neutral.CombatDroneCountBonus == 0,
+            "combat neutral: zero equipment/secondary/drone/pickup counts");
+        Check(!neutral.HasMainCannonGear && !neutral.HasSecondaryGear && !neutral.HasShieldGear && !neutral.HasArmorGear && !neutral.HasThrusterGear,
+            "combat neutral: no gear flags");
+        Check(AllMultipliersAreOne(neutral), "combat neutral: every *Multiplier == 1.0 (reflection)");
+        Check(AllSheetPercentagesZero(neutral), "combat neutral: every *Pct == 0 (reflection)");
+        Check(AllSheetFlagsFalse(neutral), "combat neutral: every bool flag false (reflection)");
+        Check(AllFinite(neutral), "combat neutral: no NaN/Infinity");
+        Check(neutral.KeyFlags != null && !neutral.KeyFlags.IsUnlocked("CK-fire-5-0") && TrueFlagCount(neutral.KeyFlags) == 0, "combat neutral: no key unlocked");
+        var neutralEmpty = CombatStatAggregator.Aggregate(new GearVariant[0], new Dictionary<string, int>(StringComparer.Ordinal), new string[0]);
+        Check(!SheetDiffers(neutral, neutralEmpty), "combat neutral: empty list/dictionary/collection equals null neutral");
+        var neutralSummary = neutral.ToSummaryZh();
+        Check(!string.IsNullOrEmpty(neutralSummary) && neutralSummary.Contains("主炮") && neutralSummary.Contains("副炮") && neutralSummary.Contains("护盾") && neutralSummary.Contains("装甲") && neutralSummary.Contains("推进"),
+            "combat neutral: ToSummaryZh safe and covers main/secondary/shield/armor/thruster");
+        Check(AllMultipliersAreOne(CombatStatAggregator.Neutral), "combat neutral: Neutral property is identity");
+
+        // ---- Gear MK1-3 base performance (gear node bonuses must NOT be applied by the aggregator) ----
+        for (int mk = 1; mk <= 3; mk++)
+        {
+            var main = TestGear("photon_lance", mk);
+            var mainSheet = TestAggregate(new[] { main, null, null, null, null });
+            Check(mainSheet.HasMainCannonGear && mainSheet.EquippedCount == 1 && mainSheet.SecondaryCount == 0 && !mainSheet.HasSecondaryGear && !mainSheet.HasShieldGear && !mainSheet.HasArmorGear && !mainSheet.HasThrusterGear,
+                "main MK" + mk + " fills only slot0");
+            Check(Near(mainSheet.MainCannonDamageMultiplier, CombatStatAggregator.MainCannonDamageMkTable[mk - 1])
+                && Near(mainSheet.MainCannonRangeMultiplier, CombatStatAggregator.MainCannonRangeMkTable[mk - 1])
+                && Near(mainSheet.MainCannonIntervalMultiplier, 1.0) && Near(mainSheet.MainCannonEnergyCostMultiplier, 1.0) && Near(mainSheet.MainCannonEnergyCapacityMultiplier, 1.0),
+                "main MK" + mk + " damage/range base factor, neutral interval/energy");
+
+            var secondary = TestGear("barrage_array", mk);
+            var secondarySheet = TestAggregate(new[] { null, secondary, null, null, null });
+            Check(secondarySheet.HasSecondaryGear && secondarySheet.SecondaryCount == 1 && secondarySheet.EquippedCount == 1 && !secondarySheet.HasMainCannonGear, "secondary MK" + mk + " fills slot1");
+            Check(Near(secondarySheet.SecondaryDamageMultiplier, CombatStatAggregator.SecondaryDpsMkTable[mk - 1])
+                && Near(secondarySheet.SecondaryFireRateMultiplier, 1.0)
+                && Near(secondarySheet.SecondaryRangeMultiplier, CombatStatAggregator.SecondaryRangeMkTable[mk - 1])
+                && Near(secondarySheet.SecondaryEnergyCostMultiplier, 1.0),
+                "secondary MK" + mk + " DPS/range base factor, neutral rate/energy");
+
+            var shield = TestGear("deflection_shield", mk);
+            var shieldSheet = TestAggregate(new[] { null, null, shield, null, null });
+            Check(shieldSheet.HasShieldGear && !shieldSheet.HasArmorGear && !shieldSheet.HasThrusterGear && shieldSheet.EquippedCount == 1, "shield MK" + mk + " fills slot2");
+            Check(Near(shieldSheet.ShieldCapacityMultiplier, CombatStatAggregator.ShieldCapacityMkTable[mk - 1])
+                && shieldSheet.ShieldAbsorptionPct == (int)CombatStatAggregator.ShieldAbsorptionMkPctTable[mk - 1]
+                && Near(shieldSheet.ShieldAbsorption, shieldSheet.ShieldAbsorptionPct / 100.0)
+                && Near(shieldSheet.ShieldRadiusMultiplier, 1.0) && Near(shieldSheet.ShieldRechargeMultiplier, 1.0),
+                "shield MK" + mk + " capacity/absorption base values");
+
+            var armor = TestGear("composite_armor", mk);
+            var armorSheet = TestAggregate(new[] { null, null, null, armor, null });
+            Check(armorSheet.HasArmorGear && !armorSheet.HasShieldGear && armorSheet.EquippedCount == 1, "armor MK" + mk + " fills slot3");
+            Check(Near(armorSheet.MaxHpMultiplier, CombatStatAggregator.ArmorHpMkTable[mk - 1])
+                && armorSheet.DamageReductionPct == (int)CombatStatAggregator.ArmorDamageReductionMkPctTable[mk - 1]
+                && Near(armorSheet.DamageReduction, armorSheet.DamageReductionPct / 100.0),
+                "armor MK" + mk + " HP/DR base values");
+
+            var thruster = TestGear("curvature_thruster", mk);
+            var thrusterSheet = TestAggregate(new[] { null, null, null, null, thruster });
+            Check(thrusterSheet.HasThrusterGear && thrusterSheet.EquippedCount == 1, "thruster MK" + mk + " fills slot4");
+            Check(Near(thrusterSheet.WalkSpeedMultiplier, CombatStatAggregator.ThrusterWalkMkTable[mk - 1])
+                && Near(thrusterSheet.FlightSpeedMultiplier, CombatStatAggregator.ThrusterWalkMkTable[mk - 1])
+                && Near(thrusterSheet.WarpSpeedMultiplier, CombatStatAggregator.ThrusterWarpMkTable[mk - 1])
+                && Near(thrusterSheet.MoveEnergyCostMultiplier, 1.0) && Near(thrusterSheet.WarpKeepingEnergyCostMultiplier, 1.0) && Near(thrusterSheet.WarpStartEnergyCostMultiplier, 1.0),
+                "thruster MK" + mk + " walk/sail/warp base values, neutral energy");
+        }
+
+        // ---- Effective-rank pipeline: native base + gear, but only for studied nodes; native max 5 + gear 3 = 8 ----
+        Check(NativeTalentEffectiveRanks.CombatNormal(0, NativeTalentEffectiveRanks.CombatNormalMaxLevel, 3) == 0, "pipeline: unstudied node stays 0 despite gear+3");
+        Check(NativeTalentEffectiveRanks.CombatNormal(2, 5, 3) == 5, "pipeline: base2 + gear3 = 5");
+        Check(NativeTalentEffectiveRanks.CombatNormal(5, 5, 3) == 8, "pipeline: native base5 + gear3 = effective 8 (max+3)");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(5, 5, 3) == 8 && TalentTechPolicy.EffectiveCombatNormalRank(3, 5, 99) == 6 && TalentTechPolicy.EffectiveCombatNormalRank(0, 5, 3) == 0,
+            "pipeline: TalentTechPolicy allows native5+gear3=8 and caps gear at +3");
+
+        var talentState = new TalentState { TalentPoints = 30 };
+        talentState.SetGearBonuses(new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r06.c0"] = 2, ["combat.fire.r07.c0"] = 3 });
+        Check(talentState.EffectiveRank("combat.fire.r06.c0") == 0, "pipeline: gear bonus inactive on unallocated node");
+        Check(talentState.AllocateCombatNormal("combat.fire.r06.c0", 1), "pipeline: allocate one rank");
+        Check(talentState.EffectiveRank("combat.fire.r06.c0") == 3, "pipeline: base1 + gear2 = effective 3");
+        talentState.SetGearBonuses(new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r11.c0"] = 5 });
+        talentState.NormalRanks["combat.fire.r11.c0"] = 3;
+        Check(talentState.EffectiveRank("combat.fire.r11.c0") == 6, "pipeline: TalentState helper caps gear contribution at +3");
+
+        var legendaryMain = TestGear("photon_lance", 1, GearRarity.Legendary, 0);
+        var loadout = new EquipLoadout();
+        loadout.Equip(legendaryMain);
+        var gearBonuses = loadout.ComputeNodeBonuses();
+        Check(gearBonuses["combat.fire.r06.c0"] == 3 && gearBonuses["combat.fire.r07.c0"] == 2 && gearBonuses["combat.fire.r11.c0"] == 2 && gearBonuses["combat.fire.r12.c0"] == 1,
+            "pipeline: legendary tpl0 main yields gear bonus 3/2/2/1");
+        var pipelineTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(
+            CombatStatAggregator.CanonicalCombatNormalNodeIds,
+            id => id == "combat.fire.r06.c0" ? 1 : 0,
+            gearBonuses);
+        Check(pipelineTable["combat.fire.r06.c0"] == 4 && pipelineTable["combat.fire.r07.c0"] == 0 && pipelineTable["combat.fire.r11.c0"] == 0 && pipelineTable["combat.fire.r12.c0"] == 0,
+            "pipeline: studied node 1+3=4, unstudied gear nodes stay 0");
+        var pipelineSheet = TestAggregate(new[] { legendaryMain, null, null, null, null }, pipelineTable, null);
+        Check(pipelineSheet.MainCannonDamagePct == 24 && Near(pipelineSheet.MainCannonDamageMultiplier, 1.24) && Near(pipelineSheet.MainCannonRangeMultiplier, 1.0)
+            && pipelineSheet.MainCannonCritChancePct == 0 && pipelineSheet.MainCannonIntervalReductionPct == 0,
+            "pipeline: aggregator consumes supplied effective ranks (main damage 6*4=24%) and ignores gear-only nodes");
+        var capTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(
+            CombatStatAggregator.CanonicalCombatNormalNodeIds,
+            id => id == "combat.fire.r06.c0" ? 5 : 0,
+            gearBonuses);
+        Check(capTable["combat.fire.r06.c0"] == 8, "pipeline: native base5 + gear3 = effective 8");
+        var capSheet = TestAggregate(new[] { legendaryMain, null, null, null, null }, capTable, null);
+        Check(capSheet.MainCannonDamagePct == 48 && Near(capSheet.MainCannonDamageMultiplier, 1.48), "pipeline: effective rank 8 applies 8x per-rank effect (no 3-level ordinary cap)");
+        var gearOnlySheet = TestAggregate(new[] { TestGear("photon_lance", 3, GearRarity.Legendary, 0), null, null, null, null }, null, null);
+        Check(gearOnlySheet.MainCannonDamagePct == 0 && Near(gearOnlySheet.MainCannonDamageMultiplier, 1.8), "pipeline: no supplied ranks means gear node bonuses contribute 0");
+        var rank5 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = 5 }, null);
+        Check(rank5.CommonWeaponDamagePct == 20 && Near(rank5.MainCannonDamageMultiplier, 1.20), "pipeline: supplied rank 5 multiplies per-rank 4% -> 20% (no 3-level cap)");
+        var rank8 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r03.common"] = 8 }, null);
+        Check(rank8.CommonWeaponFireRatePct == 24, "pipeline: supplied rank 8 multiplies per-rank 3% -> 24%");
+
+        // ---- BarrageFlood and multi-secondary aggregation ----
+        var gMain1 = TestGear("photon_lance", 1);
+        var gSec1 = TestGear("barrage_array", 1);
+        var gSec2 = TestGear("barrage_array", 2);
+        var gSec3 = TestGear("barrage_array", 3);
+        var gSec4 = TestGear("barrage_array", 1);
+        var fourSecSlots = new[] { gMain1, gSec1, gSec2, gSec3, gSec4 };
+        var noFlood = TestAggregate(fourSecSlots, null, null);
+        Check(noFlood.SecondaryCount == 1 && noFlood.EquippedCount == 2 && noFlood.HasSecondaryGear && noFlood.HasMainCannonGear,
+            "BarrageFlood locked: only slot1 secondary counts; slots2-4 secondaries ignored");
+        Check(Near(noFlood.SecondaryDamageMultiplier, 1.0) && Near(noFlood.SecondaryRangeMultiplier, 0.9) && Near(noFlood.SecondaryFireRateMultiplier, 1.0) && Near(noFlood.SecondaryEnergyCostMultiplier, 1.0),
+            "BarrageFlood locked: secondary profile is slot1 MK1 only");
+        Check(!noFlood.HasShieldGear && noFlood.ShieldAbsorptionPct == 0, "BarrageFlood locked: secondaries in slots2-4 grant no shield/hidden stats");
+
+        var flood = TestAggregate(fourSecSlots, null, new[] { "CK-fire-25-1" });
+        Check(flood.HasBarrageFlood && flood.SecondaryCount == 4 && flood.EquippedCount == 5 && flood.HasSecondaryGear && flood.HasMainCannonGear && !flood.HasShieldGear,
+            "BarrageFlood unlocked: slots1-4 hold secondaries; 4 secondaries + main");
+        Check(Near(flood.SecondaryDamageMultiplier, 1.0 + 1.3 + 1.7 + 1.0), "BarrageFlood: 4 secondaries sum MK base-DPS factors (5.0)");
+        Check(Near(flood.SecondaryFireRateMultiplier, 1.6), "BarrageFlood: +15% per secondary, 4 stacks = +60% fire rate");
+        Check(Near(flood.SecondaryRangeMultiplier, 1.0), "BarrageFlood: max valid secondary MK range factor = 1.0");
+        Check(Near(flood.SecondaryEnergyCostMultiplier, 4.0), "BarrageFlood: 4 secondaries base energy multiplier = count 4");
+
+        var floodTalents = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.fire.r01.common"] = 2, ["combat.fire.r02.common"] = 1, ["combat.fire.r03.common"] = 1, ["combat.fire.r04.common"] = 2,
+            ["combat.fire.r06.c1"] = 1, ["combat.fire.r07.c1"] = 2, ["combat.fire.r08.c1"] = 1, ["combat.fire.r09.c1"] = 1,
+            ["combat.fire.r13.c1"] = 3, ["combat.fire.r17.c1"] = 3, ["combat.fire.r21.c1"] = 2, ["combat.fire.r24.c1"] = 2,
+        };
+        var floodTallied = TestAggregate(fourSecSlots, floodTalents, new[] { "CK-fire-25-1" });
+        Check(Near(floodTallied.SecondaryDamageMultiplier, 5.0 * 1.14), "BarrageFlood: DPS sum 5.0 * (1 + 8% common + 6% secondary) = 5.7");
+        Check(Near(floodTallied.SecondaryFireRateMultiplier, 1.69), "BarrageFlood: fire rate 1 + (3% common + 6% secondary + 60% flood) = 1.69");
+        Check(Near(floodTallied.SecondaryRangeMultiplier, 1.0 * 1.26), "BarrageFlood: range max 1.0 * (1 + 10% common + 16% secondary) = 1.26");
+        Check(Near(floodTallied.SecondaryEnergyCostMultiplier, 4 * 0.73), "BarrageFlood: energy 4 * (1 - 5% common - 6% - 16%) = 2.92");
+        Check(floodTallied.SecondaryCritChancePct == 8 && floodTallied.SecondarySimultaneousTargets == 2 && floodTallied.SecondarySalvoBonus == 1 && floodTallied.SecondaryMultiTargetEnabled,
+            "BarrageFlood: secondary crit 8%, multi-target 2 and salvo +1 at rank3 thresholds");
+
+        var noFloodTallied = TestAggregate(fourSecSlots, floodTalents, null);
+        Check(noFloodTallied.SecondaryCount == 1 && Near(noFloodTallied.SecondaryDamageMultiplier, 1.14) && Near(noFloodTallied.SecondaryFireRateMultiplier, 1.09)
+            && Near(noFloodTallied.SecondaryRangeMultiplier, 0.9 * 1.26) && Near(noFloodTallied.SecondaryEnergyCostMultiplier, 0.73),
+            "BarrageFlood locked: same talents aggregate only slot1 secondary (1.14/1.09/1.134/0.73)");
+        var floodOne = TestAggregate(new[] { gMain1, gSec1, null, null, null }, null, new[] { "CK-fire-25-1" });
+        Check(floodOne.SecondaryCount == 1 && Near(floodOne.SecondaryFireRateMultiplier, 1.15), "BarrageFlood: one secondary +15% fire rate");
+        var floodNone = TestAggregate(new[] { gMain1, null, null, null, null }, null, new[] { "CK-fire-25-1" });
+        Check(floodNone.SecondaryCount == 0 && AllSecondaryMultipliersAreOne(floodNone), "BarrageFlood: count0 leaves every Secondary*Multiplier at 1.0");
+        var nonFloodKey = TestAggregate(fourSecSlots, null, new[] { "CK-fire-5-0" });
+        Check(nonFloodKey.SecondaryCount == 1 && nonFloodKey.EquippedCount == 2, "other fire key does not open slots2-4");
+        var floodNoMain = TestAggregate(new[] { null, null, gSec1, gSec2, null }, null, new[] { "CK-fire-25-1" });
+        Check(floodNoMain.SecondaryCount == 2 && floodNoMain.EquippedCount == 2 && Near(floodNoMain.SecondaryFireRateMultiplier, 1.30), "BarrageFlood: slots2-3 secondaries without a main cannon count 2, fire rate 1.30");
+
+        // ---- Key flag coverage: 39 canonical IDs -> 39 get-only bool properties, one-hot, IsUnlocked, sheet forwarding ----
+        string[][] keyPairs = new[]
+        {
+            new[] { "CK-fire-5-0", "HasOverloadCore" }, new[] { "CK-fire-10-0", "HasLancePierce" }, new[] { "CK-fire-10-1", "HasDoubleLoading" },
+            new[] { "CK-fire-10-2", "HasFormationCommand" }, new[] { "CK-fire-15-0", "HasStellarGunnery" }, new[] { "CK-fire-15-1", "HasAmmoExpert" },
+            new[] { "CK-fire-15-2", "HasSwarmQueen" }, new[] { "CK-fire-20-0", "HasSolarProminence" }, new[] { "CK-fire-20-1", "HasBarrageStorm" },
+            new[] { "CK-fire-20-2", "HasSwarmTide" }, new[] { "CK-fire-25-0", "HasCoronaVerdict" }, new[] { "CK-fire-25-1", "HasBarrageFlood" },
+            new[] { "CK-fire-25-2", "HasSwarmCalamity" }, new[] { "CK-survival-5-0", "HasEmergencyShield" }, new[] { "CK-survival-10-0", "HasPhaseShield" },
+            new[] { "CK-survival-10-1", "HasNanoArmor" }, new[] { "CK-survival-10-2", "HasAutoFactory" }, new[] { "CK-survival-15-0", "HasAbsoluteBulwark" },
+            new[] { "CK-survival-15-1", "HasImmovable" }, new[] { "CK-survival-15-2", "HasMyriadMachines" }, new[] { "CK-survival-20-0", "HasShieldPrism" },
+            new[] { "CK-survival-20-1", "HasIronBody" }, new[] { "CK-survival-20-2", "HasSwarmLogistics" }, new[] { "CK-survival-25-0", "HasEternalBulwark" },
+            new[] { "CK-survival-25-1", "HasIndomitableSoul" }, new[] { "CK-survival-25-2", "HasDeusExMachina" }, new[] { "CK-mobility-5-0", "HasDash" },
+            new[] { "CK-mobility-10-0", "HasPhaseDash" }, new[] { "CK-mobility-10-1", "HasWarpFold" }, new[] { "CK-mobility-10-2", "HasEnergyHeart" },
+            new[] { "CK-mobility-15-0", "HasAeolus" }, new[] { "CK-mobility-15-1", "HasStargate" }, new[] { "CK-mobility-15-2", "HasPerpetualMotion" },
+            new[] { "CK-mobility-20-0", "HasSonicBoom" }, new[] { "CK-mobility-20-1", "HasGateOfStars" }, new[] { "CK-mobility-20-2", "HasZeroPointReactor" },
+            new[] { "CK-mobility-25-0", "HasBlink" }, new[] { "CK-mobility-25-1", "HasWarpJump" }, new[] { "CK-mobility-25-2", "HasEternalCore" },
+        };
+        var keyIds = keyPairs.Select(p => p[0]).ToArray();
+        Check(keyIds.Length == 39 && keyIds.Distinct(StringComparer.Ordinal).Count() == 39, "key flags: 39 distinct contract key ids");
+        Check(CombatStatAggregator.CanonicalCombatKeyNodeIds.Count == 39 && CombatStatAggregator.CanonicalCombatKeyNodeIds.SequenceEqual(keyIds, StringComparer.Ordinal),
+            "key flags: canonical key list matches the 39 contract ids");
+        Check(typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance).Count(p => p.PropertyType == typeof(bool)) == 39,
+            "key flags: CombatKeyFlags exposes exactly 39 bool properties");
+        var emptyFlags = CombatKeyFlags.Empty;
+        Check(TrueFlagCount(emptyFlags) == 0 && keyPairs.All(p => !emptyFlags.IsUnlocked(p[0])) && !emptyFlags.IsUnlocked(null) && !emptyFlags.IsUnlocked("combat.fire.r06.c0"),
+            "key flags: Empty has all false and IsUnlocked rejects ordinary/null ids");
+        foreach (var pair in keyPairs)
+        {
+            string id = pair[0], prop = pair[1];
+            var sheet = CombatStatAggregator.Aggregate(null, null, new[] { id });
+            var keyProp = typeof(CombatKeyFlags).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
+            var sheetProp = typeof(CombatStatSheet).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
+            bool ok = keyProp != null && sheetProp != null && keyProp.PropertyType == typeof(bool) && sheetProp.PropertyType == typeof(bool)
+                && !keyProp.CanWrite && !sheetProp.CanWrite && sheet.KeyFlags != null && sheet.KeyFlags.IsUnlocked(id)
+                && (bool)keyProp.GetValue(sheet.KeyFlags) && (bool)sheetProp.GetValue(sheet);
+            Check(ok && TrueFlagCount(sheet.KeyFlags) == 1, "key flag " + id + " -> " + prop + " (one-hot, IsUnlocked, sheet forwarding)");
+        }
+        var allKeysSheet = CombatStatAggregator.Aggregate(null, null, keyIds);
+        Check(TrueFlagCount(allKeysSheet.KeyFlags) == 39 && keyPairs.All(p => allKeysSheet.KeyFlags.IsUnlocked(p[0])), "key flags: all 39 ids unlock 39 flags");
+        Check(AllMultipliersAreOne(allKeysSheet) && allKeysSheet.ShieldAbsorptionPct == 0 && allKeysSheet.DamageReductionPct == 0 && allKeysSheet.WeaponEnergyReductionPct == 0
+            && allKeysSheet.MoveEnergyReductionPct == 0 && allKeysSheet.MainCannonCritChancePct == 0 && allKeysSheet.SecondaryCritChancePct == 0,
+            "key flags: flags alone do not change numeric stats (the only key exception is BarrageFlood slots)");
+        var oddKeys = CombatStatAggregator.Aggregate(null, null, new[] { "CK-fire-5-0", "CK-fire-5-0", "CK-fire-99-0", "combat.fire.r01.common", "CK-fire-5-0" });
+        Check(TrueFlagCount(oddKeys.KeyFlags) == 1 && oddKeys.HasOverloadCore && !oddKeys.KeyFlags.IsUnlocked("CK-fire-99-0") && !oddKeys.KeyFlags.IsUnlocked("combat.fire.r01.common"),
+            "key flags: duplicate/unknown/ordinary ids accepted and ignored");
+
+        // ---- 156 ordinary nodes: canonical count/IDs + every node contributes at rank 3 ----
+        var expectedNormalIds = ExpectedCombatNormalIds();
+        var canonicalNormalIds = CombatStatAggregator.CanonicalCombatNormalNodeIds;
+        Check(canonicalNormalIds.Count == 156 && canonicalNormalIds.Distinct(StringComparer.Ordinal).Count() == 156, "ordinary coverage: 156 distinct canonical combat normal ids");
+        Check(expectedNormalIds.SequenceEqual(canonicalNormalIds, StringComparer.Ordinal), "ordinary coverage: IDs match the v0.4 r01-r04.common + r06..r24.c0-c2 canonical set");
+        Check(canonicalNormalIds.Count(id => id.StartsWith("combat.fire.", StringComparison.Ordinal)) == 52
+            && canonicalNormalIds.Count(id => id.StartsWith("combat.survival.", StringComparison.Ordinal)) == 52
+            && canonicalNormalIds.Count(id => id.StartsWith("combat.mobility.", StringComparison.Ordinal)) == 52,
+            "ordinary coverage: 52 nodes per tree");
+        Check(CombatTalentCatalog.NormalNodeCount == 156 && CombatTalentCatalog.NormalNodesPerTree == 52 && canonicalNormalIds.All(CombatTalentCatalog.IsCombatNormalNodeId),
+            "ordinary coverage: catalog count 156 and all ids are combat ordinary");
+        Check(!canonicalNormalIds.Any(id => id.Contains(".r05.") || id.Contains(".r10.") || id.Contains(".r15.") || id.Contains(".r20.") || id.Contains(".r25.")),
+            "ordinary coverage: key rows 5/10/15/20/25 contain no ordinary nodes");
+        int covered = 0;
+        foreach (string id in canonicalNormalIds)
+        {
+            var rank3 = new Dictionary<string, int>(StringComparer.Ordinal) { [id] = 3 };
+            var nodeSheet = CombatStatAggregator.Aggregate(null, rank3, null);
+            bool differs = SheetDiffers(nodeSheet, neutral);
+            if (differs) covered++;
+            Check(differs && AllFinite(nodeSheet), "ordinary node contributes non-neutral sheet at rank3: " + id);
+        }
+        Check(covered == 156, "ordinary coverage: all 156 ordinary combat nodes produce a non-neutral sheet");
+
+        // ---- Caps: static DR 60 / low-health-or-ultimate 75, absorption 95, energy 75, crit 60 ----
+        Check(CombatStatAggregator.DamageReductionCapPct == 60 && CombatStatAggregator.UltimateOrLowHealthDamageReductionCapPct == 75
+            && CombatStatAggregator.ShieldAbsorptionCapPct == 95 && CombatStatAggregator.EnergyCostReductionCapPct == 75 && CombatStatAggregator.CritChanceCapPct == 60,
+            "caps: constants 60/75/95/75/60");
+        Check(CombatStatAggregator.ClampDamageReductionPct(80) == 60 && CombatStatAggregator.ClampDamageReductionPct(80, true) == 75
+            && CombatStatAggregator.ClampDamageReductionPct(45) == 45 && CombatStatAggregator.ClampDamageReductionPct(75, true) == 75
+            && CombatStatAggregator.ClampDamageReductionPct(-5) == 0 && CombatStatAggregator.ClampDamageReductionPct(-5, true) == 0
+            && CombatStatAggregator.ClampDamageReductionPct(61, true) == 61,
+            "caps: ClampDamageReductionPct helper 60 static / 75 ultimate-low-health, negatives 0");
+
+        var drRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r07.c1"] = 8, ["combat.survival.r11.c1"] = 8, ["combat.survival.r17.c1"] = 8, ["combat.survival.r22.c1"] = 8, ["combat.survival.r04.common"] = 8,
+        };
+        var drSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, null);
+        Check(drSheet.DamageReductionPct == 60 && Near(drSheet.DamageReduction, 0.60) && drSheet.LowHealthTotalDamageReductionPct == 60, "caps: static damage reduction clamps at 60%");
+        drRanks["combat.survival.r09.c1"] = 8;
+        var lowHealthSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, null);
+        Check(lowHealthSheet.DamageReductionPct == 60 && lowHealthSheet.LowHealthDamageReductionPct == 24 && lowHealthSheet.LowHealthTotalDamageReductionPct == 75
+            && Near(lowHealthSheet.LowHealthTotalDamageReduction, 0.75),
+            "caps: low-health DR stays separate from static 60 and helper total clamps at 75%");
+
+        var absorbRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r08.c0"] = 8, ["combat.survival.r17.c0"] = 8, ["combat.survival.r22.c0"] = 8,
+        };
+        var absorbSheet = TestAggregate(new[] { null, null, TestGear("deflection_shield", 3), null, null }, absorbRanks, null);
+        Check(absorbSheet.ShieldAbsorptionPct == 95 && Near(absorbSheet.ShieldAbsorption, 0.95), "caps: shield absorption clamps at 95%");
+
+        var weaponRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.fire.r02.common"] = 8, ["combat.mobility.r14.c2"] = 8, ["combat.fire.r09.c1"] = 8, ["combat.fire.r21.c1"] = 8,
+        };
+        var weaponSheet = TestAggregate(null, weaponRanks, null);
+        Check(weaponSheet.MainCannonEnergyCostReductionPct == 75 && weaponSheet.SecondaryEnergyCostReductionPct == 75 && weaponSheet.WeaponEnergyReductionPct == 75
+            && Near(weaponSheet.MainCannonEnergyCostMultiplier, 0.25),
+            "caps: weapon energy reduction clamps at 75% for main and secondary");
+        var weaponMid = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r02.common"] = 1, ["combat.fire.r09.c1"] = 2 }, null);
+        Check(weaponMid.MainCannonEnergyCostReductionPct == 5 && weaponMid.SecondaryEnergyCostReductionPct == 17 && weaponMid.WeaponEnergyReductionPct == 17
+            && Near(weaponMid.MainCannonEnergyCostMultiplier, 0.95),
+            "caps: WeaponEnergyReductionPct = max(main 5%, secondary 17%)");
+
+        var moveRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.mobility.r04.common"] = 8, ["combat.mobility.r09.c0"] = 8, ["combat.mobility.r07.c1"] = 8, ["combat.mobility.r23.c1"] = 8, ["combat.mobility.r09.c1"] = 8,
+        };
+        var moveSheet = TestAggregate(null, moveRanks, null);
+        Check(moveSheet.MoveEnergyCostReductionPct == 75 && moveSheet.WarpKeepingEnergyCostReductionPct == 75 && moveSheet.WarpStartEnergyCostReductionPct == 75
+            && moveSheet.MoveEnergyReductionPct == 75 && Near(moveSheet.MoveEnergyCostMultiplier, 0.25)
+            && Near(moveSheet.WarpKeepingEnergyCostMultiplier, 0.25) && Near(moveSheet.WarpStartEnergyCostMultiplier, 0.25),
+            "caps: movement/warp energy reductions clamp at 75%");
+        var moveMid = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r04.common"] = 2 }, null);
+        Check(moveMid.MoveEnergyCostReductionPct == 10 && moveMid.WarpKeepingEnergyCostReductionPct == 10 && moveMid.WarpStartEnergyCostReductionPct == 10
+            && moveMid.MoveEnergyReductionPct == 10 && Near(moveMid.MoveEnergyCostMultiplier, 0.90),
+            "caps: common movement reduction feeds all three movement cost multipliers (10% -> 0.90)");
+
+        var critSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r11.c0"] = 25, ["combat.fire.r24.c1"] = 20 }, null);
+        Check(critSheet.MainCannonCritChancePct == 60 && critSheet.SecondaryCritChancePct == 60, "caps: main/secondary crit chance clamp at 60%");
+        var critLow = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r11.c0"] = 1, ["combat.fire.r24.c1"] = 2 }, null);
+        Check(critLow.MainCannonCritChancePct == 3 && critLow.SecondaryCritChancePct == 8, "caps: crit raw per-rank +3%/+4% before cap");
+        var negativeRanks = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = -5, ["combat.fire.r02.common"] = -2 }, null);
+        Check(negativeRanks.CommonWeaponDamagePct == 0 && Near(negativeRanks.MainCannonDamageMultiplier, 1.0) && negativeRanks.MainCannonEnergyCostReductionPct == 0 && negativeRanks.WeaponEnergyReductionPct == 0,
+            "caps: negative supplied ranks are ignored defensively (neutral)");
+
+        // ---- Special effect semantics (thresholds, construction, drones, shielding, low-health) ----
+        var constructorSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r06.c2"] = 3, ["combat.survival.r11.c2"] = 2, ["combat.survival.r16.c2"] = 3, ["combat.survival.r21.c2"] = 1,
+            ["combat.survival.r08.c2"] = 2, ["combat.survival.r12.c2"] = 1, ["combat.survival.r17.c2"] = 2, ["combat.survival.r22.c2"] = 3,
+        }, null);
+        Check(constructorSheet.ConstructionDroneBonus == 13, "specials: ConstructionDroneBonus = 1*3 + 1*2 + 2*3 + 2*1 = 13");
+        Check(Math.Abs(constructorSheet.AutoPickupRadiusMeters - 51f) < 1e-4f, "specials: AutoPickupRadiusMeters = 3*2 + 5*1 + 8*2 + 8*3 = 51m");
+
+        var droneSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.fire.r06.c2"] = 1, ["combat.fire.r16.c2"] = 3, ["combat.fire.r21.c2"] = 1,
+            ["combat.fire.r24.c2"] = 1, ["combat.fire.r17.c2"] = 2, ["combat.fire.r13.c2"] = 1,
+        }, null);
+        Check(droneSheet.CombatDroneCountBonus == 5 && droneSheet.CombatDroneFormationBonus == 1, "specials: combat drones 1+3+1 = 5, rank3 r16.c2 formation +1");
+        Check(droneSheet.CombatDroneAttackSpeedPct == 8 && droneSheet.CombatDroneLinkDamagePctPerDrone == 2 && droneSheet.CombatDroneKillEnergyRestorePct == 1,
+            "specials: drone attack speed/link damage/energy restore fields");
+
+        var threshold2 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r13.c1"] = 2, ["combat.fire.r17.c1"] = 2 }, null);
+        Check(threshold2.SecondarySimultaneousTargets == 1 && threshold2.SecondarySalvoBonus == 0 && !threshold2.SecondaryMultiTargetEnabled, "specials: r13.c1/r17.c1 rank2 below threshold");
+        var threshold3 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r13.c1"] = 3, ["combat.fire.r17.c1"] = 3 }, null);
+        Check(threshold3.SecondarySimultaneousTargets == 2 && threshold3.SecondarySalvoBonus == 1 && threshold3.SecondaryMultiTargetEnabled, "specials: r13.c1 2 targets + r17.c1 salvo +1 at rank3");
+
+        var rechargeSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r13.c0"] = 2, ["combat.survival.r19.c0"] = 1, ["combat.survival.r03.common"] = 1,
+        }, null);
+        Check(rechargeSheet.ShieldRechargePct == -6 && Near(rechargeSheet.ShieldRechargeMultiplier, 0.94), "specials: shield overclock -10%/rank + recharge +6%/+8% gives 0.94");
+        var lowHealthOnly = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r09.c1"] = 2 }, null);
+        Check(lowHealthOnly.DamageReductionPct == 0 && lowHealthOnly.LowHealthDamageReductionPct == 6 && lowHealthOnly.LowHealthTotalDamageReductionPct == 6,
+            "specials: low-health DR is conditional and not folded into static DR");
+        var multiLayer = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r14.c0"] = 2 }, null);
+        Check(multiLayer.ShieldBreakRechargeSeconds == 2, "specials: multi-layer shield exposes 2s post-break recharge");
+        var unyielding = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r13.c1"] = 2 }, null);
+        Check(unyielding.DeathImmunityTier == 2 && unyielding.HasDeathImmunity, "specials: Unyielding exposes tier 2 and HasDeathImmunity");
+        var mixedCaps = TestAggregate(new[] { gMain1, gSec1, null, TestGear("composite_armor", 3), TestGear("curvature_thruster", 3) },
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r04.common"] = 2 }, null);
+        Check(mixedCaps.EquippedCount == 4 && mixedCaps.HasMainCannonGear && mixedCaps.HasSecondaryGear && mixedCaps.HasArmorGear && mixedCaps.HasThrusterGear && !mixedCaps.HasShieldGear,
+            "specials: independent main/secondary/armor/thruster loadout flags");
+        Check(mixedCaps.ToSummaryZh().Contains("副炮1门") && mixedCaps.ToSummaryZh().Contains("已装备"),
+            "specials: ToSummaryZh reports gear presence and secondary count");
+
+        // ---- Slot legality and unequip identity ----
+        var gShield3 = TestGear("deflection_shield", 3);
+        var gArmor3 = TestGear("composite_armor", 3);
+        var gThruster3 = TestGear("curvature_thruster", 3);
+        var allWrong = TestAggregate(new[] { gShield3, gMain1, gArmor3, gThruster3, gSec1 }, null, null);
+        Check(allWrong.EquippedCount == 0 && allWrong.SecondaryCount == 0 && !allWrong.HasMainCannonGear && !allWrong.HasSecondaryGear && !allWrong.HasShieldGear
+            && !allWrong.HasArmorGear && !allWrong.HasThrusterGear && !SheetDiffers(allWrong, neutral),
+            "slots: wrong-type placements are ignored (no throw, neutral result)");
+        var shiftedShield = TestAggregate(new[] { null, null, null, gShield3, null }, null, null);
+        Check(!shiftedShield.HasShieldGear && shiftedShield.EquippedCount == 0 && shiftedShield.ShieldAbsorptionPct == 0 && Near(shiftedShield.ShieldCapacityMultiplier, 1.0),
+            "slots: shield in slot3 is ignored");
+        var shortList = TestAggregate(new[] { gMain1, gSec1 }, null, null);
+        Check(shortList.EquippedCount == 2 && shortList.HasMainCannonGear && shortList.HasSecondaryGear && !shortList.HasThrusterGear,
+            "slots: short list accepted, missing entries empty");
+        var nullEntries = TestAggregate(new[] { null, gSec1, null, gArmor3, null }, null, null);
+        Check(nullEntries.EquippedCount == 2 && nullEntries.HasSecondaryGear && nullEntries.HasArmorGear && !nullEntries.HasMainCannonGear,
+            "slots: null entries are empty");
+
+        var fullLoadout = new[]
+        {
+            TestGear("photon_lance", 3), TestGear("barrage_array", 3), TestGear("deflection_shield", 3),
+            TestGear("composite_armor", 3), TestGear("curvature_thruster", 3),
+        };
+        var loaded = TestAggregate(fullLoadout, null, null);
+        Check(loaded.EquippedCount == 5 && loaded.SecondaryCount == 1 && loaded.HasMainCannonGear && loaded.HasSecondaryGear && loaded.HasShieldGear
+            && loaded.HasArmorGear && loaded.HasThrusterGear, "slots: five legal slots produce count5 and all gear flags");
+        Check(SheetDiffers(loaded, neutral) && AllFinite(loaded), "slots: loaded sheet differs from neutral and has no NaN");
+        var unequipped = TestAggregate(new GearVariant[5], null, null);
+        Check(!SheetDiffers(unequipped, neutral) && AllMultipliersAreOne(unequipped) && AllSheetPercentagesZero(unequipped) && AllSheetFlagsFalse(unequipped),
+            "slots: unequip all returns to exact neutral identity");
+        Check(loaded.ToSummaryZh().Contains("副炮1门") && loaded.ToSummaryZh().Contains("主炮[已装备]") && loaded.ToSummaryZh().Contains("推进[已装备]"),
+            "slots: loaded summary shows counts and equipped sections");
+    }
+
+    private static void DarkFogKillPolicyTests()
+    {
+        DarkFogKillPolicy.ClearPrototypeClasses();
+        try
+        {
+            Check(DarkFogKillPolicy.TierForLevel(1) == 1 && DarkFogKillPolicy.TierForLevel(6) == 1, "policy: levels 1-6 map to T1");
+            Check(DarkFogKillPolicy.TierForLevel(7) == 2 && DarkFogKillPolicy.TierForLevel(12) == 2, "policy: levels 7-12 map to T2");
+            Check(DarkFogKillPolicy.TierForLevel(13) == 3 && DarkFogKillPolicy.TierForLevel(18) == 3, "policy: levels 13-18 map to T3");
+            Check(DarkFogKillPolicy.TierForLevel(19) == 4 && DarkFogKillPolicy.TierForLevel(24) == 4, "policy: levels 19-24 map to T4");
+            Check(DarkFogKillPolicy.TierForLevel(25) == 5 && DarkFogKillPolicy.TierForLevel(30) == 5, "policy: levels 25-30 map to T5");
+            Check(DarkFogKillPolicy.TierForLevel(0) == 1 && DarkFogKillPolicy.TierForLevel(-500) == 1, "policy: below-range levels clamp to T1");
+            Check(DarkFogKillPolicy.TierForLevel(31) == 5 && DarkFogKillPolicy.TierForLevel(9999) == 5, "policy: above-range levels clamp to T5");
+            Check(DarkFogKillPolicy.NormalizeLevel(0) == 1 && DarkFogKillPolicy.NormalizeLevel(30) == 30 && DarkFogKillPolicy.NormalizeLevel(31) == 30, "policy: level normalization clamps to 1..30");
+
+            var normalDrop = DarkFogKillPolicy.Evaluate(1001, false, false, false, 6, 0);
+            Check(normalDrop.Event.EnemyClass == EnemyClass.Normal && normalDrop.Event.Tier == 1 && normalDrop.NormalCalibrationDrop,
+                "policy: normal roll 0 drops calibration data at boundary level 6");
+            var normalNoDrop = DarkFogKillPolicy.Evaluate(1001, false, false, false, 7, 15);
+            Check(normalNoDrop.Event.EnemyClass == EnemyClass.Normal && normalNoDrop.Event.Tier == 2 && !normalNoDrop.NormalCalibrationDrop,
+                "policy: normal roll 15 misses default 15% drop threshold");
+            var normalAtThreshold = DarkFogKillPolicy.Evaluate(1001, false, false, false, 30, 14);
+            Check(normalAtThreshold.Event.Tier == 5 && normalAtThreshold.NormalCalibrationDrop, "policy: normal roll 14 meets default 15% threshold");
+            Check(DarkFogKillPolicy.NormalCalibrationDropChancePercent == 15, "policy: default normal calibration drop chance is the public 15% constant");
+            var customDrop = DarkFogKillPolicy.Evaluate(1001, false, false, false, 7, 9, 10);
+            var customNoDrop = DarkFogKillPolicy.Evaluate(1001, false, false, false, 7, 10, 10);
+            Check(customDrop.NormalCalibrationDrop && !customNoDrop.NormalCalibrationDrop, "policy: configurable drop chance threshold is deterministic");
+            var clampLow = DarkFogKillPolicy.Evaluate(1001, false, false, false, 0, -99, 1);
+            var clampHigh = DarkFogKillPolicy.Evaluate(1001, false, false, false, 31, 100, 99);
+            Check(clampLow.Event.Tier == 1 && clampLow.NormalCalibrationDrop && clampHigh.Event.Tier == 5 && !clampHigh.NormalCalibrationDrop,
+                "policy: roll and level extremes clamp safely");
+
+            var elite = DarkFogKillPolicy.Evaluate(2001, true, true, false, 25, 99);
+            Check(elite.Event.EnemyClass == EnemyClass.Elite && elite.Event.Tier == 5 && !elite.NormalCalibrationDrop,
+                "policy: elite flag classifies Elite and never sets the normal-only calibration flag");
+            var boss = DarkFogKillPolicy.Evaluate(2001, false, false, true, 13, 0);
+            Check(boss.Event.EnemyClass == EnemyClass.Boss && boss.Event.Tier == 3 && !boss.NormalCalibrationDrop,
+                "policy: boss flag classifies Boss and ignores normal drop roll");
+            var both = DarkFogKillPolicy.Evaluate(2001, false, true, true, 7, 0);
+            Check(both.Event.EnemyClass == EnemyClass.Boss, "policy: explicit boss flag wins over elite flag");
+
+            DarkFogKillPolicy.RegisterPrototypeClass(4242, EnemyClass.Elite);
+            var mappedElite = DarkFogKillPolicy.Evaluate(4242, false, false, false, 19, 99);
+            Check(mappedElite.Event.EnemyClass == EnemyClass.Elite && mappedElite.Event.Tier == 4,
+                "policy: verified prototype override maps to Elite without explicit flags");
+            DarkFogKillPolicy.RegisterPrototypeClass(4243, EnemyClass.Boss);
+            Check(DarkFogKillPolicy.Evaluate(4243, true, false, false, 19, 0).Event.EnemyClass == EnemyClass.Boss,
+                "policy: verified prototype override maps to Boss");
+            DarkFogKillPolicy.ClearPrototypeClasses();
+            Check(DarkFogKillPolicy.ResolveClass(4242, false, false, false) == EnemyClass.Normal,
+                "policy: clearing prototype overrides restores conservative Normal default");
+            var noOverride = DarkFogKillPolicy.Evaluate(4242, false, false, false, 12, 99);
+            Check(noOverride.Event.EnemyClass == EnemyClass.Normal && noOverride.Event.Tier == 2,
+                "policy: unknown prototypes remain Normal by default");
+
+            var space = DarkFogKillPolicy.Evaluate(5001, true, false, false, 24, 99);
+            var ground = DarkFogKillPolicy.Evaluate(5001, false, false, false, 24, 99);
+            Check(space.Event.EnemyClass == ground.Event.EnemyClass && space.Event.Tier == ground.Event.Tier && space.Event.Tier == 4,
+                "policy: isSpace fact alone never upgrades or downgrades the class or tier");
+        }
+        finally
+        {
+            DarkFogKillPolicy.ClearPrototypeClasses();
+        }
+    }
+
+    private static void TalentMilestoneLedgerTests()
+    {
+        Check(TalentMilestoneKeys.HivePlanetTypes.Count == 5 && TalentMilestoneKeys.DysonThresholds.Count == 4,
+            "ledger: canonical milestones are five hive types plus four Dyson thresholds");
+        Check(TalentMilestoneKeys.AllKeys.Count == 9, "ledger: canonical milestone key list has exactly nine entries");
+        Check(TalentMilestoneKeys.AllKeys.Count(k => k.StartsWith(TalentMilestoneKeys.HivePrefix, StringComparison.Ordinal)) == 5
+            && TalentMilestoneKeys.AllKeys.Count(k => k.StartsWith(TalentMilestoneKeys.DysonPrefix, StringComparison.Ordinal)) == 4,
+            "ledger: canonical key prefixes split 5 hive + 4 Dyson");
+
+        var ledger = new TalentMilestoneLedger();
+        Check(ledger.TotalGranted == 0 && ledger.PendingKeys.Count == 0 && !ledger.IsFull, "ledger: new instance is empty");
+        int recorded = 0;
+        foreach (string key in TalentMilestoneKeys.AllKeys)
+        {
+            Check(ledger.TryRecord(key), "ledger: records canonical milestone " + key);
+            recorded++;
+            Check(ledger.TotalGranted == recorded, "ledger: total increments for " + key);
+        }
+        Check(ledger.TotalGranted == 9 && ledger.PendingKeys.Count == 9 && ledger.CompletedKeys.Count == 9 && ledger.IsFull,
+            "ledger: five hive + four Dyson milestones cap at nine points");
+        Check(!ledger.TryRecord(TalentMilestoneKeys.AllKeys[0]) && ledger.TotalGranted == 9,
+            "ledger: duplicate milestone is rejected idempotently");
+        Check(!ledger.TryRecord("hive.first.extra") && !ledger.TryRecord(""), "ledger: over-limit and empty keys are rejected");
+        Check(ledger.PendingKeys.SequenceEqual(TalentMilestoneKeys.AllKeys), "ledger: pending keys preserve all nine recorded keys");
+
+        string[] snapshot = ledger.ExportSnapshot();
+        var rebuilt = TalentMilestoneLedger.FromSnapshot(snapshot);
+        Check(rebuilt.TotalGranted == 9 && rebuilt.PendingKeys.SequenceEqual(snapshot), "ledger: snapshot export/import rebuilds nine keys");
+        Check(!rebuilt.TryRecord(snapshot[0]) && !rebuilt.TryRecord("tenth"), "ledger: imported ledger still rejects duplicates and overflow");
+        var injected = new TalentMilestoneLedger(new[] { "k1", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9", "k10" });
+        Check(injected.TotalGranted == 9 && injected.PendingKeys.Count == 9, "ledger: snapshot import enforces the nine-key cap and deduplicates");
+        var empty = TalentMilestoneLedger.FromSnapshot(null);
+        Check(empty.TotalGranted == 0, "ledger: null snapshot imports as empty");
+
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(0, 0).Count == 0 && DysonSphereMilestonePolicy.ThresholdsReached(5, 0).Count == 0,
+            "dyson policy: zero/empty point totals reach no milestone");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(0, 1000).Count == 0, "dyson policy: zero built points reach no milestone");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(249, 1000).Count == 0, "dyson policy: 24.9% reaches no threshold");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(250, 1000).SequenceEqual(new[] { 25 }), "dyson policy: 25% boundary reaches 25");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(500, 1000).SequenceEqual(new[] { 25, 50 }), "dyson policy: 50% boundary reaches 25/50");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(750, 1000).SequenceEqual(new[] { 25, 50, 75 }), "dyson policy: 75% boundary reaches 25/50/75");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(999, 1000).SequenceEqual(new[] { 25, 50, 75 }), "dyson policy: 99.9% stays below 100");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(1000, 1000).SequenceEqual(new[] { 25, 50, 75, 100 }), "dyson policy: 100% boundary reaches all four");
+        Check(DysonSphereMilestonePolicy.ThresholdsReached(1200, 1000).Count == 4, "dyson policy: over-complete point totals clamp to all four");
+    }
+
+    private static GearVariant TestGear(string baseId, int mark, GearRarity rarity = GearRarity.Fine, int template = 0)
+    {
+        GearVariant v;
+        if (!GearCatalog.TryResolve(baseId, mark, rarity, template, out v) || v == null) throw new InvalidOperationException("test gear missing: " + baseId + " mk" + mark);
+        return v;
+    }
+
+    private static CombatStatSheet TestAggregate(GearVariant[] slots, Dictionary<string, int> ranks = null, string[] keys = null)
+    {
+        return CombatStatAggregator.Aggregate(slots, ranks, keys);
+    }
+
+    private static bool Near(double a, double b) { return Math.Abs(a - b) < 1e-9; }
+
+    private static bool AllMultipliersAreOne(CombatStatSheet sheet)
+    {
+        foreach (var p in typeof(CombatStatSheet).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (p.PropertyType == typeof(double) && p.Name.EndsWith("Multiplier", StringComparison.Ordinal) && (double)p.GetValue(sheet) != 1.0) return false;
+        return true;
+    }
+
+    private static bool AllSecondaryMultipliersAreOne(CombatStatSheet sheet)
+    {
+        return Near(sheet.SecondaryDamageMultiplier, 1.0) && Near(sheet.SecondaryFireRateMultiplier, 1.0)
+            && Near(sheet.SecondaryRangeMultiplier, 1.0) && Near(sheet.SecondaryEnergyCostMultiplier, 1.0);
+    }
+
+    private static bool AllSheetPercentagesZero(CombatStatSheet sheet)
+    {
+        foreach (var p in typeof(CombatStatSheet).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (p.PropertyType == typeof(int) && p.Name.EndsWith("Pct", StringComparison.Ordinal) && (int)p.GetValue(sheet) != 0) return false;
+        return true;
+    }
+
+    private static bool AllSheetFlagsFalse(CombatStatSheet sheet)
+    {
+        foreach (var p in typeof(CombatStatSheet).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (p.PropertyType == typeof(bool) && (bool)p.GetValue(sheet)) return false;
+        return true;
+    }
+
+    private static bool AllFinite(CombatStatSheet sheet)
+    {
+        foreach (var p in typeof(CombatStatSheet).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (p.PropertyType == typeof(double))
+            {
+                double value = (double)p.GetValue(sheet);
+                if (double.IsNaN(value) || double.IsInfinity(value)) return false;
+            }
+        return true;
+    }
+
+    private static bool SheetDiffers(CombatStatSheet a, CombatStatSheet b)
+    {
+        foreach (var p in typeof(CombatStatSheet).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (p.PropertyType == typeof(CombatKeyFlags)) continue;
+            if (!object.Equals(p.GetValue(a), p.GetValue(b))) return true;
+        }
+        return false;
+    }
+
+    private static int TrueFlagCount(CombatKeyFlags flags)
+    {
+        int count = 0;
+        foreach (var p in typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (p.PropertyType == typeof(bool) && (bool)p.GetValue(flags)) count++;
+        return count;
+    }
+
+    private static string[] ExpectedCombatNormalIds()
+    {
+        var list = new List<string>(156);
+        int[] branchRows = { 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 24 };
+        foreach (string tree in new[] { "fire", "survival", "mobility" })
+        {
+            for (int row = 1; row <= 4; row++) list.Add("combat." + tree + ".r" + row.ToString("00") + ".common");
+            foreach (int row in branchRows)
+                for (int c = 0; c < 3; c++) list.Add("combat." + tree + ".r" + row.ToString("00") + ".c" + c);
+        }
+        return list.ToArray();
     }
 }

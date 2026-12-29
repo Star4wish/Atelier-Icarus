@@ -9,23 +9,38 @@ namespace AtelierIcarus
     /// <summary>Single runtime cache translating native TechStates plus the temporary equipped loadout into Core effect inputs. No legacy wallet fields are read.</summary>
     public static class AtelierNativeTalentSnapshot
     {
+        private static readonly CombatStatSheet EmptyCombat = CombatStatAggregator.Aggregate(
+            new GearVariant[0], new Dictionary<string, int>(StringComparer.Ordinal), new string[0]);
         public static AlchemyTalentRanks Alchemy { get; private set; } = new AlchemyTalentRanks();
         public static IReadOnlyDictionary<string, int> CombatNormalEffective { get; private set; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public static CombatModifierTotals CombatModifiers { get; private set; } = new CombatModifierTotals();
+        public static CombatStatSheet CombatStats { get; private set; } = EmptyCombat;
+        public static CombatKeyFlags CombatKeyFlags { get; private set; } = EmptyCombat.KeyFlags;
         public static bool QualityCap999Unlocked { get; private set; }
         public static int QualityCap { get; private set; } = AlchemyQualityCapPolicy.BaseCap;
         public static bool PrismResearchCompleted { get; private set; }
         public static int Revision { get; private set; }
         public static string Signature { get; private set; } = "uninitialized";
 
-        private static EquipLoadout BuildLoadout(out string loadoutSig)
+        private static EquipLoadout BuildLoadout(out string loadoutSig, bool allowBarrageFlood, out GearVariant[] slotVariants)
         {
             var loadout = new EquipLoadout(); var sig = new StringBuilder();
+            slotVariants = new GearVariant[5];
             for (int i = 0; i < 5; i++)
             {
                 string key = AtelierIcarusPlugin.RuntimeTalentState != null && AtelierIcarusPlugin.RuntimeTalentState.loadout != null && i < AtelierIcarusPlugin.RuntimeTalentState.loadout.Length ? AtelierIcarusPlugin.RuntimeTalentState.loadout[i] : null;
                 sig.Append(key ?? "-").Append('|');
-                if (!string.IsNullOrEmpty(key)) { try { GearVariant gv = GearCatalog.Get(key); if (gv != null && (int)gv.Slot == i) loadout.Equip(gv); } catch (ArgumentException) { } }
+                GearVariant gv;
+                if (!string.IsNullOrEmpty(key) && GearCatalog.TryGet(key, out gv) && gv != null)
+                {
+                    bool nativeSlot = (int)gv.Slot == i;
+                    bool barrageFloodSecondary = allowBarrageFlood && i >= 1 && i <= 4 && gv.Slot == GearSlot.Secondary;
+                    if (nativeSlot || barrageFloodSecondary)
+                    {
+                        loadout.EquipAt(i, gv);
+                        slotVariants[i] = gv;
+                    }
+                }
             }
             loadoutSig = sig.ToString(); return loadout;
         }
@@ -34,6 +49,7 @@ namespace AtelierIcarus
         {
             if (history == null || history.techStates == null || !AtelierTalentTechRegistration.AllRuntimeResolved) return false;
             var sig = new StringBuilder(); var ranks = AtelierTalentTechRegistration.ReadNativeAlchemyRanks(history);
+            var unlockedCombatKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var spec in AtelierTalentTechRegistration.Specs)
             {
                 TechState s; int level = history.techStates.TryGetValue(spec.PreferredId, out s) ? s.curLevel : -1;
@@ -44,10 +60,13 @@ namespace AtelierIcarus
                 }
                 else
                 {
-                    sig.Append(spec.PreferredId).Append(':').Append(level).Append(spec.IsKey ? (history.TechUnlocked(spec.PreferredId) ? "K1;" : "K0;") : ";");
+                    bool keyUnlocked = spec.IsKey && history.TechUnlocked(spec.PreferredId);
+                    if (keyUnlocked) unlockedCombatKeys.Add(spec.NodeId);
+                    sig.Append(spec.PreferredId).Append(':').Append(level).Append(spec.IsKey ? (keyUnlocked ? "K1;" : "K0;") : ";");
                 }
             }
-            string loadoutSig; EquipLoadout loadout = BuildLoadout(out loadoutSig); sig.Append("GEAR:").Append(loadoutSig);
+            bool allowBarrageFlood = unlockedCombatKeys.Contains("CK-fire-25-1");
+            string loadoutSig; GearVariant[] slotVariants; EquipLoadout loadout = BuildLoadout(out loadoutSig, allowBarrageFlood, out slotVariants); sig.Append("GEAR:").Append(loadoutSig);
             bool cap999 = AtelierTalentTechRegistration.IsQualityCap999Completed(history);
             sig.Append("CAP999:").Append(cap999 ? '1' : '0').Append(';');
             bool prismDone = AtelierTalentTechRegistration.IsPrismResearchCompleted(history);
@@ -59,6 +78,8 @@ namespace AtelierIcarus
             var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(combatIds,
                 id => { TechState s; return history.techStates.TryGetValue(specByNode[id].PreferredId, out s) ? s.curLevel : 0; }, gearBonuses);
             CombatNormalEffective = combatTable; CombatModifiers = NativeCombatModifiers.Evaluate(combatTable);
+            CombatStats = CombatStatAggregator.Aggregate(slotVariants, combatTable, unlockedCombatKeys);
+            CombatKeyFlags = CombatStats.KeyFlags;
             QualityCap999Unlocked = cap999; QualityCap = AlchemyQualityCapPolicy.Resolve(cap999);
             PrismResearchCompleted = prismDone;
             Signature = next; Alchemy = ranks; Revision++;
@@ -86,7 +107,8 @@ namespace AtelierIcarus
             if (spec == null || spec.Tree == "alchemy") return "error=unknown_combat_node";
             if (spec.IsKey) { var h = GameMain.history; bool unlocked = h != null && h.TechUnlocked(spec.PreferredId); return "ok=native-snapshot;revision=" + Revision + ";node=" + spec.NodeId + ";key=true;effectiveBinary=" + (unlocked ? 1 : 0) + ";gearApplied=false;source=nativeTechStatesOnly"; }
             int effective; if (!CombatNormalEffective.TryGetValue(spec.NodeId, out effective)) effective = 0;
-            string loadoutSig; EquipLoadout loadout = BuildLoadout(out loadoutSig); int gear; loadout.ComputeNodeBonuses().TryGetValue(spec.NodeId, out gear);
+            GearVariant[] describeSlots; bool allowBarrageForDescribe = CombatKeyFlags != null && CombatKeyFlags.HasBarrageFlood;
+            string loadoutSig; EquipLoadout loadout = BuildLoadout(out loadoutSig, allowBarrageForDescribe, out describeSlots); int gear; loadout.ComputeNodeBonuses().TryGetValue(spec.NodeId, out gear);
             return "ok=native-snapshot;revision=" + Revision + ";node=" + spec.NodeId + ";key=false;effectiveRank=" + effective + ";gearBonus=" + gear + ";maxLevel=" + spec.MaxLevel + ";loadout=" + loadoutSig.TrimEnd('|') + ";source=nativeTechStatesAndEquippedLoadout";
         }
     }
