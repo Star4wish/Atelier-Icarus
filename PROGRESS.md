@@ -1,6 +1,20 @@
-# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2026-12-30 炼金缶 3D 模型/校准台 LiveSelfTest/升级科技页；此前 2026-12-29 Waves 1–4，更早实机基线 2026-12-21 第166轮/v1.32）
+# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2026-12-30 升级页放出驱动引擎 / 炼金缶 3D 模型 / 校准台 LiveSelfTest；此前 2026-12-29 Waves 1–4，更早实机基线 2026-12-21 第166轮/v1.32）
 
-## 当前权威快照（2026-12-30 凌晨，炼金缶 3D 模型生成与 TESTMD 实机验收；取代下方 2026-12-30 校准台/升级页快照）
+## 当前权威快照（2026-12-30，升级页放出驱动引擎 `2901..2906` 与 TESTMD 实机复验；取代下方炼金缶快照）
+
+> **验证口径（必读）：** Core 单元测试 **989 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`），部署 = Release：`Atelier-Icarus.dll` `4,179,968` B SHA256 `23E0B7B12FCE05E46A788FE686C435C545F09B3F99682BC1B93F40C9EF581A2F`；`Atelier-Icarus.Core.dll` `175,616` B SHA256 `A5E996D08F0BC95E6E7CDD754F322FD8F666B4A275A7085C0A91D4114F6D5FA6`。
+
+- **变更范围**：仅修改 `src/Atelier-Icarus/OldTechReplacement.cs`：将驱动引擎 `2901..2906` 从 `HiddenMechaRanges` 移入 `RetainedVanillaRanges`，`HiddenMechaRanges` 变为 **16 家族 / 99 项**，`RetainedVanillaRanges` 变为 **17 条线 / 101 项**；第 1 组（`4101..4104` / `3601..3606` / `3901..3904`）整体上移 `+4f` 至 `Y=46/42/38`，`2901..2906` 置于第 2 组顶部 `Y=32f`（机舱容量 `2301..2307` `Y=28f` 正上方）；第 3/4 组、`2099@(29,10)` 及下方天赋区（`Y=-34..-98.32`）不变；`MechaStatBridge` 已通过 `DriftAdd` 折叠 `MaxSailSpeed`/`MaxWarpSpeed` 原生科研漂移，未改动。
+- **TESTMD 实机复验（PID `11392`，归档 `LogOutput-20261230_084814-final-pid11392.log`）**：
+  - `hiddenWhitelistCount=99; oldMechaPage1CheckedHidden=99; stillPublished=0; stillNotObsolete=0; stillWithUnlockFunctions=0`
+  - `retainedWhitelistCount=101; retainedPositioned=101; retainedFound=101; retainedHidden=0; retainedUnpublished=0`
+  - `cleanedExplicitPrereqs=1; cleanedImplicitPrereqs=17; residualHiddenPrereqs=0`（`2901..2906` 已从 `explicitVanillaIds` 移除）
+  - `page1VisibleTechs=323; page1CollisionPairs=0; page1MinDistance=2.6`
+  - `COMPATIBLE ownedNativeStates=221/221`、`[DspmModelLoader] applied:calibration_cauldron;vertices=10459;submeshes=1;bounds=2.09x2.64x2.053`、0 `Atelier-Icarus`/`DSPCore` 错误或异常。
+- **UI 实机截图验收**：[docs/verify_20261230_upgrade_page_drive_engine.png](docs/verify_20261230_upgrade_page_drive_engine.png)（`ui_inspect` 确认 `驱动引擎 ( 1 )`–`( 6 )` 全部在列；视觉确认第 1 组 `宇宙探索`/`矿物利用`/`研究速度` 未裁剪、`驱动引擎` 与第 2 组连线清晰且零重叠）。
+- **收尾零污染**：游戏已退出（`DSPGAME=0`），`com.ateliericarus.mod.cfg` 0 个 `= true`，`org.yourname.dspbridge.cfg` 恢复（`AllowWrites=false`、`BackgroundOnStartup=false`、`AutoLoadSave=`），TESTMD 三文件时间戳/大小/SHA256 与启动前完全一致。
+
+## 历史快照（2026-12-30 凌晨，炼金缶 3D 模型生成与 TESTMD 实机验收；已被上节取代）
 
 > **验证口径（必读）：** 本轮由工程子代理执行构建/部署/实机验收，本段为文档整合；最新 DLL/部署哈希与 TESTMD 验收结论由主代理回填：`Atelier-Icarus.dll` `4,179,968` B SHA256 `15804180BA17CBA50815AD672D8015D82069794B43B690D78D66829BCAD818EB`；`Atelier-Icarus.Core.dll` `175,616` B SHA256 `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5`；TESTMD 验收结论 `PASS（TESTMD 实体 29 成功应用 calibration_cauldron.dspm，10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.053，无反面剔除、无穿模、0 Error/Exception；TESTMD 三文件时间戳/大小/SHA256 零改写；配置已全部恢复）`。上轮（2026-12-30，下方快照）基线仍为 DLL `2,628,608 B` `C59F2EF3F760F1B726AECB69239F5C38CE8D00538075E4AC9FCB2F0A8592020E` / Core `175,616 B` `09E787C4AD69534C820B799D4CB41D5E721663470EA4B148A96C3CC36B02CCC5`。
 

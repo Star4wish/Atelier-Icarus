@@ -7,26 +7,28 @@ using UnityEngine;
 namespace AtelierIcarus
 {
     /// <summary>
-    /// v1.2 release-blocker slice (Issue 3 re-layout): hide only the 17 mecha/combat upgrade families (105 vanilla technologies),
-    /// keep the 16 non-mecha upgrade lines (95) published and repaginate the whole native Upgrade page:
-    /// upper half = retained vanilla lines, lower half = Atelier talent technologies. Hidden technologies lose UnlockFunctions
-    /// so no legacy numeric effect can apply alongside talents.
+    /// v1.2 release-blocker slice (Issue 3 re-layout): hide only the 16 mecha/combat upgrade families (99 vanilla technologies,
+    /// excluding 2901..2906 Drive Engine), keep the 17 retained upgrade lines (101) published and repaginate the whole native
+    /// Upgrade page: upper half = retained vanilla lines, lower half = Atelier talent technologies. Hidden technologies lose
+    /// UnlockFunctions so no legacy numeric effect can apply alongside talents.
     /// </summary>
     public static class AtelierOldTechReplacement
     {
-        // Frozen from target DSP 0.10.35: exactly 105 vanilla mecha/combat upgrade technology IDs.
+        // Frozen from target DSP 0.10.35: exactly 99 vanilla mecha/combat upgrade technology IDs (2901..2906 Drive Engine retained).
         private static readonly int[,] HiddenMechaRanges =
         {
-            {2101,2106},{2201,2208},{2401,2407},{2501,2506},{2601,2606},{2801,2807},{2901,2906},
+            {2101,2106},{2201,2208},{2401,2407},{2501,2506},{2601,2606},{2801,2807},
             {5001,5006},{5101,5106},{5201,5206},{6101,6106},{5301,5305},{5401,5405},{5601,5605},
             {5801,5807},{5901,5907},{6001,6006}
         };
-        // Frozen from target DSP 0.10.35: exactly 95 retained non-mecha vanilla upgrade technologies.
+        // Frozen from target DSP 0.10.35: exactly 101 retained vanilla upgrade technologies (including 2901..2906 Drive Engine).
         // 3301..3306 (vanilla deprecated out-of-tree entries) are deliberately in neither list.
         private static readonly int[,] RetainedVanillaRanges =
         {
-            {4101,4104},{3601,3606},{3901,3904},{2301,2307},{2701,2706},{2951,2956},{3701,3706},{3311,3316},
-            {4001,4005},{3401,3407},{3501,3510},{3801,3803},{3101,3106},{4201,4206},{3201,3208},{5701,5705}
+            {4101,4104},{3601,3606},{3901,3904},
+            {2901,2906},{2301,2307},{2701,2706},{2951,2956},{3701,3706},
+            {3311,3316},{4001,4005},{3401,3407},{3501,3510},{3801,3803},
+            {3101,3106},{4201,4206},{3201,3208},{5701,5705}
         };
         private sealed class RetainedLine
         {
@@ -36,9 +38,10 @@ namespace AtelierIcarus
         // Page-1 upper half: 4 functional groups, top to bottom; X starts at 5 and advances +4 per level.
         private static readonly RetainedLine[] RetainedLines =
         {
-            new RetainedLine { Start = 4101, End = 4104, Y = 42f },
-            new RetainedLine { Start = 3601, End = 3606, Y = 38f },
-            new RetainedLine { Start = 3901, End = 3904, Y = 34f },
+            new RetainedLine { Start = 4101, End = 4104, Y = 46f },
+            new RetainedLine { Start = 3601, End = 3606, Y = 42f },
+            new RetainedLine { Start = 3901, End = 3904, Y = 38f },
+            new RetainedLine { Start = 2901, End = 2906, Y = 32f },
             new RetainedLine { Start = 2301, End = 2307, Y = 28f },
             new RetainedLine { Start = 2701, End = 2706, Y = 24f },
             new RetainedLine { Start = 2951, End = 2956, Y = 20f },
@@ -56,7 +59,7 @@ namespace AtelierIcarus
         };
         private const int MaxAuditTechId = 12000;
         private const float MinSafeNodeDistance = 2.5f;
-        // Vanilla page-1 tech 2099 "综合飞控系统" is neither a mecha tech nor one of the 16 frozen retained lines, yet it is
+        // Vanilla page-1 tech 2099 "综合飞控系统" is neither a mecha tech nor one of the 17 frozen retained lines, yet it is
         // visible in the game. It gets a reserved empty slot in the logistics group so the whole page stays overlap-free.
         private static readonly int[] ExtraVisibleVanillaIds = { 2099 };
         private static readonly Vector2[] ExtraVisibleVanillaPositions = { new Vector2(29f, 10f) };
@@ -68,7 +71,7 @@ namespace AtelierIcarus
             var ids = new HashSet<int>();
             for (int r = 0; r < HiddenMechaRanges.GetLength(0); r++)
                 for (int id = HiddenMechaRanges[r, 0]; id <= HiddenMechaRanges[r, 1]; id++) ids.Add(id);
-            if (ids.Count != 105 || ids.Min() != 2101 || ids.Max() != 6106) throw new InvalidOperationException("Frozen vanilla old-mecha whitelist integrity failure: " + ids.Count);
+            if (ids.Count != 99 || ids.Min() != 2101 || ids.Max() != 6106) throw new InvalidOperationException("Frozen vanilla old-mecha whitelist integrity failure: " + ids.Count);
             return ids;
         }
         private static HashSet<int> BuildRetained()
@@ -76,7 +79,7 @@ namespace AtelierIcarus
             var ids = new HashSet<int>();
             for (int r = 0; r < RetainedVanillaRanges.GetLength(0); r++)
                 for (int id = RetainedVanillaRanges[r, 0]; id <= RetainedVanillaRanges[r, 1]; id++) ids.Add(id);
-            if (ids.Count != 95 || ids.Min() != 2301 || ids.Max() != 5705) throw new InvalidOperationException("Frozen retained vanilla upgrade integrity failure: " + ids.Count);
+            if (ids.Count != 101 || ids.Min() != 2301 || ids.Max() != 5705) throw new InvalidOperationException("Frozen retained vanilla upgrade integrity failure: " + ids.Count);
             if (ids.Overlaps(VanillaOldMechaTechIds)) throw new InvalidOperationException("Retained/hidden vanilla tech sets must be disjoint.");
             return ids;
         }
@@ -88,7 +91,7 @@ namespace AtelierIcarus
                 if (id < line.Start || id > line.End) continue;
                 return new Vector2(line.XStart + (id - line.Start) * line.XStep, line.Y);
             }
-            return new Vector2(5f, 42f);
+            return new Vector2(5f, 46f);
         }
 
         public static int HiddenCount { get; private set; }
@@ -115,7 +118,7 @@ namespace AtelierIcarus
             }
             HiddenCount = ids.Count;
 
-            // Re-layout the 95 retained vanilla lines into the upper half of the Upgrade page.
+            // Re-layout the 101 retained vanilla lines into the upper half of the Upgrade page.
             RetainedCount = 0;
             foreach (int id in RetainedVanillaTechIds.OrderBy(x => x))
             {
@@ -220,7 +223,7 @@ namespace AtelierIcarus
             }
             // Re-audit the live layout so the PostLoad log always reflects the final coordinates.
             AuditPage1Layout(ctx);
-            // Count residual references across all visible page-1 techs (covers the retained 95 plus our own nodes).
+            // Count residual references across all visible page-1 techs (covers the retained 101 plus our own nodes).
             int allResidualHiddenPrereqs = 0;
             for (int scan = 1; scan <= MaxAuditTechId; scan++)
             {
