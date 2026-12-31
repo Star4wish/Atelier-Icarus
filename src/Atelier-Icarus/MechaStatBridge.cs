@@ -48,6 +48,9 @@ namespace AtelierIcarus
             public long EnergyShieldCapacity;
             public float EnergyShieldRadius;
             public float EnergyShieldRechargeSpeed;
+            public long EnergyShieldEnergyRate;
+            /// <summary>Native Mecha.coreEnergyCap is a double; keep the exact value for byte-clean export/import.</summary>
+            public double CoreEnergyCap;
             public int HpMax;
             public int HpMaxUpgrade;
             public float WalkSpeed;
@@ -108,6 +111,7 @@ namespace AtelierIcarus
                 }
 
                 ClearBaselineStorage();
+                CombatKeyRuntime.Reset();
                 _lastAutoPickupTick = long.MinValue;
                 Log("baseline reset");
             }
@@ -190,6 +194,7 @@ namespace AtelierIcarus
             lock (Gate)
             {
                 ClearBaselineStorage();
+                CombatKeyRuntime.Reset();
                 CaptureBaselineLocked(mecha);
             }
 
@@ -212,6 +217,7 @@ namespace AtelierIcarus
 
                 if (_appliedRevision != AtelierNativeTalentSnapshot.Revision) Recompute(mecha);
                 CombatStatSheet stats = CurrentStats();
+                if (CombatKeyRuntime.Tick(mecha, stats, time)) Recompute(mecha);
                 UpdateVirtualAmmo(mecha, stats);
                 MaybeAutoPickup(mecha, stats, time);
             }
@@ -331,6 +337,8 @@ namespace AtelierIcarus
                 EnergyShieldCapacity = mecha.energyShieldCapacity,
                 EnergyShieldRadius = mecha.energyShieldRadius,
                 EnergyShieldRechargeSpeed = mecha.energyShieldRechargeSpeed,
+                EnergyShieldEnergyRate = mecha.energyShieldEnergyRate,
+                CoreEnergyCap = mecha.coreEnergyCap,
                 HpMax = mecha.hpMax,
                 HpMaxUpgrade = mecha.hpMaxUpgrade,
                 WalkSpeed = mecha.walkSpeed,
@@ -361,15 +369,16 @@ namespace AtelierIcarus
         private static void WriteStats(Mecha mecha, MechaStats b)
         {
             CombatStatSheet stats = CurrentStats();
-            double mainDamage = stats.MainCannonDamageMultiplier;
-            double mainRange = stats.MainCannonRangeMultiplier;
-            double mainInterval = stats.MainCannonIntervalMultiplier;
-            double mainCost = stats.MainCannonEnergyCostMultiplier;
+            EffectiveCombatKeyBonuses keys = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State);
+            double mainDamage = stats.MainCannonDamageMultiplier * keys.MainDamageMultiplier;
+            double mainRange = stats.MainCannonRangeMultiplier * keys.MainRangeMultiplier;
+            double mainInterval = stats.MainCannonIntervalMultiplier * keys.MainIntervalMultiplier;
+            double mainCost = stats.MainCannonEnergyCostMultiplier * keys.MainEnergyCostMultiplier;
             double mainCapacity = stats.MainCannonEnergyCapacityMultiplier;
-            double secondaryDamage = stats.SecondaryDamageMultiplier;
-            double secondaryRate = stats.SecondaryFireRateMultiplier;
+            double secondaryDamage = stats.SecondaryDamageMultiplier * keys.SecondaryDamageMultiplier;
+            double secondaryRate = stats.SecondaryFireRateMultiplier * keys.SecondaryFireRateMultiplier;
             double secondaryRange = stats.SecondaryRangeMultiplier;
-            double secondaryCost = stats.SecondaryEnergyCostMultiplier;
+            double secondaryCost = stats.SecondaryEnergyCostMultiplier * keys.SecondaryEnergyCostMultiplier;
 
             mecha.laserLocalDamage = ScaleInt(b.LaserLocalDamage, mainDamage);
             mecha.laserSpaceDamage = ScaleInt(b.LaserSpaceDamage, mainDamage);
@@ -402,23 +411,25 @@ namespace AtelierIcarus
             mecha.missileDamageScale = ScaleFloat(b.MissileDamageScale, secondaryDamage);
             mecha.missileROF = ScaleInt(b.MissileROF, secondaryRate, 1);
 
-            mecha.energyShieldCapacity = ScaleLong(b.EnergyShieldCapacity, stats.ShieldCapacityMultiplier);
+            mecha.energyShieldCapacity = ScaleLong(b.EnergyShieldCapacity, stats.ShieldCapacityMultiplier * keys.ShieldCapacityMultiplier);
             mecha.energyShieldRadius = ScaleFloat(b.EnergyShieldRadius, stats.ShieldRadiusMultiplier);
-            mecha.energyShieldRechargeSpeed = ScaleFloat(b.EnergyShieldRechargeSpeed, stats.ShieldRechargeMultiplier);
-            mecha.hpMax = ScaleInt(b.HpMax, stats.MaxHpMultiplier);
-            mecha.hpMaxUpgrade = ScaleInt(b.HpMaxUpgrade, stats.MaxHpMultiplier);
-            mecha.walkSpeed = ScaleFloat(b.WalkSpeed, stats.WalkSpeedMultiplier);
-            mecha.maxSailSpeed = ScaleFloat(b.MaxSailSpeed, stats.FlightSpeedMultiplier);
-            mecha.maxWarpSpeed = ScaleFloat(b.MaxWarpSpeed, stats.WarpSpeedMultiplier);
-            mecha.walkPower = ScaleDouble(b.WalkPower, stats.MoveEnergyCostMultiplier);
-            mecha.jumpEnergy = ScaleDouble(b.JumpEnergy, stats.MoveEnergyCostMultiplier);
-            mecha.thrustPowerPerAcc = ScaleDouble(b.ThrustPowerPerAcc, stats.MoveEnergyCostMultiplier);
-            mecha.warpKeepingPowerPerSpeed = ScaleDouble(b.WarpKeepingPowerPerSpeed, stats.WarpKeepingEnergyCostMultiplier);
-            mecha.warpStartPowerPerSpeed = ScaleDouble(b.WarpStartPowerPerSpeed, stats.WarpStartEnergyCostMultiplier);
+            mecha.energyShieldRechargeSpeed = ScaleFloat(b.EnergyShieldRechargeSpeed, stats.ShieldRechargeMultiplier * keys.ShieldRechargeMultiplier);
+            mecha.energyShieldEnergyRate = ScaleLong(b.EnergyShieldEnergyRate, keys.ShieldEnergyRateMultiplier);
+            mecha.hpMax = ScaleInt(b.HpMax, stats.MaxHpMultiplier * keys.MaxHpMultiplier);
+            mecha.hpMaxUpgrade = ScaleInt(b.HpMaxUpgrade, stats.MaxHpMultiplier * keys.MaxHpMultiplier);
+            mecha.walkSpeed = ScaleFloat(b.WalkSpeed, stats.WalkSpeedMultiplier * keys.WalkSpeedMultiplier);
+            mecha.maxSailSpeed = ScaleFloat(b.MaxSailSpeed, stats.FlightSpeedMultiplier * keys.FlightSpeedMultiplier);
+            mecha.maxWarpSpeed = ScaleFloat(b.MaxWarpSpeed, stats.WarpSpeedMultiplier * keys.WarpSpeedMultiplier);
+            mecha.walkPower = ScaleDouble(b.WalkPower, stats.MoveEnergyCostMultiplier * keys.MoveEnergyCostMultiplier);
+            mecha.jumpEnergy = ScaleDouble(b.JumpEnergy, stats.MoveEnergyCostMultiplier * keys.MoveEnergyCostMultiplier);
+            mecha.thrustPowerPerAcc = ScaleDouble(b.ThrustPowerPerAcc, stats.MoveEnergyCostMultiplier * keys.MoveEnergyCostMultiplier);
+            mecha.warpKeepingPowerPerSpeed = ScaleDouble(b.WarpKeepingPowerPerSpeed, stats.WarpKeepingEnergyCostMultiplier * keys.WarpEnergyCostMultiplier);
+            mecha.warpStartPowerPerSpeed = ScaleDouble(b.WarpStartPowerPerSpeed, stats.WarpStartEnergyCostMultiplier * keys.WarpEnergyCostMultiplier);
+            mecha.coreEnergyCap = ScaleDouble(b.CoreEnergyCap, stats.CoreEnergyCapacityMultiplier * keys.CoreEnergyCapMultiplier);
 
             if (mecha.constructionModule != null)
             {
-                int drones = b.ConstructionDroneCount + stats.ConstructionDroneBonus;
+                int drones = b.ConstructionDroneCount + stats.ConstructionDroneBonus + keys.BonusConstructionDrones;
                 if (drones < 0) drones = 0;
                 if (drones > 256) drones = 256;
                 mecha.constructionModule.droneCount = drones;
@@ -463,6 +474,8 @@ namespace AtelierIcarus
             mecha.energyShieldCapacity = b.EnergyShieldCapacity;
             mecha.energyShieldRadius = b.EnergyShieldRadius;
             mecha.energyShieldRechargeSpeed = b.EnergyShieldRechargeSpeed;
+            mecha.energyShieldEnergyRate = b.EnergyShieldEnergyRate;
+            mecha.coreEnergyCap = b.CoreEnergyCap;
             mecha.hpMax = b.HpMax;
             mecha.hpMaxUpgrade = b.HpMaxUpgrade;
             mecha.walkSpeed = b.WalkSpeed;
@@ -541,6 +554,8 @@ namespace AtelierIcarus
             // Native research adds these.
             DriftAdd(ref b.EnergyShieldCapacity, l.EnergyShieldCapacity, current.EnergyShieldCapacity);
             DriftAdd(ref b.EnergyShieldRadius, l.EnergyShieldRadius, current.EnergyShieldRadius);
+            DriftAdd(ref b.EnergyShieldEnergyRate, l.EnergyShieldEnergyRate, current.EnergyShieldEnergyRate);
+            DriftAdd(ref b.CoreEnergyCap, l.CoreEnergyCap, current.CoreEnergyCap);
             DriftAdd(ref b.HpMaxUpgrade, l.HpMaxUpgrade, current.HpMaxUpgrade);
             DriftAdd(ref b.WalkSpeed, l.WalkSpeed, current.WalkSpeed);
             DriftAdd(ref b.MaxSailSpeed, l.MaxSailSpeed, current.MaxSailSpeed);
@@ -727,7 +742,10 @@ namespace AtelierIcarus
 
         private static void MaybeAutoPickup(Mecha mecha, CombatStatSheet stats, long time)
         {
-            if (stats == null || stats.AutoPickupRadiusMeters <= 0f) return;
+            if (stats == null) return;
+            EffectiveCombatKeyBonuses keyBonuses = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State);
+            float radius = Math.Max(stats.AutoPickupRadiusMeters, keyBonuses.MinAutoPickupRadiusMeters);
+            if (radius <= 0f) return;
             Player player = GameMain.mainPlayer;
             if (player == null || !player.isAlive) return;
             PlanetData planet = GameMain.localPlanet;
@@ -744,7 +762,6 @@ namespace AtelierIcarus
             if (cursor > length) cursor = length;
             if (cursor <= 0) return;
 
-            float radius = stats.AutoPickupRadiusMeters;
             float radiusSquared = radius * radius;
             Vector3 playerPos = player.position;
             int marked = 0;
@@ -877,6 +894,14 @@ namespace AtelierIcarus
             if (last == current) return;
             long value = baseline + (current - last);
             baseline = value < 0L ? 0L : value;
+        }
+
+        private static void DriftAdd(ref double baseline, double last, double current)
+        {
+            if (last == current) return;
+            double value = baseline + (current - last);
+            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0.0) baseline = 0.0;
+            else baseline = value;
         }
 
         private static void DriftAdd(ref float baseline, float last, float current)

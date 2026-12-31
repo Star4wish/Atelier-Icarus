@@ -25,7 +25,7 @@ internal static class Program
     {
         var t = new Action[]
         {
-            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, IntegrationSmoke, CombatStatAggregatorTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
+            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, IntegrationSmoke, CombatStatAggregatorTests, CombatKeyEffectsTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
         };
         foreach (var test in t)
         {
@@ -595,6 +595,38 @@ internal static class Program
         Check(!resFail.Success && resFail.Error.StartsWith("insufficient_inventory", StringComparison.Ordinal) && engineInv.GetCount("workshop.test.product", res.Quality, res.FinalTraits) == 2 * res.OutputCount && engineInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 1,
             "v1.7 workshop engine: insufficient inventory fails transactionally and leaves product/material counts unchanged");
 
+        // Step B2: explicit catalyst item consumption (catalyst present / absent / legacy empty id).
+        Func<AlchemyInventory> newCatalystInv = () =>
+        {
+            var ci = newEngineInventory(); int cr;
+            ci.Add(new AlchemyStack("alchemy.base.tuning-catalyst", 2, 90, new[] { "mist_echo" }), 100, out cr);
+            ci.Add(new AlchemyStack("alchemy.base.tuning-catalyst", 1, 95, new[] { "mist_crystal" }), 100, out cr);
+            return ci;
+        };
+        var catInv = newCatalystInv();
+        var catReq = buildReq(); catReq.CatalystActive = true; catReq.CatalystItemId = "alchemy.base.tuning-catalyst";
+        var catRes = AlchemyWorkshopEngine.Execute(catInv, catReq);
+        Check(catRes.Success && catRes.Consumed.Count(s => s.ItemId == "alchemy.base.tuning-catalyst") == 1
+            && catRes.Consumed.First(s => s.ItemId == "alchemy.base.tuning-catalyst").Count == 1
+            && catInv.GetCount("alchemy.base.tuning-catalyst", 95, new[] { "mist_crystal" }) == 0
+            && catInv.GetCount("alchemy.base.tuning-catalyst", 90, new[] { "mist_echo" }) == 2,
+            "Step B2 catalyst: explicit CatalystItemId consumes exactly 1 highest-quality catalyst and includes it in result.Consumed");
+
+        var noCatInv = newEngineInventory();
+        var noCatReq = buildReq(); noCatReq.CatalystActive = true; noCatReq.CatalystItemId = "alchemy.base.tuning-catalyst";
+        var noCatRes = AlchemyWorkshopEngine.Execute(noCatInv, noCatReq);
+        Check(!noCatRes.Success && noCatRes.Error == "insufficient_catalyst:alchemy.base.tuning-catalyst"
+            && noCatInv.GetCount("carrier.elite.echo", 80, new[] { "mist_echo" }) == 5
+            && noCatInv.GetCount("carrier.elite.crystal", 70, new[] { "mist_crystal" }) == 3
+            && noCatInv.GetCount("mat.boss.essence", 60, new string[0]) == 4,
+            "Step B2 catalyst: missing catalyst fails with insufficient_catalyst:<id> and leaves inventory unchanged");
+
+        var legacyCatInv = newEngineInventory();
+        var legacyCatReq = buildReq(); legacyCatReq.CatalystActive = true; legacyCatReq.CatalystItemId = string.Empty;
+        var legacyCatRes = AlchemyWorkshopEngine.Execute(legacyCatInv, legacyCatReq);
+        Check(legacyCatRes.Success && legacyCatRes.Consumed.All(s => s.ItemId != "alchemy.base.tuning-catalyst"),
+            "Step B2 catalyst: legacy empty CatalystItemId with CatalystActive still succeeds without consuming any catalyst item");
+
         var inv0 = newEngineInventory(); var inv1 = newEngineInventory();
         var reqTw0 = buildReq(); reqTw0.QualityCap = 999; reqTw0.Talents = new AlchemyTalentRanks();
         var reqTw1 = buildReq(); reqTw1.QualityCap = 999; reqTw1.Talents = new AlchemyTalentRanks { TW05 = 1 };
@@ -1016,8 +1048,9 @@ internal static class Program
             && all.Any(r => r.Panel.HintAt(0, 0) == ElementCode.Fire) && all.Any(r => r.Panel.HintAt(1, 1) == ElementCode.Light),
             "wave4 catalog: all panels are valid 3x3 boards and the representative drafts exercise hint-board support");
         var baseDrafts = all.Where(r => !r.IsVoucher).ToList();
-        Check(baseDrafts.Count == 3 && baseDrafts.All(r => r.OutputItemId.StartsWith("alchemy.base.", StringComparison.Ordinal) && r.NoteZh.Contains("尚未登记")),
-            "wave4 catalog: the 3 representative base drafts explicitly mark their unregistered product boundary");
+        Check(baseDrafts.Count == 3 && baseDrafts.All(r => r.OutputItemId.StartsWith("alchemy.base.", StringComparison.Ordinal)
+                && r.NoteZh.Contains("产物已登记为MOD可持有物品") && r.NoteZh.Contains("工程草稿")),
+            "wave4 catalog: the 3 base drafts note that products are registered as holdable mod items while recipe numbers remain A-stage drafts");
         AlchemyRecipe byKey; AlchemyRecipe byOutput; string missingError;
         Check(AlchemyRecipeCatalog.TryGet(prism.RecipeKey, out byKey) && ReferenceEquals(byKey, prism)
             && AlchemyRecipeCatalog.TryGetByOutput(prism.OutputItemId, out byOutput) && ReferenceEquals(byOutput, prism)
@@ -1477,6 +1510,198 @@ internal static class Program
             "slots: loaded summary shows counts and equipped sections");
     }
 
+    private static void CombatKeyEffectsTests()
+    {
+        string[] canonical =
+        {
+            "CK-fire-5-0", "CK-fire-10-0", "CK-fire-10-1", "CK-fire-10-2", "CK-fire-15-0", "CK-fire-15-1", "CK-fire-15-2",
+            "CK-fire-20-0", "CK-fire-20-1", "CK-fire-20-2", "CK-fire-25-0", "CK-fire-25-1", "CK-fire-25-2",
+            "CK-survival-5-0", "CK-survival-10-0", "CK-survival-10-1", "CK-survival-10-2", "CK-survival-15-0",
+            "CK-survival-15-1", "CK-survival-15-2", "CK-survival-20-0", "CK-survival-20-1", "CK-survival-20-2",
+            "CK-survival-25-0", "CK-survival-25-1", "CK-survival-25-2", "CK-mobility-5-0", "CK-mobility-10-0",
+            "CK-mobility-10-1", "CK-mobility-10-2", "CK-mobility-15-0", "CK-mobility-15-1", "CK-mobility-15-2",
+            "CK-mobility-20-0", "CK-mobility-20-1", "CK-mobility-20-2", "CK-mobility-25-0", "CK-mobility-25-1", "CK-mobility-25-2",
+        };
+        Check(canonical.Length == 39 && CombatKeyEffects.AllMappedKeyNodeIds.Count == 39
+            && canonical.All(id => CombatKeyEffects.AllMappedKeyNodeIds.Contains(id))
+            && CombatKeyEffects.AllMappedKeyNodeIds.Distinct(StringComparer.Ordinal).Count() == 39,
+            "combat keys: all 39 canonical ids mapped in AllMappedKeyNodeIds");
+        Check(canonical.All(id => !string.IsNullOrEmpty(CombatKeyEffects.DescribeKeyEffect(id)))
+            && string.IsNullOrEmpty(CombatKeyEffects.DescribeKeyEffect("CK-not-a-key")),
+            "combat keys: Chinese description for every canonical id, empty for unknown");
+
+        // ---- Passive multipliers ----
+        var stellar = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-15-0");
+        Check(Near(stellar.MainDamageMultiplier, 1.25) && Near(stellar.MainRangeMultiplier, 1.30) && Near(stellar.MainIntervalMultiplier, 1.1765),
+            "combat keys: Stellar Gunnery main damage 1.25 / range 1.30 / interval 1.1765");
+        var doubleLoad = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-10-1");
+        Check(Near(doubleLoad.SecondaryDamageMultiplier, 1.20), "combat keys: Double Loading secondary damage 1.20");
+        var bulwark = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-0");
+        Check(Near(bulwark.ShieldCapacityMultiplier, 1.50) && Near(bulwark.ShieldRechargeMultiplier, 0.80)
+            && bulwark.BonusShieldAbsorptionPct == 25 && bulwark.ShieldReflectBonusPct == 10,
+            "combat keys: Absolute Bulwark shield capacity 1.50 / recharge 0.80 / absorption +25 / reflect +10");
+        var immovable = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-1");
+        Check(Near(immovable.MaxHpMultiplier, 1.40) && immovable.BonusStaticDrPct == 15 && Near(immovable.WalkSpeedMultiplier, 0.90),
+            "combat keys: Immovable max HP 1.40 / static DR +15 / walk speed 0.90");
+        var myriad = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-2");
+        Check(myriad.BonusConstructionDrones == 10 && Math.Abs(myriad.MinAutoPickupRadiusMeters - 50f) < 1e-4f,
+            "combat keys: Myriad Machines +10 construction drones / 50m pickup");
+        var logistics = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-20-2");
+        Check(Math.Abs(logistics.MinAutoPickupRadiusMeters - 100f) < 1e-4f, "combat keys: Swarm Logistics 100m pickup");
+        var deus = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-25-2");
+        Check(deus.BonusConstructionDrones == 20 && Math.Abs(deus.MinAutoPickupRadiusMeters - 150f) < 1e-4f,
+            "combat keys: Deus Ex Machina +20 construction drones / 150m pickup");
+        var energyHeart = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-10-2");
+        Check(Near(energyHeart.CoreEnergyCapMultiplier, 1.50) && Near(energyHeart.ShieldEnergyRateMultiplier, 0.50),
+            "combat keys: Energy Heart core cap 1.50 / shield energy rate 0.50");
+        var aeolus = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-0");
+        Check(Near(aeolus.WalkSpeedMultiplier, 1.40) && Near(aeolus.FlightSpeedMultiplier, 1.40) && aeolus.KnockbackImmune,
+            "combat keys: Aeolus walk/flight 1.40 and knockback immune");
+        var stargate = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-1");
+        Check(Near(stargate.WarpSpeedMultiplier, 2.0) && Near(stargate.WarpEnergyCostMultiplier, 0.50),
+            "combat keys: Stargate warp speed 2.0 / warp energy 0.50");
+        var perpetual = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-2");
+        Check(Near(perpetual.CoreEnergyCapMultiplier, 2.0) && Near(perpetual.CoreEnergyRegenMultiplier, 1.50)
+            && Near(perpetual.ShieldEnergyRateMultiplier, 0.0),
+            "combat keys: Perpetual Motion core cap 2.0 / regen 1.50 / shield energy rate 0");
+        var eternalCore = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-25-2");
+        Check(Near(eternalCore.MoveEnergyCostMultiplier, 0.50) && Near(eternalCore.WarpEnergyCostMultiplier, 0.50)
+            && Near(eternalCore.CoreEnergyRegenMultiplier, 2.0) && Near(eternalCore.ShieldEnergyRateMultiplier, 0.0),
+            "combat keys: Eternal Core move/warp cost 0.50 / regen 2.0 / shield energy rate 0");
+        var zeroLow = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.49 }, "CK-mobility-20-2");
+        var zeroHigh = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.50 }, "CK-mobility-20-2");
+        Check(Near(zeroLow.CoreEnergyRegenMultiplier, 3.0) && Near(zeroHigh.CoreEnergyRegenMultiplier, 1.0),
+            "combat keys: Zero-Point Reactor regen 3.0 below 50% core, 1.0 at 50%");
+
+        // ---- Caps ----
+        var absorbRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r08.c0"] = 8, ["combat.survival.r17.c0"] = 8, ["combat.survival.r22.c0"] = 8,
+        };
+        var highAbsorbSheet = TestAggregate(new[] { null, null, TestGear("deflection_shield", 3), null, null }, absorbRanks,
+            new[] { "CK-survival-10-0", "CK-survival-15-0" });
+        var highAbsorb = CombatKeyEffects.Evaluate(highAbsorbSheet, new CombatKeyRuntimeState());
+        Check(highAbsorb.EffectiveShieldAbsorptionPct(highAbsorbSheet) == 95,
+            "combat keys: shield absorption clamp at 95");
+        var drRanks = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["combat.survival.r07.c1"] = 8, ["combat.survival.r11.c1"] = 8, ["combat.survival.r17.c1"] = 8, ["combat.survival.r22.c1"] = 8, ["combat.survival.r04.common"] = 8,
+        };
+        var staticDrSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, new[] { "CK-survival-15-1" });
+        var staticDr = CombatKeyEffects.Evaluate(staticDrSheet, new CombatKeyRuntimeState());
+        Check(staticDr.EffectiveDamageReductionPct(staticDrSheet) == 60, "combat keys: static DR clamp at 60");
+        var lowDrSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks,
+            new[] { "CK-survival-15-1", "CK-survival-25-1" });
+        var lowDr = CombatKeyEffects.Evaluate(lowDrSheet, new CombatKeyRuntimeState { CurrentHpRatio = 0.29 });
+        Check(lowDr.ConditionalDrPct == 60 && lowDr.EffectiveDamageReductionPct(lowDrSheet) == 75,
+            "combat keys: conditional low-HP DR clamps at 75");
+
+        // ---- Emergency Shield / Shield Prism / lethal prevention ----
+        var emergencySheet = TestAggregate(null, null, new[] { "CK-survival-5-0" });
+        var emergencyState = new CombatKeyRuntimeState { CurrentTick = 100 };
+        var emergency = CombatKeyEffects.OnShieldBroken(emergencySheet, emergencyState, 1000);
+        Check(emergency.Triggered && emergency.RestoredShieldEnergy == 200
+            && emergencyState.EmergencyShieldReadyTick == 1900 && emergencyState.ImmuneUntilTick == 160,
+            "combat keys: emergency shield restores 20% and sets 1s immunity / 30s CD");
+        Check(!CombatKeyEffects.OnShieldBroken(emergencySheet, emergencyState, 1000).Triggered,
+            "combat keys: emergency shield rejects trigger during cooldown");
+
+        var prismSheet = TestAggregate(null, null, new[] { "CK-survival-20-0" });
+        Check(CombatKeyEffects.ComputeShieldPrismEnergy(prismSheet, 1000, 2) == 600
+            && CombatKeyEffects.ComputeShieldPrismEnergy(TestAggregate(null, null, null), 1000, 2) == 0,
+            "combat keys: shield prism converts 30% of absorbed damage to core energy");
+
+        var ironSheet = TestAggregate(null, null, new[] { "CK-survival-20-1", "CK-survival-25-1" });
+        var lethalState = new CombatKeyRuntimeState();
+        var iron = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
+        Check(iron.Prevented && iron.NewDamage == 0 && iron.HealToHp == 600 && iron.TriggerKey == "CK-survival-20-1"
+            && lethalState.IronBodyReadyTick == 10800 && lethalState.IndomitableSoulReadyTick == 0,
+            "combat keys: Iron Body lethal prevention heals 50% and sets 180s CD");
+        var indomitable = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
+        Check(indomitable.Prevented && indomitable.NewDamage == 0 && indomitable.HealToHp == 400
+            && indomitable.TriggerKey == "CK-survival-25-1" && lethalState.IndomitableSoulReadyTick == 7200,
+            "combat keys: Indomitable Soul lethal prevention heals 30% and sets 120s CD");
+        var noTrigger = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
+        Check(!noTrigger.Prevented && noTrigger.NewDamage == 500 && noTrigger.HealToHp == 100,
+            "combat keys: no lethal prevention when both keys are cooling down");
+
+        // ---- Active skills: activation, duration and cooldown ----
+        string[] activeKeys =
+        {
+            "CK-fire-5-0", "CK-fire-20-1", "CK-fire-20-2", "CK-fire-25-0", "CK-survival-25-0",
+            "CK-mobility-5-0", "CK-mobility-10-0", "CK-mobility-10-1", "CK-mobility-20-1", "CK-mobility-25-0", "CK-mobility-25-1",
+        };
+        var activeSheet = TestAggregate(null, null, activeKeys);
+        var overloadState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-5-0", activeSheet, overloadState).Activated
+            && overloadState.OverloadUntilTick == 530 && overloadState.OverloadReadyTick == 2750
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-5-0", activeSheet, overloadState).Activated,
+            "combat keys: Overload duration 480 / CD 2700 and cooldown lock");
+        var overloadBonusSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r12.c0"] = 2 }, activeKeys);
+        var overloadBonusState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-5-0", overloadBonusSheet, overloadBonusState).Activated
+            && overloadBonusState.OverloadUntilTick == 650,
+            "combat keys: Overload duration adds +60 ticks per bonus second");
+        var barrageState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-20-1", activeSheet, barrageState).Activated
+            && barrageState.BarrageStormUntilTick == 410 && barrageState.BarrageStormReadyTick == 1850
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-20-1", activeSheet, barrageState).Activated,
+            "combat keys: Barrage Storm duration 360 / CD 1800 and cooldown lock");
+        var tideState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-20-2", activeSheet, tideState).Activated
+            && tideState.SwarmTideUntilTick == 950 && tideState.SwarmTideReadyTick == 3650
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-20-2", activeSheet, tideState).Activated,
+            "combat keys: Swarm Tide duration 900 / CD 3600 and cooldown lock");
+        var coronaState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-25-0", activeSheet, coronaState).Activated
+            && coronaState.CoronaVerdictReadyTick == 7250
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-25-0", activeSheet, coronaState).Activated,
+            "combat keys: Corona Verdict CD 7200 and cooldown lock");
+        var eternalState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-survival-25-0", activeSheet, eternalState).Activated
+            && eternalState.EternalBulwarkUntilTick == 530 && eternalState.EternalBulwarkReadyTick == 10850
+            && !CombatKeyEffects.TryActivateSkill("CK-survival-25-0", activeSheet, eternalState).Activated,
+            "combat keys: Eternal Bulwark duration 480 / CD 10800 and cooldown lock");
+        var dashState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", activeSheet, dashState).Activated
+            && dashState.DashReadyTick == 230 && dashState.PhaseDashBuffUntilTick == 170
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", activeSheet, dashState).Activated,
+            "combat keys: Dash CD 180 plus Phase Dash buff 120 and cooldown lock");
+        var dashReducedSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r12.c0"] = 8 },
+            new[] { "CK-mobility-5-0", "CK-mobility-10-0" });
+        var dashReducedState = new CombatKeyRuntimeState { CurrentTick = 0 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", dashReducedSheet, dashReducedState).Activated
+            && dashReducedState.DashReadyTick == 54,
+            "combat keys: Dash cooldown reduction clamps at 30% (54 ticks)");
+        var foldState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-10-1", activeSheet, foldState).Activated
+            && foldState.WarpFoldReadyTick == 1250
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-10-1", activeSheet, foldState).Activated,
+            "combat keys: Warp Fold CD 1200 and cooldown lock");
+        var gateState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-20-1", activeSheet, gateState).Activated
+            && gateState.GateOfStarsReadyTick == 7250
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-20-1", activeSheet, gateState).Activated,
+            "combat keys: Gate of Stars CD 7200 and cooldown lock");
+        var blinkState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-25-0", activeSheet, blinkState).Activated
+            && blinkState.BlinkReadyTick == 950
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-25-0", activeSheet, blinkState).Activated,
+            "combat keys: Blink CD 900 and cooldown lock");
+        var jumpState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-25-1", activeSheet, jumpState).Activated
+            && jumpState.WarpJumpReadyTick == 18050
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-25-1", activeSheet, jumpState).Activated,
+            "combat keys: Warp Jump CD 18000 and cooldown lock");
+        Check(!CombatKeyEffects.TryActivateSkill("CK-fire-25-0", TestAggregate(null, null, null), new CombatKeyRuntimeState()).Activated,
+            "combat keys: active skill refuses when key is not unlocked");
+    }
+
+    private static EffectiveCombatKeyBonuses EvaluateKeys(CombatKeyRuntimeState state, params string[] keys)
+    {
+        return CombatKeyEffects.Evaluate(TestAggregate(null, null, keys), state);
+    }
+
     private static void DarkFogKillPolicyTests()
     {
         DarkFogKillPolicy.ClearPrototypeClasses();
@@ -1530,6 +1755,25 @@ internal static class Program
             var noOverride = DarkFogKillPolicy.Evaluate(4242, false, false, false, 12, 99);
             Check(noOverride.Event.EnemyClass == EnemyClass.Normal && noOverride.Event.Tier == 2,
                 "policy: unknown prototypes remain Normal by default");
+
+            Check(DarkFogKillPolicy.ResolveClass(8101, false, false, false) == EnemyClass.Normal,
+                "policy: verified DSP 0.10.35 prototypes stay unmapped until explicitly registered");
+            Check(DarkFogKillPolicy.RegisterDefaultVerifiedDsp01035Prototypes() == 7,
+                "policy: default verified DSP 0.10.35 registration returns seven mappings");
+            Check(DarkFogKillPolicy.ResolveClass(8101, false, false, false) == EnemyClass.Boss
+                && DarkFogKillPolicy.ResolveClass(8120, false, false, false) == EnemyClass.Boss,
+                "policy: verified DSP 0.10.35 boss prototypes 8101 and 8120 map to Boss");
+            Check(DarkFogKillPolicy.ResolveClass(8111, false, false, false) == EnemyClass.Elite
+                && DarkFogKillPolicy.ResolveClass(8112, false, false, false) == EnemyClass.Elite
+                && DarkFogKillPolicy.ResolveClass(8116, false, false, false) == EnemyClass.Elite
+                && DarkFogKillPolicy.ResolveClass(8119, false, false, false) == EnemyClass.Elite
+                && DarkFogKillPolicy.ResolveClass(8130, false, false, false) == EnemyClass.Elite,
+                "policy: verified DSP 0.10.35 elite prototypes 8111/8112/8116/8119/8130 map to Elite");
+            Check(DarkFogKillPolicy.ResolveClass(8113, false, false, false) == EnemyClass.Normal
+                && DarkFogKillPolicy.ResolveClass(8114, false, false, false) == EnemyClass.Normal
+                && DarkFogKillPolicy.ResolveClass(8128, false, false, false) == EnemyClass.Normal
+                && DarkFogKillPolicy.ResolveClass(8129, false, false, false) == EnemyClass.Normal,
+                "policy: unregistered normal DSP 0.10.35 prototypes 8113/8114/8128/8129 stay Normal");
 
             var space = DarkFogKillPolicy.Evaluate(5001, true, false, false, 24, 99);
             var ground = DarkFogKillPolicy.Evaluate(5001, false, false, false, 24, 99);

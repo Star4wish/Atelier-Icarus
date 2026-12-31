@@ -425,7 +425,7 @@ namespace AtelierIcarus
         public const string DescriptionKey = "ateliericarus.station.desc";
         public const string RecipeNameKey = "ateliericarus.recipe.build.calibration_station.name";
         public const string RecipeDescriptionKey = "ateliericarus.recipe.build.calibration_station.desc";
-        private const string IconResource = "AtelierIcarus.Icon.key_alch_calibration_prism.png";
+        private const string IconResource = "AtelierIcarus.Icon.building_calibration_station.png";
         public static void RegisterText(ModContext mod)
         {
             mod.Localization.SetText(NameKey, "zh-CN", "炼金校准台"); mod.Localization.SetText(NameKey, "en-US", "Atelier Calibration Station");

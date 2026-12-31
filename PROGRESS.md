@@ -1,6 +1,71 @@
-# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2026-12-30 升级页放出驱动引擎 / 炼金缶 3D 模型 / 校准台 LiveSelfTest；此前 2026-12-29 Waves 1–4，更早实机基线 2026-12-21 第166轮/v1.32）
+# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2027-01-01 Wave C：7 项实测黑雾原型映射、3D 着色器光照/法线/MS 修复、`alchemy.base.*` 实机原型核验、Thunderstore 发布包构建及终检零污染）
 
-## 当前权威快照（2026-12-30，升级页放出驱动引擎 `2901..2906` 与 TESTMD 实机复验；取代下方炼金缶快照）
+## 当前权威快照（2027-01-01 Wave C：黑雾实测原型映射、3D 着色器修复、Thunderstore 发布打包与终检收官；取代下方 Wave B 快照）
+
+> **验证口径（必读）：** Core 单元测试 **1034 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`、`DEPLOY_OK`），Release = 部署 SHA256 完全一致：`Atelier-Icarus.dll` `5,655,040` B SHA256 `0394C03629D4C04E60FB85ECDDF51587E926E21439F7129875E963B7F37731CE`；`Atelier-Icarus.Core.dll` `194,560` B SHA256 `65E8D1A8176602F0C156BBD347C28B94E7C2333F95EE9CB5542B3C819591BB5D`。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,437,709` B，SHA256 `9D503DC5564C67E54C430FD0F1366972801FDC4301385D853AA34A295109D18C`（6 项条目齐全）。全部 C# 代码修改与构建部署均通过 DSH Hub（`hub-6-j30-mybuqwks` / `hub-7-j30-mybv66da`）执行。
+
+- **Wave C1 — 7 项实测黑雾精英/Boss 映射、启动横幅与日照侧预览（DSH `hub-6-j30-mybuqwks`）**：
+  - `src/Atelier-Icarus.Core/DarkFogKillPolicy.cs`：新增 `RegisterDefaultVerifiedDsp01035Prototypes()`（默认表保持空以兼容旧测试），基于 Wave B 实测的 31 项 `LDB.enemies` 原型注册 7 项：`Boss` = `8101`（中枢核心）、`8120`（行星基地）；`Elite` = `8111`（日蚀要塞）、`8112`（巨鲸）、`8116`（中继站）、`8119`（火种）、`8130`（守卫者）。Core 测试 +5 至 **1034/0**。
+  - `src/Atelier-Icarus/DarkFogLootBridge.cs` & `Plugin.cs`：`DataPostLoad` 调用 `InitializeVerifiedPrototypes()` 输出 `[DarkFogLoot] verifiedProtos registered=7 boss=8101,8120 elite=8111,8112,8116,8119,8130`；刷新启动横幅为 `PROTOTYPE-ALPHA v0.7.0`；`AlchemyWorkshopUiPreviewUpdate` 新增日照半球干地搜索（已对真实 `Assembly-CSharp.dll` 核实 `PlanetData.runtimeLocalSunDirection` 与 `PlanetRawData.QueryHeight`）。
+  - 新增 Thunderstore 脚手架：`thunderstore/{manifest.json,README.md,CHANGELOG.md,icon.png}`（`icon.png` 256×256 RGBA `121,565` B，源自 Seedream 5.5 炼金工坊原画）、纯 ASCII `tools/pack-thunderstore.ps1`；`.gitignore` 加入 `dist/`。
+  - `OldTechReplacement.cs` 未改动：原版升级页零碰撞；`TESTMD` 6 组碰撞系第三方 `Mechanical Dawn` 科技 `3993`/`3994` 所致，已在文档中如实记录。
+- **Wave CF1/CF2 — 3D 建筑着色器光照/法线/MS 修复与重打包（DSH `hub-7-j30-mybv66da`）**：
+  - 根因定位：克隆自 2101 Storage MK.I 的 `VF Shaders/Forward/PBR Standard Storage`（`hasColor=True;hasEmColor=False;hasEmSwitch=True;hasEmTex=True;hasNormal=True;hasMs=True`）要求法线 AG/RG/RGB 兼容与 `_MS_Tex`（G/B 置零）通道打包，并需显式 `_Color=white` 与禁用 `ENABLE_VERTA`。
+  - `AtelierDspmModelLoader.cs`：新增 `FixNormalForDsp`（`a=r` 保留 `r,g,b`）、`FixMsForDsp`（`g=b=0`）、`_Color=white`、`_EmissionColor`（存在属性时）、`DisableKeyword("ENABLE_VERTA")`、`EnableKeyword("_ENABLE_VFINST")`/`_EMISSION`、材质诊断日志及 `prefab.mesh/meshes/materials/lodDistances/lodSubmeshIgnores` 补齐。
+  - 重新打包 `dist/Atelier-Icarus-0.7.0.zip`（含最新 DLL）。
+- **Wave C3 — TESTMD 实机视觉与原型核验**：
+  - **日照侧 3D 对比截图**：[verify_20270101_workshop_3d_day_a.png](docs/verify_20270101_workshop_3d_day_a.png)、[verify_20270101_workshop_3d_day_b.png](docs/verify_20270101_workshop_3d_day_b.png)（修复后可见青绿药水瓶、黄铜蒸馏管、红木工作台、3×3 合成矩阵与青色底环；如实记录：受 `PBR Standard Storage` `hasEmColor=False` 及金属拱顶反射夜空天顶影响，顶部金属拱与悬浮水晶偏暗；另当前 `TESTMD` 未放置炼金校准台实体，未重拍炼金缶实体）。
+  - **合成器与 `alchemy.base.*` 原型实机核验**：[verify_20270101_replicator_row9_base.png](docs/verify_20270101_replicator_row9_base.png)（合成器 `炼金工房` 页签显示工坊/校准台等 45 个配方格，不伪造 A 阶段中间物手搓配方）；通过 `game_export_prototypes` 实测全部 3 项 `alchemy.base.*` 物品在 `LDB.items` 合法注册：`9766` 中和剂（`gridIndex=3901`，`iconRenderable=true`）、`11415` 五色精华（`gridIndex=3902`，`iconRenderable=true`）、`11386` 调律催化剂（`gridIndex=3903`，`iconRenderable=true`）。
+  - **预览 Run 归档**：[runtime-wave-c-preview-20270101.log](docs/runtime-wave-c-preview-20270101.log)（`239,523` B，`closed-clean entity=0;activeEnd=0;keyRestoredOk=True;pkgRestoredOk=True;legacyRestoredOk=True`，0 `Atelier-Icarus`/`DSPCore` 错误）。
+  - **最终正常模式纯净回归（PID `3448`，归档 [runtime-wave-c-normal-20270101.log](docs/runtime-wave-c-normal-20270101.log)，`217,481` B）**：`items=241`、`verifiedProtos registered=7`、新版启动横幅、双 3D 模型均 applied（含 `mat=` 日志）、`COMPATIBLE ownedNativeStates=221/221`、0 自测/预览日志、0 `Atelier-Icarus`/`DSPCore` 错误。
+- **终检零污染审计**：`DSPGAME=0`、`com.ateliericarus.mod.cfg` 0 个 `= true`、`org.yourname.dspbridge.cfg` 已恢复（`AllowWrites=false`、`BackgroundOnStartup=false`、`AutoLoadSave=`），`TESTMD` 三文件 SHA256/大小/UTC 时间戳与基线 100% 一致（`.dsv` `084D549B...` `8,703,382 B`；`.dspcore` `A76830A3...` `16,185 B`；`.moddsv` `32B53C29...` `319 B`）。**本轮未执行 git commit/push。**
+- **诚实遗留边界（见 `docs/伊卡洛斯的炼金工房-完整开发文档.md` §6）**：`PBR Standard Storage` 顶部高金属拱反射偏暗/无 `_EmissionColor` 可在后续切至非 Storage `PBR Standard` 优化；A 阶段 31 条配方数值/片形定稿与 28 条凭证迁移；高强度自然黑雾实战掉落/受击与多星球分拣器长周期压测；`Mechanical Dawn` 跨 MOD 科技树 `3993`/`3994` 碰撞记录。
+
+## 历史快照（2027-01-01 Wave B：39 个战斗关键天赋、`alchemy.base.*` 物品化与真实触媒消耗、黑雾/科技树诊断及 TESTMD 实机自测闭环；已被上方 Wave C 快照取代）
+
+> **验证口径（必读）：** Core 单元测试 **1029 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`），部署 = Release（`DEPLOY_OK`）：`Atelier-Icarus.dll` `5,640,704` B SHA256 `C6A5D958EE93C9E25B8A6C9B3EF90CC59719F26CBD689DEDCA9D4C5BD69E9C22`；`Atelier-Icarus.Core.dll` `194,560` B SHA256 `D7D2EB50E805BDC731E09EE0CE210FFD9091E078BBB997FCC1F6EA20CFC110D7`。全部 C# 代码修改与构建部署均通过 DSH Hub（`hub-4-j30-mybtb5i8` / `hub-5-j30-mybu7vtl`）执行。
+
+- **Step B1 — 39 个战斗关键天赋机制与运行时桥接（DSH `hub-4-j30-mybtb5i8`）**：
+  - 新增 `src/Atelier-Icarus.Core/CombatKeyEffects.cs`（512 行）与 `src/Atelier-Icarus/CombatKeyRuntime.cs`（128 行），覆盖全部 39 个规范战斗关键节点 ID（`AllMappedKeyNodeIds`、`DescribeKeyEffect`、`Evaluate`、`OnShieldBroken`、`ComputeShieldPrismEnergy`、`ResolveLethalPrevention`、`TryActivateSkill` 10 个主动技能），并严格保持 `CombatStatAggregator.Aggregate(null, null, keyIds)` 基础倍率为 `1.0` 的既有不变量。
+  - 接入 `MechaStatBridge.cs`（新增 `CoreEnergyCap` `double` 与 `EnergyShieldEnergyRate` `long` 基线/漂移折算与 tick 驱动）与 `CombatPatches.cs`（免疫、60–95% 护盾吸收、护盾棱镜回能、应急护盾破盾恢复、静态 60%/低血 75% 减伤、致死保护）。
+  - `Plugin.cs` 新增默认 `false` 的 `[Debug] CombatKeySelfTest`；Core 测试新增 `CombatKeyEffectsTests`（+37 项）。
+- **Step B2 — `alchemy.base.*` 注册、真实触媒消耗、黑雾与科技树诊断（DSH `hub-5-j30-mybu7vtl`）**：
+  - `ContentRegistration.cs`：`ExpectedItemCount` 238→**241**，末尾追加 `alchemy.base.neutralizer`、`alchemy.base.essence`、`alchemy.base.tuning-catalyst`（索引 238..240，Materials 页，网格 **row 9 cols 1..3**，不挪动校准站 r8c29 与炼金工坊 r8c30）。
+  - `AlchemyWorkshop.cs` / `AtelierWorkshopWorkbenchUi.cs`：新增向后兼容的 `CatalystItemId`，启用触媒时真实消耗最高品质 `alchemy.base.tuning-catalyst`×1（缺失返回 `insufficient_catalyst:*` 且不修改库存）；Core 测试 +3 项至 **1029/0**。
+  - `DarkFogLootBridge.cs` / `Plugin.cs`：新增一次性 `LogEnemyPrototypes()` 输出 `LDB.enemies.dataArray` 真实 ID 清单；`OldTechReplacement.cs` 新增 `LastCollisionDetail` 输出碰撞节点明细；复核 4 个 DSPCore UI 文件 `en-US` 双语无缺失。
+- **Step B3 — TESTMD 实机验收**：
+  - **自测 Run 1（归档 [runtime-wave-b-selftests-20270101.log](docs/runtime-wave-b-selftests-20270101.log)，`221,228` B）**：
+    - `Content: registered items=241 plusMachines=2 pages=1 tabs=atelier-materials=3 recipes=15+28voucher+1station+1workshop recipeTab=3 finalArtItems=241/241 embeddedFiles=109 talentArt=41/41 boundNodes=219`。
+    - `[TalentMilestoneTest] PASS`（`RESTORED level=1 points=0 milestones=0`）。
+    - `[LootBackendTest] PASS`（`RESTORED wheel=0 accepted=0 recent=0 originalInventoryCountsRestored=true`）。
+    - `[CombatKeyTest] PASS`（`phaseShield+shieldPrism+emergencyShield+immovable+indomitableSoul;absorption=0.6;prismDelta=18000;breakRestored=20000;immuneZero=0;drPct=75;probeDamage=3749/3749;lethalHeal=45001/150000`，`RESTORED hp=360000 shield=1000000000 keys=6`）。
+    - **真实 `LDB.enemies` 原型 ID（共 31 项）**：太空 19 项（`8101:中枢核心`、`8102:日蚀要塞装配港`、`8103:巨鲸装配港`、`8104:枪骑装配港`、`8105:光能接收站`、`8106:等离子发生塔`、`8107:相位激光塔`、`8108:种子节点`、`8109:水平连接桥`、`8110:纵向通道`、`8111:日蚀要塞`、`8112:巨鲸`、`8113:枪骑`、`8114:高速拦截机`、`8115:小型炸弹机`、`8116:中继站`、`8117:工蚁`、`8118:重型运输船`、`8119:火种`）；地面 12 项（`8120:行星基地`、`8121:强袭者营地`、`8122:游骑兵营地`、`8123:守卫者营地`、`8124:高能激光塔`、`8125:等离子哨戒塔`、`8126:等离子护盾`、`8127:导轨`、`8128:强袭者`、`8129:游骑兵`、`8130:守卫者`、`8131:运输车`）。
+    - **`TESTMD` 科技树 6 组碰撞根因确认（均为 `Mechanical Dawn` 科技与天赋区碰撞）**：`3993(molecularHubSpeedTechName)@9,-55` ↔ `9014/9017/9080`；`3994(MechDawn_Tech_1982_Name)@13,-55` ↔ `9078/9080/9081`（原版零碰撞）。
+    - 双 3D 模型均 `applied`（`calibration_cauldron` 10,459 顶点；`alchemy_workshop` 10,139 顶点），0 `Atelier-Icarus`/`DSPCore` 错误。
+  - **正常模式回归 Run 2（PID `25312`，归档 [runtime-wave-b-normal-20270101.log](docs/runtime-wave-b-normal-20270101.log)，`216,077` B）**：`items=241/241`、`COMPATIBLE ownedNativeStates=221/221`、双 3D 模型均 applied、0 自测日志、0 `Atelier-Icarus`/`DSPCore` 错误。
+- **收尾零污染**：游戏已退出（`DSPGAME=0`），`com.ateliericarus.mod.cfg` 0 个 `= true`，`org.yourname.dspbridge.cfg` 恢复（`AllowWrites=false`、`BackgroundOnStartup=false`、`AutoLoadSave=`），`TESTMD` 三文件 SHA256/大小/时间戳与启动前 100% 一致（`.dsv` `084D549B...` `8,703,382 B`；`.dspcore` `A76830A3...` `16,185 B`；`.moddsv` `32B53C29...` `319 B`）。
+- **本轮未执行 git commit/push**；待 Wave C 跟进：基于已核实 31 个 `LDB.enemies` ID 固化 `DarkFogKillPolicy` 精英/Boss 映射、处理或记录 `Mechanical Dawn` `3993`/`3994` 碰撞、白昼光照下补拍 `alchemy_workshop` / `calibration_cauldron` 清晰 3D 截图、实机截取合成器 `炼金工房` 页签 row 9 cols 1..3 确认 3 个 `alchemy.base.*` 图标、打包清单复核与终检。
+
+## 历史快照（2027-01-01 Wave A：P0 收尾、炼金工坊 `#9905` 3D 模型、5 张 Seedream 5.5 专属图标与工作台交互验收；已被上方 Wave B 快照取代）
+
+> **验证口径（必读）：** Core 单元测试 **989 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`），部署 = Release：`Atelier-Icarus.dll` `5,627,904` B SHA256 `6F5C623650ADE898769FF95C93F7A66A3E3F51162764068E7DCD4A2662C0C55A`；`Atelier-Icarus.Core.dll` `175,616` B SHA256 `06166FF48ABDA70A4883CD7DBCC7850C4549D202D5FD55B664B110BA83FA3294`；`Assets\Models\alchemy_workshop\alchemy_workshop.dspm` `655,708` B SHA256 `52A9BBFAF5F84AEC328F2BA0D8C667B7A926089A0DA32494CEBB44C4DC173935`。全部 C# 代码修改与 Seedream 5.5 图标生成均通过 DSH Hub（`hub-1-j30-mybsbixq` / `hub-2-j30-mybsfyko` / `hub-3-j30-mybswhi6`）执行。
+
+- **3D 建模（炼金工坊 `#9905`）**：`tools/build_alchemy_workshop_model.py`（纯 Python 标准库）生成 `alchemy_workshop.dspm` 与 4 张 512×512 RGBA 贴图（4×2 图集：slate/brass/bronze/crystal/mahogany/potion/synth_grid/amber）。规格：**10,139 顶点 / 14,082 三角形 / 包围盒 2.100×2.680×2.100 m / Unity LH 绕序校核 1.0000**；`Atelier-Icarus.csproj` 嵌入 4 张 PNG；`AlchemyWorkshopBuilding.cs` 的 `ConfigurePrefab` 补耗电标记（500 work / 80 idle）并调用 `AtelierDspmModelLoader.TryApplyBuildingModel(prefab, "alchemy_workshop")`。
+- **Seedream 5.5 专属图标（5/5 成功，零降级、零限额）**：`assets/seedream-wave-a-manifest.json`（模型 `doubao-seedream-5-5-261028`，`size=1K`，`output_format=png`），通过 DSH 调用 `tools/run_seedream_batch.ps1` 生成并转为 80×80 RGBA 圆角 PNG：`building_calibration_station.png`、`building_alchemy_workshop.png`（均已接入建筑原型）、`base_neutralizer.png`、`base_five_element_essence.png`、`base_tuning_catalyst.png`（供 Wave B `alchemy.base.*` 物品化复用）。
+- **P0 修复与配方平衡**：
+  1. `AtelierEquipmentUi.cs`：`UIMechaWindow` 右上角「装备」按钮移至 `anchoredPosition=(-108, -14)`、`sizeDelta=(88, 26)`，彻底消除与原生刷新/关闭 `X` 按钮的重叠（[verify_20270101_mecha_btn_fix.png](docs/verify_20270101_mecha_btn_fix.png)）。
+  2. `AlchemyWorkshopBuilding.cs`：炼金工坊正式建造配方调整为 `钢材×6 + 电路板×6 + 玻璃×6 + 棱镜×4`、耗时 `6.0s`（`TimeSpend=360`），更新中英文描述并移除“过渡原型成本，非定稿”草稿文案。
+  3. `AtelierWorkshopWorkbenchUi.cs`：修复「调合工作台」16 个特性按钮溢出盖住底部动作栏及配方/材料分页 3 行文本挤压问题（窗口 `1060×760`、`_recipeList`/`_materialList` 改为 `PageSize=2`、特性网格改为 `Fr(1f)` 均分、动作栏紧凑化至 `30px×3`）。
+  4. `Plugin.cs`（仅 Debug 预览）：`AlchemyWorkshopUiPreviewUpdate` 新增空地搜索，避免预览建筑生成在已有建筑内部。
+- **TESTMD 实机验收**：
+  - **独立 `AlchemyWorkshopUiSelfTest`（归档 [runtime-workshop-ui-selftest-20270101.log](docs/runtime-workshop-ui-selftest-20270101.log)）**：`PASS ... legacyOk=True; keysOk=True; transferOk=True; closedOnDeselect=True; activeEnd=0; cleanupOk=True; dspCoreUiWindow=true; inventoryAndWorkbench=true`，0 `Atelier-Icarus`/`DSPCore` 错误。
+  - **双 3D 模型实机应用**：`[DspmModelLoader] applied:calibration_cauldron;vertices=10459;submeshes=1;bounds=2.09x2.64x2.053` 与 `applied:alchemy_workshop;vertices=10139;submeshes=1;bounds=2.1x2.68x2.1`（注：`TESTMD` 玩家所在侧当时处于黑夜背光，实体 73 离屏 3D 截图偏暗，待 Wave B 在白昼侧补拍清晰光影图）。
+  - **UI 与工作台真实交互截图**：[Mecha 装备按钮修复](docs/verify_20270101_mecha_btn_fix.png)、[合成器炼金工房新图标](docs/verify_20270101_replicator_icons.png)、[调合工作台布局修复](docs/verify_20270101_workshop_workbench.png)、[工作台点击旋转/镜像/放置/手动调合](docs/verify_20270101_workshop_board_click.png)（实测：`手动调合成功：启明灵露·火力，品质 90/100 · 产出 1 件 · 额外产出 0 件`，库存 4→5 种；预览 `closed-clean entity=0;activeEnd=0;keyRestoredOk=True;pkgRestoredOk=True;legacyRestoredOk=True`）。
+  - **正常模式回归（PID `20492`，归档 [runtime-wave-a-20270101.log](docs/runtime-wave-a-20270101.log)）**：`COMPATIBLE ownedNativeStates=221/221`、双 3D 模型均 applied、0 自检/预览日志、0 `Atelier-Icarus`/`DSPCore` 错误或异常。
+- **收尾零污染**：游戏已退出（`DSPGAME=0`），`com.ateliericarus.mod.cfg` 0 个 `= true`，`org.yourname.dspbridge.cfg` 恢复（`AllowWrites=false`、`BackgroundOnStartup=false`、`AutoLoadSave=`），`TESTMD` 三文件 SHA256/大小/时间戳与启动前 100% 一致（`.dsv` `084D549B...` `8,703,382 B`；`.dspcore` `A76830A3...` `16,185 B`；`.moddsv` `32B53C29...` `319 B`）。
+- **本轮未执行 git commit/push**；已知待 Wave B 跟进：`TESTMD` 上 `OldTechReplacement` 显示 `page1VisibleTechs=325; page1CollisionPairs=6`（疑似同环境其它 MOD 新增 2 项科技触发）、炼金工坊白昼 3D 亮光补拍、`alchemy.base.*` 物品注册与真实触媒消耗、38 个战斗关键天赋机制与黑雾实战闭环、`en-US` 文案补齐。
+
+## 历史快照（2026-12-30，升级页放出驱动引擎 `2901..2906` 与 TESTMD 实机复验；已被上方 Wave A 快照取代）
 
 > **验证口径（必读）：** Core 单元测试 **989 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`），部署 = Release：`Atelier-Icarus.dll` `4,179,968` B SHA256 `23E0B7B12FCE05E46A788FE686C435C545F09B3F99682BC1B93F40C9EF581A2F`；`Atelier-Icarus.Core.dll` `175,616` B SHA256 `A5E996D08F0BC95E6E7CDD754F322FD8F666B4A275A7085C0A91D4114F6D5FA6`。
 

@@ -628,6 +628,8 @@ namespace AtelierIcarus
         private bool _equipmentPersistSeedDone;
         private bool _combatTalentSelfTest;
         private bool _combatTalentTestDone;
+        private bool _combatKeySelfTest;
+        private bool _combatKeyTestDone;
         private bool _prototypeUpgradePanel;
         private bool _upgradePanelVisible;
         private bool _confirmReset;
@@ -1102,6 +1104,11 @@ namespace AtelierIcarus
             {
                 try { CombatTalentBackendSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [CombatTalentTest] EXCEPTION " + ex); _combatTalentTestDone = true; }
+            }
+            if (_combatKeySelfTest && !_combatKeyTestDone && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.mainPlayer != null && GameMain.mainPlayer.mecha != null && GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved && AtelierSaveCompatibility.IsCompatible)
+            {
+                try { CombatKeySelfTestUpdate(); }
+                catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [CombatKeyTest] EXCEPTION " + ex); _combatKeyTestDone = true; }
             }
             if (_lootSelfTest && !_lootTestDone && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null && CalibrationRuntimeConfig.Resolved && AtelierRuntimeItemMap.ItemIds.Count > 0)
             {
@@ -2462,8 +2469,74 @@ namespace AtelierIcarus
                 ItemProto item = LDB.items.Select(workshopId);
                 if (item == null) { _alchemyWorkshopUiPreviewDone = true; return; }
                 Vector3 p = GameMain.mainPlayer.position; Vector3 up = p.normalized; Vector3 fwd = Vector3.ProjectOnPlane(GameMain.mainPlayer.forward, up).normalized; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.Cross(up, Vector3.right).normalized;
-                Vector3 spot = (p + fwd * 8f).normalized * (GameMain.localPlanet.realRadius + 0.2f);
-                EntityData ed = default(EntityData); ed.protoId = (short)workshopId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = spot.magnitude; ed.localized = true;
+                Vector3 sunDir = GameMain.localPlanet.runtimeLocalSunDirection;
+                float sunDot = sunDir.sqrMagnitude > 0.01f ? Vector3.Dot(up, sunDir.normalized) : 0f;
+                bool sunlitPlaced = false;
+                Quaternion spotRot = Quaternion.LookRotation(fwd, up);
+                float spotRadius = GameMain.localPlanet.realRadius + 0.2f;
+                Vector3 spot = (p + fwd * 8f).normalized * spotRadius;
+                // Sunlit debug placement: when the player stands in shadow, move the preview building to a clear
+                // dry-land spot on the day-side hemisphere so both sides of the workshop window are readable.
+                if (sunDir.sqrMagnitude > 0.01f && sunDot < 0.25f)
+                {
+                    Vector3 dayUp = sunDir.normalized;
+                    Vector3 dayFwd = Vector3.Cross(dayUp, Math.Abs(dayUp.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    float[] sunRadii = { 0f, 10f, 20f, 35f, 55f, 80f };
+                    float[] sunYaws = { 0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f };
+                    for (int ri = 0; ri < sunRadii.Length && !sunlitPlaced; ri++)
+                    {
+                        for (int yi = 0; yi < sunYaws.Length; yi++)
+                        {
+                            Vector3 dir = Quaternion.AngleAxis(sunYaws[yi], dayUp) * dayFwd;
+                            Vector3 candDir = (dayUp * GameMain.localPlanet.realRadius + dir * sunRadii[ri]).normalized;
+                            float terrainH = GameMain.localPlanet.data == null ? GameMain.localPlanet.realRadius : GameMain.localPlanet.data.QueryHeight(candDir);
+                            if (GameMain.localPlanet.data != null && terrainH < GameMain.localPlanet.realRadius - 0.1f) continue;
+                            Vector3 candidate = candDir * (Math.Max(GameMain.localPlanet.realRadius, terrainH) + 0.15f);
+                            bool clear = true;
+                            if (factory != null && factory.entityPool != null)
+                            {
+                                for (int ei = 0; ei < factory.entityPool.Length; ei++)
+                                {
+                                    EntityData other = factory.entityPool[ei];
+                                    if (other.id <= 0) continue;
+                                    if ((other.pos - candidate).sqrMagnitude < 36f) { clear = false; break; }
+                                }
+                            }
+                            if (!clear) continue;
+                            spot = candidate;
+                            spotRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(dayFwd, candDir).normalized, candDir);
+                            sunlitPlaced = true;
+                            break;
+                        }
+                    }
+                }
+                if (!sunlitPlaced)
+                {
+                    float[] spotDistances = { 8f, 12f, 16f, 20f, 26f };
+                    float[] spotYaws = { 0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f };
+                    bool spotFound = false;
+                    for (int si = 0; si < spotDistances.Length && !spotFound; si++)
+                    {
+                        for (int yi = 0; yi < spotYaws.Length; yi++)
+                        {
+                            Vector3 dir = Quaternion.AngleAxis(spotYaws[yi], up) * fwd;
+                            Vector3 candidate = (p + dir * spotDistances[si]).normalized * spotRadius;
+                            bool clear = true;
+                            if (factory != null && factory.entityPool != null)
+                            {
+                                for (int ei = 0; ei < factory.entityPool.Length; ei++)
+                                {
+                                    EntityData other = factory.entityPool[ei];
+                                    if (other.id <= 0) continue;
+                                    if ((other.pos - candidate).sqrMagnitude < 36f) { clear = false; break; }
+                                }
+                            }
+                            if (clear) { spot = candidate; spotFound = true; break; }
+                        }
+                    }
+                }
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] spot sunlit=" + sunlitPlaced + " sunDot=" + sunDot.ToString("0.###") + " pos=" + spot);
+                EntityData ed = default(EntityData); ed.protoId = (short)workshopId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = spotRot; ed.alt = spot.magnitude; ed.localized = true;
                 _awpEntityId = factory.AddEntityDataWithComponents(ed, 0); _awpPhase = 1; return;
             }
             AlchemyWorkshopComponent comp;
@@ -3497,6 +3570,109 @@ namespace AtelierIcarus
                 Logger.LogInfo("[Atelier-Icarus] [CombatTalentTest] RESTORED points=" + s.talentPoints + " ranks=" + s.normalRanks.Count + " unlocked=" + s.unlockedKeys.Count + " dawnInventory=" + pkg.GetItemCount(dawnId));
             }
         }
+        private void CombatKeySelfTestUpdate()
+        {
+            _combatKeyTestDone = true;
+            Mecha mecha = GameMain.mainPlayer.mecha; var h = GameMain.history;
+            bool pass = true; string detail = "";
+            var mechaSnapshots = new List<KeyValuePair<System.Reflection.FieldInfo, object>>();
+            foreach (var field in typeof(Mecha).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            {
+                if (field.IsInitOnly || field.IsLiteral) continue;
+                if (field.Name != "hp" && field.Name != "coreEnergy" && field.Name != "coreEnergyCap" && !field.Name.StartsWith("energyShield", StringComparison.Ordinal)) continue;
+                object value = field.GetValue(mecha); if (value is Array array) value = array.Clone();
+                mechaSnapshots.Add(new KeyValuePair<System.Reflection.FieldInfo, object>(field, value));
+            }
+            var stateFields = typeof(CombatKeyRuntimeState).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            var stateValues = new object[stateFields.Length];
+            for (int i = 0; i < stateFields.Length; i++) stateValues[i] = stateFields[i].GetValue(CombatKeyRuntime.State);
+            var keyUnlocks = new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["CK-survival-5-0"] = true, ["CK-survival-10-0"] = true, ["CK-survival-20-0"] = true,
+                ["CK-survival-15-1"] = true, ["CK-survival-25-1"] = true,
+                // Keep Iron Body off so the deterministic lethal test exercises Indomitable Soul only.
+                ["CK-survival-20-1"] = false,
+            };
+            var originalStates = new Dictionary<int, TechState>(); var existed = new Dictionary<int, bool>();
+            try
+            {
+                foreach (var kv in keyUnlocks)
+                {
+                    var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == kv.Key);
+                    TechState original; bool had = h.techStates.TryGetValue(spec.PreferredId, out original);
+                    existed[spec.PreferredId] = had; if (had) originalStates[spec.PreferredId] = original;
+                    var modified = original; modified.unlocked = kv.Value; modified.maxLevel = Math.Max(1, spec.MaxLevel);
+                    modified.curLevel = kv.Value ? modified.maxLevel : 0;
+                    h.techStates[spec.PreferredId] = modified;
+                }
+                AtelierNativeTalentSnapshot.Refresh(h);
+                CombatKeyRuntime.Reset();
+                long now = GameMain.gameTick; CombatKeyRuntime.State.CurrentTick = now;
+
+                // 1) Phase Shield absorption is clamped to 60..95%, and Shield Prism converts 30% of absorbed damage to core energy.
+                mecha.energyShieldCapacity = 1000000L; mecha.energyShieldEnergy = 1000000L; mecha.energyShieldEnergyRate = 1L;
+                mecha.energyShieldRecoverCD = 7; mecha.coreEnergy = 0.0; mecha.coreEnergyCap = 1000000.0;
+                int shieldDamage = 100000; bool shieldResult = false; long energyBefore = mecha.energyShieldEnergy;
+                bool shieldHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref shieldDamage, ref shieldResult);
+                long absorbed = energyBefore - mecha.energyShieldEnergy;
+                double absorption = absorbed / 100000.0;
+                long prismExpected = (long)(absorbed * 0.30);
+                bool absorptionOk = !shieldHandled && shieldResult && absorption >= 0.60 - 1e-9 && absorption <= 0.95 + 1e-9;
+                bool prismOk = prismExpected > 0L && Math.Abs(mecha.coreEnergy - prismExpected) < 1e-9;
+                pass &= absorptionOk && prismOk;
+
+                // 2) Breaking the shield triggers Emergency Shield: 20% capacity restored, 1s immunity, 30s cooldown, and no 150-tick recovery CD.
+                mecha.energyShieldCapacity = 100000L; mecha.energyShieldEnergy = 1L; mecha.energyShieldEnergyRate = 1L; mecha.energyShieldRecoverCD = 7;
+                int breakDamage = 1000000; bool breakResult = false;
+                bool breakHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref breakDamage, ref breakResult);
+                long breakRestored = mecha.energyShieldEnergy;
+                bool emergencyOk = !breakHandled && breakResult && breakRestored == 20000L && mecha.energyShieldRecoverCD == 7
+                    && CombatKeyRuntime.State.EmergencyShieldReadyTick == now + 1800L && CombatKeyRuntime.State.ImmuneUntilTick == now + 60L
+                    && CombatKeyRuntime.IsDamageImmune(now);
+                pass &= emergencyOk;
+                int immuneDamage = 123; bool immuneResult = false;
+                bool immuneHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref immuneDamage, ref immuneResult);
+                bool immunityOk = !immuneHandled && immuneResult && immuneDamage == 0 && mecha.energyShieldEnergy == 20000L;
+                pass &= immunityOk;
+
+                // 3) Immovable + Indomitable Soul at low HP: 75% total DR, floor 1, and lethal prevention heals 30% of HP.
+                CombatKeyRuntime.Reset(); CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
+                CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
+                int lowHp = Math.Max(1, mecha.hpMax / 10); mecha.hp = lowHp;
+                int probeDamage = Math.Max(1, lowHp - 1); int originalProbeDamage = probeDamage;
+                CombatPatches.TakeDamagePrefix(mecha, ref probeDamage);
+                int drPct = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State).EffectiveDamageReductionPct(stats);
+                int expectedDamage = Math.Max(1, (int)(originalProbeDamage * (1.0 - drPct / 100.0)));
+                bool drOk = drPct == 75 && probeDamage == expectedDamage && mecha.hp == lowHp;
+                pass &= drOk;
+
+                mecha.hp = 1; int lethalDamage = Math.Max(1, mecha.hpMax) * 4;
+                CombatPatches.TakeDamagePrefix(mecha, ref lethalDamage);
+                int minimumHeal = (int)Math.Ceiling(mecha.hpMax * 0.30);
+                bool lethalOk = lethalDamage == 0 && mecha.hp >= minimumHeal && mecha.hp <= mecha.hpMax
+                    && CombatKeyRuntime.State.IndomitableSoulReadyTick == GameMain.gameTick + 7200L;
+                pass &= lethalOk;
+
+                detail = "absorption=" + absorption.ToString("0.###") + ";prismDelta=" + mecha.coreEnergy.ToString("0") + ";breakRestored=" + breakRestored
+                    + ";immuneZero=" + (immuneHandled ? "handled" : immuneDamage.ToString()) + ";drPct=" + drPct
+                    + ";probeDamage=" + probeDamage + "/" + expectedDamage + ";lethalHeal=" + mecha.hp + "/" + mecha.hpMax;
+            }
+            catch (Exception ex)
+            {
+                pass = false; detail = "exception=" + ex.GetType().Name + ":" + ex.Message;
+            }
+            finally
+            {
+                foreach (var kv in originalStates) h.techStates[kv.Key] = kv.Value;
+                foreach (var kv in existed) if (!kv.Value) h.techStates.Remove(kv.Key);
+                AtelierNativeTalentSnapshot.Refresh(h);
+                foreach (var kv in mechaSnapshots) kv.Key.SetValue(mecha, kv.Value);
+                CombatKeyRuntime.Reset();
+                for (int i = 0; i < stateFields.Length; i++) stateFields[i].SetValue(CombatKeyRuntime.State, stateValues[i]);
+                Logger.LogInfo("[Atelier-Icarus] [CombatKeyTest] RESTORED hp=" + mecha.hp + " shield=" + mecha.energyShieldEnergy + " keys=" + keyUnlocks.Count);
+            }
+            Logger.LogInfo("[Atelier-Icarus] [CombatKeyTest] " + (pass ? "PASS" : "FAIL") + " phaseShield+shieldPrism+emergencyShield+immovable+indomitableSoul;" + detail);
+        }
         private void LootBackendSelfTestUpdate()
         {
             _lootTestDone = true; PluginSaveState s = AtelierIcarusPlugin.RuntimeTalentState; var pkg = GameMain.mainPlayer.package;
@@ -3607,6 +3783,7 @@ namespace AtelierIcarus
                 _equipmentPersistSeed = Config.Bind("Debug", "EquipmentPersistSeed", false, "Developer only: seed five equipped variants + one allocated node in memory and gracefully quit to test real disk persistence.").Value;
                 _equipmentPersistVerify = Config.Bind("Debug", "EquipmentPersistVerify", false, "Developer only with PersistVerify: log real restored loadout/gear bonuses/effective rank then clear test equipment state.").Value;
                 _combatTalentSelfTest = Config.Bind("Debug", "CombatTalentBackendSelfTest", false, "Developer only: exercise combat normal allocation, missing-voucher rejection, real voucher unlock, reset and restore.").Value;
+                _combatKeySelfTest = Config.Bind("Debug", "CombatKeySelfTest", false, "Developer only: live Mecha self-test for shield absorption/prism/emergency break and low-HP DR/lethal prevention, restoring all state.").Value;
                 _talentTechSpikeSeed = Config.Bind("Debug", "TalentTechSpikeSeed", false, "Developer only: insert one real talent.point item into player inventory for native MechaLab manual-research spike; does not modify TechState.").Value;
                 _talentTechSpikeGrantCount = Config.Bind("Debug", "TalentTechSpikeGrantCount", 1, "Developer test-only count of talent.point items inserted by TalentTechSpikeSeed.").Value;
         _talentItemLevelSelfTest = Config.Bind("Debug", "TalentItemLevelSelfTest", false, "Developer only: exercise real inventory item grants for level1->5->50, idempotence/pending accounting, then remove test items and restore ledger.").Value;
@@ -3767,10 +3944,12 @@ namespace AtelierIcarus
                     AtelierTalentTechRegistration.ResolveRuntime(ctx);
                     Logger.LogInfo("[Atelier-Icarus] [TalentTechSpike] " + AtelierTalentTechRegistration.RuntimeSummary);
                     Logger.LogInfo("[Atelier-Icarus] Talent initial state at PostLoad: " + Host.TalentStatus());
+                    DarkFogLootBridge.LogEnemyPrototypes();
+                    DarkFogLootBridge.InitializeVerifiedPrototypes();
                 });
                 Logger.LogInfo("[Atelier-Icarus] BepInEx5 + DSPCore bound guid=" + PluginGuid + " version=" + Version + "; " + Host.Status());
                 Logger.LogInfo("[Atelier-Icarus] Content: registered items=" + AtelierContentCatalog.RegisteredItemCount + " plusMachines=2 pages=" + AtelierContentCatalog.RegisteredPageCount + " tabs=" + AtelierContentCatalog.RegisteredTabs + " recipes=15+28voucher+1station+1workshop recipeTab=" + AtelierRecipeCatalog.RegisteredRecipeTab + " finalArtItems=" + AtelierContentCatalog.RegisteredFinalIconCount + "/" + AtelierContentCatalog.RegisteredItemCount + " embeddedFiles=" + AtelierContentCatalog.EmbeddedIconCount + " talentArt=" + AtelierTalentArtRegistry.RegisteredIconCount + "/" + AtelierTalentArtRegistry.AvailableResourceCount + " boundNodes=" + AtelierTalentArtRegistry.BoundNodeCount + "; stage=PROTOTYPE-ALPHA.");
-                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA (2026-12-29 Waves 1–4 code milestone; NOT yet game-verified). DSPCore 0.3.0 adapters; shared Atelier tab; calibration station power/T1-T5+Legend/AIC2/native-TWK02; 219 native talent technologies plus the independent 220th quality-cap-999 technology and prism-research gate; explicit old-mecha 105 hidden / 95 retained upgrade-page relayout; Harmony research gates; combat aggregation and baseline-safe Mecha bridge; five-slot equipment window; Dark Fog structured-kill loot bridge and nine milestones; calibration window; TW01/TW02 auto-cycle reductions; A-stage alchemy catalog and two-view workshop window. Evidence so far: Core 989/0 and Release build 0 warnings/0 errors only; Waves 1–4 never launched DSPGAME.exe and are not gameplay acceptance. Authoritative status: docs/CURRENT_IMPLEMENTATION_STATUS.md and docs/DESIGN_CONFORMANCE.md.");
+                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA v0.7.0 (DSPCore 0.3.0; 241 items + 2 custom 3D buildings [calibration_cauldron, alchemy_workshop]; 219 native talent techs + qualityCap999 + prismResearch; 99 hidden / 101 retained upgrade-page relayout incl. Drive Engine 2901..2906; 39 combat key effects; 7 verified Dark Fog elite/boss prototype mappings; real tuning-catalyst consumption; verified on DSP 0.10.35.29642). Authoritative status: PROGRESS.md and docs/伊卡洛斯的炼金工房-完整开发文档.md.");
             }
             catch (Exception ex)
             {

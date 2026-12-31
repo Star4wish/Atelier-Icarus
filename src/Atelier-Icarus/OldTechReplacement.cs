@@ -102,6 +102,8 @@ namespace AtelierIcarus
         public static int Page1CollisionPairs { get; private set; }
         public static float Page1MinDistance { get; private set; } = float.NaN;
         public static string LastSummary { get; private set; } = "not-run";
+        // Up to 8 overlapping visible page-1 tech pairs, e.g. "2901(x)@5,32 <-> 3001(y)@5,32 dist=0".
+        public static string LastCollisionDetail { get; private set; } = string.Empty;
 
         public static void Apply(ProtoPhaseContext ctx)
         {
@@ -153,6 +155,7 @@ namespace AtelierIcarus
                 + ";cleanedExplicitPrereqs=" + CleanedExplicitPrereqs + ";cleanedImplicitPrereqs=" + CleanedImplicitPrereqs
                 + ";page1VisibleTechs=" + Page1VisibleCount + ";page1Collisions=" + Page1CollisionPairs + ";page1MinDistance=" + Page1MinDistance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
                 + ";published=false;isHiddenTech=true;isObsolete=true;unlockFunctions=0;unlockValues=preservedForImportCompat;explicitVanillaIds:" + string.Join(",", ids);
+            if (!string.IsNullOrEmpty(LastCollisionDetail)) LastSummary += ";collisionDetail=[" + LastCollisionDetail + "]";
             AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [OldTechReplacement] " + LastSummary);
         }
 
@@ -180,6 +183,7 @@ namespace AtelierIcarus
             }
             Page1VisibleCount = visible.Count;
             int collisions = 0; float min = float.MaxValue;
+            var details = new List<string>(8);
             for (int i = 0; i < visible.Count; i++)
             {
                 for (int j = i + 1; j < visible.Count; j++)
@@ -188,11 +192,23 @@ namespace AtelierIcarus
                     float dy = visible[i].Position.y - visible[j].Position.y;
                     float dist = (float)Math.Sqrt(dx * dx + dy * dy);
                     if (dist < min) min = dist;
-                    if (dist < MinSafeNodeDistance) collisions++;
+                    if (dist < MinSafeNodeDistance)
+                    {
+                        collisions++;
+                        if (details.Count < 8)
+                        {
+                            details.Add(visible[i].ID + "(" + visible[i].Name + ")@" + visible[i].Position.x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ","
+                                + visible[i].Position.y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                                + " <-> " + visible[j].ID + "(" + visible[j].Name + ")@" + visible[j].Position.x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ","
+                                + visible[j].Position.y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                                + " dist=" + dist.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                    }
                 }
             }
             Page1CollisionPairs = collisions;
             Page1MinDistance = visible.Count < 2 ? float.NaN : min;
+            LastCollisionDetail = details.Count == 0 ? string.Empty : string.Join("; ", details);
         }
 
         public static string DescribeRuntime(ProtoPhaseContext ctx)
@@ -239,7 +255,8 @@ namespace AtelierIcarus
                 + ";ordinaryTech1001Page=" + (ordinary == null ? -1 : ordinary.page) + ";ordinaryPublished=" + (ordinary != null && ordinary.Published)
                 + ";ownedTW04Found=" + (owned != null) + ";ownedPublished=" + (owned != null && owned.Published) + ";ownedHidden=" + (owned != null && owned.IsHiddenTech) + ";ownedObsolete=" + (owned != null && owned.IsObsolete)
                 + ";qualityCap999TechFound=" + (qualityCap != null) + ";qualityCapPublished=" + (qualityCap != null && qualityCap.Published) + ";qualityCapHidden=" + (qualityCap != null && qualityCap.IsHiddenTech) + ";qualityCapObsolete=" + (qualityCap != null && qualityCap.IsObsolete) + ";qualityCapInOldWhitelist=" + VanillaOldMechaTechIds.Contains(AtelierTalentTechRegistration.QualityCapTechPreferredId)
-                + ";prismResearchTechFound=" + (prism != null) + ";prismResearchPublished=" + (prism != null && prism.Published) + ";prismResearchHidden=" + (prism != null && prism.IsHiddenTech) + ";prismResearchPosition=" + (prism == null ? "missing" : prism.Position.x + "," + prism.Position.y);
+                + ";prismResearchTechFound=" + (prism != null) + ";prismResearchPublished=" + (prism != null && prism.Published) + ";prismResearchHidden=" + (prism != null && prism.IsHiddenTech) + ";prismResearchPosition=" + (prism == null ? "missing" : prism.Position.x + "," + prism.Position.y)
+                + (string.IsNullOrEmpty(LastCollisionDetail) ? string.Empty : ";collisionDetail=[" + LastCollisionDetail + "]");
         }
     }
 }

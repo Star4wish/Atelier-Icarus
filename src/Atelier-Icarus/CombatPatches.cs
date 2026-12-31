@@ -138,15 +138,23 @@ namespace AtelierIcarus
         public static bool EnergyShieldResistPrefix(Mecha __instance, ref int damage, ref bool __result)
         {
             if (__instance == null || __instance.player == null) return true;
+            if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
+            {
+                damage = 0;
+                __result = true;
+                return false;
+            }
             if (__instance.player.invincible) return true; // let native preserve its exact invincible behavior
-            double absorption = GetShieldAbsorption(AtelierNativeTalentSnapshot.CombatStats);
+            CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
+            EffectiveCombatKeyBonuses keyBonuses = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State);
+            double absorption = GetShieldAbsorption(stats, keyBonuses);
             if (absorption <= 0.0) return true;
-            if (__instance.energyShieldEnergy <= 0L || __instance.energyShieldEnergyRate <= 0L) return true;
+            if (__instance.energyShieldEnergy <= 0L) return true;
             if (damage <= 0) return true;
 
             lock (__instance)
             {
-                ApplyShieldAbsorption(__instance, ref damage, absorption, true);
+                ApplyShieldAbsorption(__instance, ref damage, absorption, true, stats);
                 __result = __instance.energyShieldEnergy > 0L;
             }
             return false;
@@ -155,38 +163,73 @@ namespace AtelierIcarus
         public static bool EnergyShieldResistOutPrefix(Mecha __instance, ref int damage, ref int resist, ref bool __result)
         {
             if (__instance == null || __instance.player == null) return true;
+            if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
+            {
+                damage = 0;
+                __result = true;
+                return false;
+            }
             if (__instance.player.invincible) return true;
-            double absorption = GetShieldAbsorption(AtelierNativeTalentSnapshot.CombatStats);
+            CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
+            EffectiveCombatKeyBonuses keyBonuses = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State);
+            double absorption = GetShieldAbsorption(stats, keyBonuses);
             if (absorption <= 0.0) return true;
-            if (__instance.energyShieldEnergy <= 0L || __instance.energyShieldEnergyRate <= 0L) return true;
+            if (__instance.energyShieldEnergy <= 0L) return true;
             if (damage <= 0) return true;
 
             lock (__instance)
             {
-                long absorbed = ApplyShieldAbsorption(__instance, ref damage, absorption, false);
+                long absorbed = ApplyShieldAbsorption(__instance, ref damage, absorption, false, stats);
                 resist = absorbed > int.MaxValue ? int.MaxValue : (int)absorbed;
                 __result = __instance.energyShieldEnergy > 0L;
             }
             return false;
         }
 
-        private static long ApplyShieldAbsorption(Mecha mecha, ref int damage, double absorption, bool playAudio)
+        private static long ApplyShieldAbsorption(Mecha mecha, ref int damage, double absorption, bool playAudio, CombatStatSheet stats)
         {
             long rate = mecha.energyShieldEnergyRate;
+            if (rate < 0L) rate = 0L;
             double wanted = Math.Floor(damage * absorption);
             long want = wanted <= 0.0 ? 0L : wanted >= long.MaxValue ? long.MaxValue : (long)wanted;
             if (want > damage) want = damage;
-            long available = rate <= 0L ? 0L : mecha.energyShieldEnergy / rate;
+            // rate == 0 is the free-recharge key state: shield points cost no core energy and do not deplete.
+            long available = rate <= 0L ? long.MaxValue : mecha.energyShieldEnergy / rate;
             long absorbed = want < available ? want : available;
             if (absorbed < 0L) absorbed = 0L;
 
-            if (absorbed > 0L) mecha.energyShieldEnergy -= absorbed * rate;
+            if (absorbed > 0L && rate > 0L) mecha.energyShieldEnergy -= absorbed * rate;
             mecha.MarkShieldResist(damage);
             damage -= (int)absorbed;
-            if (mecha.energyShieldEnergy < rate)
+
+            if (absorbed > 0L && stats != null)
+            {
+                long prismEnergy = CombatKeyEffects.ComputeShieldPrismEnergy(stats, absorbed, rate);
+                if (prismEnergy > 0L && mecha.coreEnergyCap > 0.0)
+                {
+                    double nextEnergy = mecha.coreEnergy + prismEnergy;
+                    if (nextEnergy > mecha.coreEnergyCap) nextEnergy = mecha.coreEnergyCap;
+                    if (nextEnergy > mecha.coreEnergy) mecha.coreEnergy = nextEnergy;
+                }
+            }
+
+            if (rate > 0L && mecha.energyShieldEnergy < rate)
             {
                 mecha.energyShieldEnergy = 0L;
-                if (mecha.energyShieldRecoverCD < 150) mecha.energyShieldRecoverCD = 150;
+                bool restored = false;
+                if (stats != null)
+                {
+                    var shieldBreak = CombatKeyEffects.OnShieldBroken(stats, CombatKeyRuntime.State, mecha.energyShieldCapacity);
+                    if (shieldBreak.Triggered && shieldBreak.RestoredShieldEnergy > 0L)
+                    {
+                        long restoredEnergy = shieldBreak.RestoredShieldEnergy;
+                        if (mecha.energyShieldCapacity > 0L && restoredEnergy > mecha.energyShieldCapacity)
+                            restoredEnergy = mecha.energyShieldCapacity;
+                        mecha.energyShieldEnergy = restoredEnergy;
+                        restored = true;
+                    }
+                }
+                if (!restored && mecha.energyShieldRecoverCD < 150) mecha.energyShieldRecoverCD = 150;
             }
             if (playAudio && absorbed >= 0L)
             {
@@ -201,7 +244,7 @@ namespace AtelierIcarus
             return absorbed;
         }
 
-        private static double GetShieldAbsorption(CombatStatSheet stats)
+        private static double GetShieldAbsorption(CombatStatSheet stats, EffectiveCombatKeyBonuses keyBonuses)
         {
             if (stats == null) return 0.0;
             bool shieldTalent = stats.ShieldAbsorptionPct > 0
@@ -224,7 +267,10 @@ namespace AtelierIcarus
                 || stats.HasMyriadMachines;
             if (!stats.HasShieldGear && !shieldTalent) return 0.0;
 
-            double absorption = stats.ShieldAbsorption;
+            int effectivePct = keyBonuses != null
+                ? keyBonuses.EffectiveShieldAbsorptionPct(stats)
+                : stats.ShieldAbsorptionPct;
+            double absorption = effectivePct / 100.0;
             if (absorption < 0.60) absorption = 0.60;
             if (absorption > 0.95) absorption = 0.95;
             return absorption;
@@ -237,13 +283,42 @@ namespace AtelierIcarus
         public static void TakeDamagePrefix(Mecha __instance, ref int damage)
         {
             if (__instance == null || damage <= 0) return;
+
+            CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
+            CombatKeyRuntime.State.LastHitTick = GameMain.gameTick;
+            if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
+            {
+                damage = 0;
+                return;
+            }
+
             CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
             if (stats == null) return;
-            double reduction = stats.DamageReduction;
-            if (reduction <= 0.0) return;
-            int reduced = (int)(damage * (1.0 - reduction));
-            if (reduced < 1) reduced = 1;
-            damage = reduced;
+
+            CombatKeyRuntime.State.CurrentHpRatio = __instance.hpMax > 0
+                ? (double)__instance.hp / __instance.hpMax
+                : 1.0;
+            EffectiveCombatKeyBonuses keyBonuses = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State);
+            int drPct = keyBonuses.EffectiveDamageReductionPct(stats);
+            if (drPct > 0)
+            {
+                int reduced = (int)(damage * (1.0 - drPct / 100.0));
+                if (reduced < 1) reduced = 1;
+                damage = reduced;
+            }
+
+            if (__instance.hp - damage <= 0)
+            {
+                var prevention = CombatKeyEffects.ResolveLethalPrevention(
+                    stats, CombatKeyRuntime.State, __instance.hp, __instance.hpMax, damage);
+                if (prevention.Prevented)
+                {
+                    __instance.hp = Math.Max(1, prevention.HealToHp);
+                    damage = 0;
+                    AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatKeys] lethal prevented trigger="
+                        + prevention.TriggerKey);
+                }
+            }
         }
 
         // ------------------------------------------------------------------------------------------------

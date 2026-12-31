@@ -533,3 +533,17 @@
 - **关键实机修复（防偏移与兼容）**：① DSPCore 0.3.0 `RegisterCommand`（22 处）与 `RegisterComponentForItem`（2 处）改传本地键；② `OldTechReplacement` 保留 206 旧机甲科技 `UnlockValues`（仍清空 `UnlockFunctions`）兼容原版 `GameHistoryData.Import` 2701..2706；③ 补齐 3 个 DSPCore 窗口共 9 处缺失 `.At(row, col)`；④ 装备窗口热键 `F8 → F7` 避让硬依赖 `DSPMutators`。
 - **实机已对照通过**：新档 `COMPATIBLE 221/221`、旧 206 科技隐藏且 41 个天赋图标清晰、合成器 `炼金工房` 页签正常、`F7` 五槽装备窗与机甲窗「装备」按钮入口正常、主菜单演示击杀走通 `TalentExperience`、跨进程装备持久化与 `MechaStatBridge` 基线恢复（`equipped=5, gearBonuses=10, effective=2, capOk=True`）、`EquipmentBackendTest`/`EquipmentEffectiveTest`/`TalentMilestoneTest`/`LootBackendTest`/`QualityCap999Test`/`VoucherBRegistrationTest`/`AlchemyWorkshopAutoTest` 全 `PASS`、`AlchemyWorkshopUiPreview` 正常开关并 `closed-clean`、正常模式回归 PID 26504 零 `Atelier-Icarus`/`DSPCore` 报错。
 - **仍存差距/未验项**：工坊「调合工作台」页签画面与 3×3 棋盘点击未留图（错失 30s 预览窗口）；`AlchemyWorkshopUiTest` 需脱离并发自检单跑确认 `legacyOk=True`；校准台需在有电网存档中复跑 `LiveSelfTest`/`TierMatrix` 并实机打开 `CalibrationStationUi`；自然黑雾战斗掉落与精英/Boss 归类、戴森球 25–100% 里程碑发件、实战受击护盾/减伤与机甲窗「装备」按钮轻微重叠关闭 `X` 仍待后续轮次闭环。
+
+## 2027-01-01 Waves A–C 实机验收与差距收口增量（Core 1034/0 + Release 0 警告 0 错误 + TESTMD 零污染）
+
+- **构建与部署指纹**：`Atelier-Icarus.dll` `5,655,040` B SHA256 `0394C03629D4C04E60FB85ECDDF51587E926E21439F7129875E963B7F37731CE`；`Atelier-Icarus.Core.dll` `194,560` B SHA256 `65E8D1A8176602F0C156BBD347C28B94E7C2333F95EE9CB5542B3C819591BB5D`；Thunderstore 包 `dist/Atelier-Icarus-0.7.0.zip` `4,437,709` B SHA256 `9D503DC5564C67E54C430FD0F1366972801FDC4301385D853AA34A295109D18C`。
+- **对照已收口**：
+  - **双建筑 3D 模型与着色器适配**：`calibration_cauldron.dspm`（10,459 顶点）与 `alchemy_workshop.dspm`（10,139 顶点）均已实机应用，完成法线 `a=r`、`_MS_Tex` `g=b=0`、`_Color=white`、`ENABLE_VERTA` 禁用及 `lodDistances` 补齐，工坊白昼截图显著提亮（`verify_20270101_workshop_3d_day_a/b.png`）。仍保留：`PBR Standard Storage` 缺 `_EmissionColor` 且金属拱顶偏暗，计划切至非 Storage `PBR Standard` 并补拍校准台新材质图。
+  - **Seedream 5.5 专属图标**：5 张（2 建筑 + 3 基础物）全部通过 DSH 生成并目检（`doubao-seedream-5-5-261028`），双建筑图标已接入原型并在合成器可见。
+  - **UI P0 修复与交互验收**：`UIMechaWindow`「装备」按钮移至 `(-108,-14)` 消除与关闭 `X` 重叠；调合工作台布局修复并实测真实点击旋转/镜像/放置/手动调合成功（`Q=90/100`）；单开 `AlchemyWorkshopUiSelfTest` PASS（`legacyOk=True`）。
+  - **39 个战斗关键天赋**：`CombatKeyEffects.cs` / `CombatKeyRuntime.cs` 完整映射全部 39 个规范战斗关键节点 ID 并接入 `MechaStatBridge` / `CombatPatches`，实机 `CombatKeyTest PASS`（仍保留高强度自然黑雾受击/特效验收）。
+  - **7 项实测黑雾原型映射与里程碑**：`DarkFogKillPolicy.RegisterDefaultVerifiedDsp01035Prototypes()` 固化 7 项实测 `LDB.enemies` 原型（`Boss`: `8101`,`8120`；`Elite`: `8111`,`8112`,`8116`,`8119`,`8130`）；`LootBackendTest` / `TalentMilestoneTest` 均实机 PASS（自然长期黑雾战斗与里程碑发件仍待实测）。
+  - **`alchemy.base.*` 物品化与真实触媒**：`items=241/241`（`9766` 中和剂 @ `3901`、`11415` 五色精华 @ `3902`、`11386` 调律催化剂 @ `3903`，均 `iconRenderable=true`）；调合开启触媒时真实消耗 1 件 `alchemy.base.tuning-catalyst`；不伪造 A 阶段中间物手搓配方（31 条 A 阶段配方数值/片形定稿与 28 条凭证迁移待下阶段完成）。
+  - **`en-US` 双语与发布打包**：4 个 DSPCore UI 文件双语键核查无缺失；Thunderstore 脚手架与打包脚本完成。
+  - **跨 MOD 科技树避让（待下阶段实施）**：已定位 `TESTMD` 6 组碰撞源自第三方 `Mechanical Dawn` 科技 `3993`/`3994`（原版零碰撞）；后续按用户决议**以 Mechanical Dawn 为主，在本 MOD 侧调整坐标避让**。
+- **纯净回归与零污染**：PID `3448` 正常模式回归 `items=241`、`verifiedProtos registered=7`、`COMPATIBLE ownedNativeStates=221/221`、0 自测/预览日志、0 `Atelier-Icarus`/`DSPCore` 错误；`TESTMD` 三文件零改写，`DSPGAME=0`，全 `Debug.*=false`。

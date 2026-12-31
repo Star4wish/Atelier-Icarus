@@ -189,6 +189,9 @@ namespace AtelierIcarus.Core
         public List<string> SelectedTraits { get; set; }
         public bool CatalystActive { get; set; }
         public int CatalystTableBonus { get; set; }
+        /// <summary>When CatalystActive is true and this is non-empty, exactly one unit of this item is consumed from the managed inventory.
+        /// Empty preserves the legacy behavior (no catalyst item consumption).</summary>
+        public string CatalystItemId { get; set; } = string.Empty;
         public AlchemyTalentRanks Talents { get; set; } = new AlchemyTalentRanks();
         public int QualityCap { get; set; } = 100;
         public int BaseStackCap { get; set; } = 100;
@@ -391,6 +394,25 @@ namespace AtelierIcarus.Core
                 consumed.Add(new AlchemyStack(m.ItemId, used, m.Quality, materialTraits[m.Id]));
             }
             if (!trial.CanAdd(product, productCap)) return AlchemySynthesisResult.Fail("output_storage_full");
+            if (request.CatalystActive && !string.IsNullOrEmpty(request.CatalystItemId))
+            {
+                // Pick the highest-quality catalyst stack; ties break by ordinal trait key.
+                AlchemyStack catalyst = null;
+                for (int i = 0; i < trial.Stacks.Count; i++)
+                {
+                    AlchemyStack candidate = trial.Stacks[i];
+                    if (candidate == null || candidate.Count <= 0 || !string.Equals(candidate.ItemId, request.CatalystItemId, StringComparison.Ordinal)) continue;
+                    if (catalyst == null || candidate.Quality > catalyst.Quality
+                        || (candidate.Quality == catalyst.Quality && string.CompareOrdinal(candidate.TraitKey, catalyst.TraitKey) < 0))
+                        catalyst = candidate;
+                }
+                if (catalyst == null) return AlchemySynthesisResult.Fail("insufficient_catalyst:" + request.CatalystItemId);
+                AlchemyStack catalystConsumed = catalyst.Clone();
+                catalystConsumed.Count = 1;
+                if (!trial.TryConsume(catalyst.ItemId, catalyst.Quality, catalyst.Traits, 1))
+                    return AlchemySynthesisResult.Fail("insufficient_catalyst:" + request.CatalystItemId);
+                consumed.Add(catalystConsumed);
+            }
             int remainder; trial.Add(product, productCap, out remainder);
             if (remainder > 0) return AlchemySynthesisResult.Fail("output_storage_full");
             inventory.ReplaceWith(trial);

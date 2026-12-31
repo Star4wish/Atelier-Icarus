@@ -14,8 +14,10 @@ namespace AtelierIcarus.Core
     ///   * Titan DS mutators (DSPMutators) expose no public elite/boss classification, so callers must pass
     ///     only facts they can prove. When a prototype has no verified flag, this policy stays conservative:
     ///     no automatic elite/boss upgrade.
-    /// An explicit, empty-by-default prototype table is provided for future verified mappings; it never
-    /// guesses from proto ID ranges or display names.
+    /// An explicit, empty-by-default prototype table is provided for verified mappings; it never
+    /// guesses from proto ID ranges or display names. Callers opt in through
+    /// RegisterDefaultVerifiedDsp01035Prototypes() for the seven prototypes captured from the live
+    /// LDB.enemies dump (31 total prototypes loaded) on DSP 0.10.35.29642.
     /// </summary>
     public static class DarkFogKillPolicy
     {
@@ -46,6 +48,26 @@ namespace AtelierIcarus.Core
         public static void ClearPrototypeClasses()
         {
             lock (PrototypeClassLock) { PrototypeClasses.Clear(); }
+        }
+
+        /// <summary>
+        /// Registers the seven live-verified Dark Fog prototype overrides and returns the number registered.
+        /// Source: the real game's LDB.enemies capture in LogOutput.log on DSP 0.10.35.29642, where 31 total
+        /// enemy prototypes were loaded. Boss: 8101 (中枢核心 / Central Core), 8120 (行星基地 / Planetary Base).
+        /// Elite: 8111 (日蚀要塞 / Eclipse Fortress), 8112 (巨鲸 / Leviathan), 8116 (中继站 / Relay Station),
+        /// 8119 (火种 / Seed), 8130 (守卫者 / Guardian). The table stays empty until a caller invokes this method,
+        /// so pure Core tests of the conservative default remain unchanged.
+        /// </summary>
+        public static int RegisterDefaultVerifiedDsp01035Prototypes()
+        {
+            RegisterPrototypeClass(8101, EnemyClass.Boss);
+            RegisterPrototypeClass(8120, EnemyClass.Boss);
+            RegisterPrototypeClass(8111, EnemyClass.Elite);
+            RegisterPrototypeClass(8112, EnemyClass.Elite);
+            RegisterPrototypeClass(8116, EnemyClass.Elite);
+            RegisterPrototypeClass(8119, EnemyClass.Elite);
+            RegisterPrototypeClass(8130, EnemyClass.Elite);
+            return 7;
         }
 
         /// <summary>

@@ -1,0 +1,9 @@
+{
+  "name": "Atelier_Icarus",
+  "version_number": "0.7.0",
+  "website_url": "",
+  "description": "Atelier-Icarus (v0.7.0 PROTOTYPE-ALPHA): Alchemy Workshop, Calibration Station, 5-slot Equipment & 4-branch Native Talent Tree for Dyson Sphere Program.",
+  "dependencies": [
+    "xiaoye97-BepInEx-5.4.17"
+  ]
+}

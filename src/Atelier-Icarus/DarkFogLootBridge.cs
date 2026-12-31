@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using System.Text;
 using AtelierIcarus.Core;
 
 namespace AtelierIcarus
@@ -24,6 +26,94 @@ namespace AtelierIcarus
     public static class DarkFogLootBridge
     {
         private static long _lastPendingRetryTick = -1;
+        private static bool _enemyPrototypesLogged;
+
+        /// <summary>
+        /// One-shot diagnostic for Wave C loot mapping: dumps every loaded enemy prototype as
+        /// id:name:isSpace:combatModuleId so real DSP 0.10.35 + DSPMutators enemy IDs can be read from LogOutput.log.
+        /// CombatModuleID is not a vanilla EnemyProto field; it is read via reflection so both vanilla and modded protos work.
+        /// </summary>
+        public static void LogEnemyPrototypes()
+        {
+            if (_enemyPrototypesLogged) return;
+            _enemyPrototypesLogged = true;
+            try
+            {
+                EnemyProto[] protos = LDB.enemies == null ? null : LDB.enemies.dataArray;
+                if (protos == null)
+                {
+                    AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [DarkFogLoot] enemyProtos count=0 list=");
+                    return;
+                }
+                var sb = new StringBuilder();
+                int count = 0;
+                for (int i = 0; i < protos.Length; i++)
+                {
+                    EnemyProto proto = protos[i];
+                    if (proto == null) continue;
+                    if (count > 0) sb.Append(',');
+                    sb.Append(proto.ID).Append(':').Append(SanitizeEnemyName(proto.Name)).Append(':')
+                        .Append(proto.IsSpace ? "1" : "0").Append(':').Append(CombatModuleIdOf(proto));
+                    count++;
+                }
+                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [DarkFogLoot] enemyProtos count=" + count + " list=" + sb);
+            }
+            catch (Exception ex)
+            {
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [DarkFogLoot] enemyProtoLog failed: " + ex);
+            }
+        }
+
+        private static string SanitizeEnemyName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "-";
+            return name.Replace(',', '_').Replace(':', '_').Replace('\n', ' ').Replace('\r', ' ');
+        }
+
+        private static string CombatModuleIdOf(EnemyProto proto)
+        {
+            object value = TryReadCombatModuleMember(proto);
+            if (value == null)
+            {
+                // EnemyProto.PrefabDesc is not a compile-time accessible member, so read it reflectively;
+                // DSPMutators may hang the combat module on the prefab desc instead of the proto.
+                object prefab = TryReadMember(proto, "PrefabDesc");
+                if (prefab != null) value = TryReadCombatModuleMember(prefab);
+            }
+            return value == null ? "-1" : value.ToString();
+        }
+
+        private static object TryReadCombatModuleMember(object target)
+        {
+            object value = TryReadMember(target, "CombatModuleID");
+            return value ?? TryReadMember(target, "CombatModuleId");
+        }
+
+        private static object TryReadMember(object target, string name)
+        {
+            if (target == null) return null;
+            try
+            {
+                Type type = target.GetType();
+                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                FieldInfo field = type.GetField(name, flags);
+                if (field != null) return field.GetValue(target);
+                PropertyInfo property = type.GetProperty(name, flags);
+                if (property != null && property.CanRead) return property.GetValue(target, null);
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// Registers the seven live-verified DSP 0.10.35.29642 LDB.enemies prototype classes (boss 8101/8120,
+        /// elite 8111/8112/8116/8119/8130) and logs the result once from DataPostLoad.
+        /// </summary>
+        public static void InitializeVerifiedPrototypes()
+        {
+            int count = DarkFogKillPolicy.RegisterDefaultVerifiedDsp01035Prototypes();
+            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [DarkFogLoot] verifiedProtos registered=" + count + " boss=8101,8120 elite=8111,8112,8116,8119,8130");
+        }
 
         public static void Update()
         {

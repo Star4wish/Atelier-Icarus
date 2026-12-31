@@ -74,7 +74,7 @@ namespace AtelierIcarus.Core
     }
 
     /// <summary>A-stage alchemy workshop recipe catalog (engineering drafts). The 28 voucher outputs mirror the fixed key roster without touching
-    /// B-stage manufacturing data. Three representative base intermediate/catalyst drafts have unregistered product keys; see NoteZh.</summary>
+    /// B-stage manufacturing data. Three representative base intermediate/catalyst drafts now target registered holdable MOD items; their numeric values remain drafts; see NoteZh.</summary>
     public static class AlchemyRecipeCatalog
     {
         public const string DraftNumberNoteZh = "工程草稿：周期/功率/槽位/触媒加成为可调过渡值，非定稿。";
@@ -174,7 +174,7 @@ namespace AtelierIcarus.Core
 
         private static void AddBaseDrafts(List<AlchemyRecipe> list)
         {
-            const string unregistered = "产物键目前仅为本目录工程草稿，尚未登记为原版或MOD可持有物品；不得视为已完成游戏内物品接线。";
+            const string unregistered = "产物已登记为MOD可持有物品（alchemy.base.*），但本配方仍为A阶段工程草稿，周期/功率/槽位等数值未定稿。";
             list.Add(new AlchemyRecipe("base-a.neutralizer", "alchemy.base.neutralizer", "中和剂（草稿）", AlchemyRecipeCategory.BaseIntermediate,
                 HintedBoard(0, 0, (int)ElementCode.Fire, 2, 2, (int)ElementCode.Wind), 2, 30, 150, 0, 100, null, false, false, false,
                 DraftNumberNoteZh + "基础中间物草稿。" + unregistered));

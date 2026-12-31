@@ -131,8 +131,8 @@ namespace AtelierIcarus
                     buttonRect.anchorMin = new Vector2(1f, 1f);
                     buttonRect.anchorMax = new Vector2(1f, 1f);
                     buttonRect.pivot = new Vector2(1f, 1f);
-                    buttonRect.anchoredPosition = new Vector2(-10f, -8f);
-                    buttonRect.sizeDelta = new Vector2(104f, 30f);
+                    buttonRect.anchoredPosition = new Vector2(-108f, -14f);
+                    buttonRect.sizeDelta = new Vector2(88f, 26f);
                 }
                 button.transform.SetAsLastSibling();
                 LogInfo("mecha-window button injected");

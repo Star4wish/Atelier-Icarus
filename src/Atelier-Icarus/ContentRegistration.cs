@@ -40,14 +40,14 @@ namespace AtelierIcarus
     }
 
     /// <summary>
-    /// Content slice (v0.3.0-alpha): 238 fixed ordinary items:
+    /// Content slice (v0.3.0-alpha): 241 fixed ordinary items:
     /// 8 dark-fog carriers + essence, 6 calibration data, 5 uncalibrated modules, 10 intermediate assembly frames/cores,
-    /// 180 gear variants and 28 key items. Equipment assembly recipes live in RecipeRegistration; calibration station,
-    /// tech tree UI and player-side Harmony patches are later implementation slices.
+    /// 180 gear variants, 28 key items and 3 A-stage alchemy.base.* intermediates. Equipment assembly recipes live in
+    /// RecipeRegistration; calibration station, tech tree UI and player-side Harmony patches are later implementation slices.
     /// </summary>
     public static class AtelierContentCatalog
     {
-        public const int ExpectedItemCount = 238;
+        public const int ExpectedItemCount = 241;
         public static int EmbeddedIconCount { get { return typeof(AtelierContentCatalog).Assembly.GetManifestResourceNames().Count(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)); } }
         public static int RegisteredFinalIconCount { get; private set; }
         // One shared tab. DSPCore's item picker grows columns dynamically; 30 columns x 8 rows = 240 slots.
@@ -94,7 +94,27 @@ namespace AtelierIcarus
             AddMaterials(list);
             AddGear(list);
             AddKeys(list);
+            AddBaseAlchemyItems(list);
             return list;
+        }
+
+        // Appended after AddKeys so the first 238 item indices and their grid rows stay untouched.
+        // These three A-stage alchemy intermediates are registered as holdable MOD items on the unified tab.
+        private static void AddBaseAlchemyItems(List<AtelierItemSpec> list)
+        {
+            var p = AtelierContentPage.Materials;
+            Add(list, p, "alchemy.base.neutralizer", "中和剂", "Neutralizer",
+                "A阶段炼金基础中间物，在炼金工坊的调合工作台使用。可由炼金配方产出，也可作为后续炼金配方的原料。",
+                "A basic A-stage alchemy intermediate used at the Atelier workshop bench. Produced by alchemy recipes and consumed as an ingredient by later alchemy recipes.",
+                "base_neutralizer.png");
+            Add(list, p, "alchemy.base.essence", "五色精华", "Five-Element Essence",
+                "A阶段元素炼金精华中间物，在炼金工坊的调合工作台使用。可由炼金配方产出，也可作为后续炼金配方的原料。",
+                "An A-stage elemental alchemy essence intermediate used at the Atelier workshop bench. Produced by alchemy recipes and consumed as an ingredient by later alchemy recipes.",
+                "base_five_element_essence.png");
+            Add(list, p, "alchemy.base.tuning-catalyst", "调律催化剂", "Tuning Catalyst",
+                "A阶段炼金触媒，在炼金工坊调合工作台开启触媒加成时消耗1件。",
+                "An A-stage alchemy catalyst. Consumes one unit each time the catalyst bonus is activated at the Atelier workshop bench.",
+                "base_tuning_catalyst.png");
         }
 
         private static void AddMaterials(List<AtelierItemSpec> list)
@@ -308,16 +328,20 @@ namespace AtelierIcarus
                 for (int i = 0; i < Items.Count; i++)
                 {
                     var item = Items[i];
+                    // The three alchemy.base.* items (indices 238..240) go to row 9, so CalibrationStation (row 8 col 29)
+                    // and AlchemyWorkshop (row 8 col 30) keep their reserved cells with zero collision.
+                    int row = i < 238 ? (i / ColumnsPerPage + 1) : 9;
+                    int col = i < 238 ? (i % ColumnsPerPage + 1) : (i - 238 + 1);
                     data.CreateItem(item.Id, EItemType.Material, item.StackSize, AtelierIconPaths.ItemPath(item.IconResource), AtelierIconPaths.ItemIconTag, 0)
                         .Name(item.NameKey)
                         .Description(item.DescriptionKey)
-                        .Grid(unifiedTab, row: i / ColumnsPerPage + 1, index: i % ColumnsPerPage + 1)
+                        .Grid(unifiedTab, row: row, index: col)
                         .UnlockAlways();
                 }
                 AtelierCalibrationStationRegistration.RegisterData(data, unifiedTab);
                 AtelierAlchemyWorkshopRegistration.RegisterData(data, unifiedTab);
                 AtelierRecipeCatalog.RegisterData(data, unifiedTab);
-            }, options: o => o.Purpose = "Atelier-Icarus unified tab: 238 ordinary items (30x8 dynamic picker grid) + 15 equipment assembly recipes on one shared TabSlot");
+            }, options: o => o.Purpose = "Atelier-Icarus unified tab: 241 ordinary items (30x8 dynamic picker grid + row 9 alchemy base items) + 15 equipment assembly recipes on one shared TabSlot");
             RegisteredItemCount = Items.Count;
         }
     }

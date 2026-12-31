@@ -80,6 +80,11 @@ namespace AtelierIcarus
                 prefab.lodMaterials = new Material[4][] { mats, null, null, null };
                 prefab.lodBlueprintMaterials = new Material[4][] { mats, null, null, null };
                 prefab.lodVertas = new VertaBuffer[4];
+                prefab.mesh = dspm.Mesh;
+                prefab.meshes = new Mesh[] { dspm.Mesh };
+                prefab.materials = (Material[])mats.Clone();
+                prefab.lodDistances = new float[] { 300f, 300f, 300f, 300f };
+                prefab.lodSubmeshIgnores = new bool[4][] { new bool[submeshCount], null, null, null };
                 prefab.cullingHeight = Mathf.Max(2.5f, dspm.Bounds.size.y * 1.15f);
                 float roughWidth = Mathf.Max(dspm.Bounds.size.x, dspm.Bounds.size.z);
                 prefab.roughWidth = roughWidth;
@@ -178,7 +183,12 @@ namespace AtelierIcarus
             if (mat.HasProperty("_EmissionSwitch")) mat.SetFloat("_EmissionSwitch", emission != null ? 1f : 0f);
             if (mat.HasProperty("_EmissionMultiplier")) mat.SetFloat("_EmissionMultiplier", emission != null ? 1.8f : 1f);
             if (emission != null && mat.HasProperty("_EmissionMask")) mat.SetColor("_EmissionMask", Color.white);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission != null ? new Color(1.6f, 1.6f, 1.6f, 1f) : Color.black);
+            mat.DisableKeyword("ENABLE_VERTA");
             mat.EnableKeyword("_ENABLE_VFINST");
+            if (emission != null) mat.EnableKeyword("_EMISSION");
+            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [DspmModelLoader] mat=" + name + ";shader=" + (mat.shader != null ? mat.shader.name : "null") + ";hasColor=" + mat.HasProperty("_Color") + ";hasEmColor=" + mat.HasProperty("_EmissionColor") + ";hasEmSwitch=" + mat.HasProperty("_EmissionSwitch") + ";hasEmTex=" + mat.HasProperty("_EmissionTex") + ";hasNormal=" + mat.HasProperty("_NormalTex") + ";hasMs=" + mat.HasProperty("_MS_Tex"));
             return mat;
         }
 
@@ -221,8 +231,35 @@ namespace AtelierIcarus
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Trilinear;
             tex.anisoLevel = 4;
+            if (name == "normal") { FixNormalForDsp(tex); return tex; }
+            if (name == "ms") { FixMsForDsp(tex); return tex; }
             tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
             return tex;
+        }
+
+        /// <summary>
+        /// Unity DX11 UnpackNormal reads A as X and G as Y. The source normal textures carry
+        /// R=X, G=Y, B=Z, A=1, so copy X into A while keeping R/G/B intact: AG, RG and RGB
+        /// unpacking paths then all agree.
+        /// </summary>
+        private static void FixNormalForDsp(Texture2D tex)
+        {
+            Color32[] px = tex.GetPixels32();
+            for (int i = 0; i < px.Length; i++) px[i].a = px[i].r;
+            tex.SetPixels32(px);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+        }
+
+        /// <summary>
+        /// _MS_Tex layout is R = Metallic, A = Smoothness; the source PNGs leave G/B as stray
+        /// 247 values, so zero G and B while keeping R and A.
+        /// </summary>
+        private static void FixMsForDsp(Texture2D tex)
+        {
+            Color32[] px = tex.GetPixels32();
+            for (int i = 0; i < px.Length; i++) { px[i].g = 0; px[i].b = 0; }
+            tex.SetPixels32(px);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
         }
 
         private static Stream EmbeddedStream(string resourceName)

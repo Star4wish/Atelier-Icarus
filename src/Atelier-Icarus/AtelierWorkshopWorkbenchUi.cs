@@ -150,15 +150,15 @@ namespace AtelierIcarus
         {
             _cellButtons = new UIButton[BoardSize, BoardSize];
             RectTransform root = GetComponent<RectTransform>();
-            root.sizeDelta = new Vector2(WindowWidth, WindowHeight);
+            root.sizeDelta = new Vector2(1060f, 760f);
             LayoutGrid inventoryView = BuildInventoryViewLayout();
             LayoutGrid workbenchView = BuildWorkbenchViewLayout();
             inventoryView.OnBuilt(rt => { _inventoryViewRoot = rt.gameObject; });
             workbenchView.OnBuilt(rt => { _workbenchViewRoot = rt.gameObject; });
             LayoutGrid layout = GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(80f), GridDsl.Px(38f), GridDsl.Fr(1f), GridDsl.Px(50f) },
+                rows: new LayoutTrack[] { GridDsl.Px(68f), GridDsl.Px(34f), GridDsl.Fr(1f), GridDsl.Px(44f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f) },
-                rowGap: 8f,
+                rowGap: 6f,
                 children: new LayoutNode[]
                 {
                     BuildHeaderLayout(),
@@ -191,7 +191,7 @@ namespace AtelierIcarus
         private LayoutGrid BuildTabsLayout()
         {
             return GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(38f) },
+                rows: new LayoutTrack[] { GridDsl.Px(34f) },
                 cols: new LayoutTrack[] { GridDsl.Px(220f), GridDsl.Px(220f), GridDsl.Fr(1f) },
                 columnGap: 8f,
                 children: new LayoutNode[]
@@ -283,9 +283,9 @@ namespace AtelierIcarus
                 });
             LayoutGrid actions = BuildActionBar();
             return GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(232f), GridDsl.Fr(1f), GridDsl.Px(124f) },
+                rows: new LayoutTrack[] { GridDsl.Px(246f), GridDsl.Fr(1f), GridDsl.Px(104f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f) },
-                rowGap: 8f,
+                rowGap: 6f,
                 children: new LayoutNode[]
                 {
                     top.At(0, 0),
@@ -312,7 +312,7 @@ namespace AtelierIcarus
                         _recipeList = Ui.PagedList<AlchemyRecipe>(cell, 0f, 0f, width, height,
                             keySelector: r => r.RecipeKey,
                             bind: BindRecipeSlot,
-                            configure: o => { o.ObjectName = "workshop-recipe-paged"; o.PageSize = 3; o.EmptyText = "没有炼金配方"; });
+                            configure: o => { o.ObjectName = "workshop-recipe-paged"; o.PageSize = 2; o.EmptyText = "没有炼金配方"; });
                         _recipeList.Source = CurrentRecipes;
                         _recipeList.RefreshInterval = 0.5f;
                     }).At(2, 0).Name("workshop-recipe-list")
@@ -337,7 +337,7 @@ namespace AtelierIcarus
                         _materialList = Ui.PagedList<AlchemyStack>(cell, 0f, 0f, width, height,
                             keySelector: s => StackKey(s),
                             bind: BindMaterialSlot,
-                            configure: o => { o.ObjectName = "workshop-material-paged"; o.PageSize = 3; o.EmptyText = "没有可用的炼金材料"; });
+                            configure: o => { o.ObjectName = "workshop-material-paged"; o.PageSize = 2; o.EmptyText = "没有可用的炼金材料"; });
                         _materialList.Source = CurrentMaterialStacks;
                         _materialList.RefreshInterval = 0.5f;
                     }).At(2, 0).Name("workshop-material-list")
@@ -382,7 +382,7 @@ namespace AtelierIcarus
             _traitButtons = new UIButton[defs.Length];
             int rows = Math.Max(1, (defs.Length + 3) / 4);
             var rowTracks = new LayoutTrack[rows];
-            for (int i = 0; i < rows; i++) rowTracks[i] = GridDsl.Px(26f);
+            for (int i = 0; i < rows; i++) rowTracks[i] = GridDsl.Fr(1f);
             var colTracks = new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) };
             var buttons = new List<LayoutNode>(defs.Length);
             for (int i = 0; i < defs.Length; i++)
@@ -395,11 +395,11 @@ namespace AtelierIcarus
             LayoutGrid traitGrid = GridDsl.Grid(
                 rows: rowTracks,
                 cols: colTracks,
-                rowGap: 4f,
+                rowGap: 3f,
                 columnGap: 4f,
                 children: buttons.ToArray());
             return GridDsl.ContentCard(
-                rows: new LayoutTrack[] { GridDsl.Px(20f), GridDsl.Px(18f), GridDsl.Fr(1f) },
+                rows: new LayoutTrack[] { GridDsl.Px(18f), GridDsl.Px(16f), GridDsl.Fr(1f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f) },
                 rowGap: 2f,
                 children: new LayoutNode[]
@@ -428,9 +428,9 @@ namespace AtelierIcarus
         private LayoutGrid BuildActionBar()
         {
             return GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Px(36f), GridDsl.Px(36f), GridDsl.Px(36f) },
+                rows: new LayoutTrack[] { GridDsl.Px(30f), GridDsl.Px(30f), GridDsl.Px(30f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) },
-                rowGap: 6f,
+                rowGap: 5f,
                 columnGap: 6f,
                 children: new LayoutNode[]
                 {
@@ -616,6 +616,7 @@ namespace AtelierIcarus
                 Panel = recipe.Panel,
                 CatalystActive = _catalyst,
                 CatalystTableBonus = recipe.CatalystBonus,
+                CatalystItemId = _catalyst && recipe.CatalystBonus > 0 ? "alchemy.base.tuning-catalyst" : string.Empty,
                 Talents = talents,
                 QualityCap = AtelierNativeTalentSnapshot.QualityCap,
                 BaseStackCap = recipe.BaseStackCap,
@@ -1383,6 +1384,8 @@ namespace AtelierIcarus
                 case "no_workshop": return "工坊建筑不存在";
             }
             if (error.StartsWith("insufficient_inventory:", StringComparison.Ordinal)) return "自管库存不足，或材料品质/特性与放置时不一致";
+            if (error.StartsWith("insufficient_catalyst:", StringComparison.Ordinal))
+                return "缺少调律催化剂（" + error.Substring("insufficient_catalyst:".Length) + "）";
             if (error.StartsWith("selected_trait_not_in_used_materials:", StringComparison.Ordinal)) return "所选特性不在当前存活材料中：" + error.Substring("selected_trait_not_in_used_materials:".Length);
             if (error.StartsWith("missing_fixed_input:", StringComparison.Ordinal))
             {

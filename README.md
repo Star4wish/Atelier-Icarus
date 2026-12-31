@@ -2,7 +2,7 @@
 
 《戴森球计划》玩家侧炼金/装备/天赋整合 MOD 开发工程。目标运行时为 **BepInEx 5.4.17 + DSPCore 0.3.0**，不使用 CommonAPI/LDBTool 业务接口。
 
-> **当前状态：v0.7.0 PROTOTYPE-ALPHA（2026-12-30；仍非完整可玩版）。** 最新基线为 **Core 989 通过 / 0 失败**、**Release 0 警告 / 0 错误**（部署 SHA256 与 Release 一致）；最新部署 SHA256：`Atelier-Icarus.dll` `23E0B7B12FCE05E46A788FE686C435C545F09B3F99682BC1B93F40C9EF581A2F`（`4,179,968` B）、`Atelier-Icarus.Core.dll` `A5E996D08F0BC95E6E7CDD754F322FD8F666B4A275A7085C0A91D4114F6D5FA6`（`175,616` B）。已在真实 `DSPGAME.exe`（DSP `0.10.35.29642` + `DSPCore 0.3.0`）完成：黑雾新档 `test_ai_v1` 冷启动与 `COMPATIBLE 221/221`、5 项实机缺陷修复、`CalibrationStationLiveSelfTest` 实机闭环（TESTMD）、升级科技页重排并放出驱动引擎 `2901..2906`（**99 项隐藏 / 101 项保留（含驱动引擎 `2901..2906`）/ 323 可见节点 0 重叠**，截图 [驱动引擎放出复验](docs/verify_20261230_upgrade_page_drive_engine.png)）、仿《苏菲2》炼金缶 3D 模型实机应用（`calibration_cauldron.dspm`，10,459 顶点 / 16,304 三角形，截图 [3D 验收 a](docs/verify_20261230_cauldron_3d_a.png)、[3D 验收 b](docs/verify_20261230_cauldron_3d_b.png)，结论 `PASS（TESTMD 实体 29 成功应用 calibration_cauldron.dspm，10,459 顶点 / 16,304 三角形 / 包围盒 2.09×2.64×2.053，无反面剔除、无穿模、0 Error/Exception；TESTMD 三文件时间戳/大小/SHA256 零改写；配置已全部恢复）`）。剩余未完成项（工坊工作台棋盘点击验收、炼金工坊 #9905 建模、实战黑雾掉落/受击等）见完整开发文档 §6 六大类差距清单。
+> **当前状态：v0.7.0 PROTOTYPE-ALPHA（2027-01-01 Waves A–C 实机验收收官；仍非完整终稿版）。** 最新基线为 **Core 1034 通过 / 0 失败**、**Release 0 警告 / 0 错误**（部署 SHA256 与 Release 完全一致）：`Atelier-Icarus.dll` `0394C03629D4C04E60FB85ECDDF51587E926E21439F7129875E963B7F37731CE`（`5,655,040` B）、`Atelier-Icarus.Core.dll` `65E8D1A8176602F0C156BBD347C28B94E7C2333F95EE9CB5542B3C819591BB5D`（`194,560` B）。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,437,709` B，SHA256 `9D503DC5564C67E54C430FD0F1366972801FDC4301385D853AA34A295109D18C`。已在真实 `DSPGAME.exe`（DSP `0.10.35.29642` + `DSPCore 0.3.0`）完成：双 3D 建筑模型（`calibration_cauldron` 与 `alchemy_workshop`）及着色器光照/法线/MS 修复、5 张 Seedream 5.5 专属图标、`items=241/241`（含 `alchemy.base.*` 实机原型核验 `9766`/`11415`/`11386`）、真实触媒消耗、39 个战斗关键天赋机制（`CombatKeyTest` PASS）、7 项实测 `LDB.enemies` 精英/Boss 映射、`LootBackendTest` / `TalentMilestoneTest` / `AlchemyWorkshopUiSelfTest` 全绿及工作台真实点击手动调合验收，并完成 `TESTMD` 零污染回归。剩余未完成项见完整开发文档 §6。
 
 ## 先读这些
 
@@ -24,11 +24,12 @@
 | 路径 | 内容 |
 |---|---|
 | `src/Atelier-Icarus.Core/` | 无Unity依赖的纯规则：`Alchemy`、`TraitsAndQuality`、`Equipment`（含校准/定向/装配）、`Talents`、`Loot` |
-| `src/Atelier-Icarus/` | BepInEx插件、DSPCore内容注册、校准台组件、AIC2持久化、Interop后端、嵌入图标与 `Assets/Models`（炼金缶 `.dspm` + 贴图） |
-| `tests/Atelier-Icarus.Core.Tests/` | 纯逻辑离线回归（当前989通过/0失败；2026-12-30） |
-| `assets/` | Seedream原画、最终PNG、联系表、映射与批次证据 |
+| `src/Atelier-Icarus/` | BepInEx插件、DSPCore内容注册、校准台/炼金工坊组件、AIC2持久化、战斗关键天赋桥接、嵌入图标与 `Assets/Models`（炼金缶 & 炼金工坊 `.dspm` + 贴图） |
+| `tests/Atelier-Icarus.Core.Tests/` | 纯逻辑离线回归（当前1034通过/0失败；2027-01-01 Wave C） |
+| `assets/` | Seedream 5.5 原画、最终PNG、联系表、映射与批次证据 |
+| `thunderstore/` | Thunderstore/r2modman 发布元数据（`manifest.json`、`README.md`、`CHANGELOG.md`、`icon.png`） |
 | `docs/` | 按子系统/轮次的真实证据、失败更正、设计与验收边界 |
-| `tools/` | `build-and-test.ps1`、`deploy.ps1`、`build_calibration_cauldron.py`、图标生成/校验脚本 |
+| `tools/` | `build-and-test.ps1`、`deploy.ps1`、`pack-thunderstore.ps1`、`build_calibration_cauldron.py`、`build_alchemy_workshop_model.py`、图标生成/校验脚本 |
 
 ## 构建
 

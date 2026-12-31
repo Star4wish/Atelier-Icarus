@@ -283,7 +283,7 @@ namespace AtelierIcarus
         public const string DescriptionKey = "ateliericarus.workshop.desc";
         public const string RecipeNameKey = "ateliericarus.recipe.build.alchemy_workshop.name";
         public const string RecipeDescriptionKey = "ateliericarus.recipe.build.alchemy_workshop.desc";
-        private const string IconResource = "AtelierIcarus.Icon.tab.png";
+        private const string IconResource = "AtelierIcarus.Icon.building_alchemy_workshop.png";
         public static int BuildingItemId { get; private set; }
         public static int RecipeRuntimeId { get; private set; }
         public static string RuntimeSummary { get; private set; } = "not-resolved";
@@ -293,9 +293,9 @@ namespace AtelierIcarus
             mod.Localization.SetText(NameKey, "zh-CN", "炼金工坊"); mod.Localization.SetText(NameKey, "en-US", "Atelier");
             mod.Localization.SetText(DescriptionKey, "zh-CN", "炼金工坊原型建筑：每建筑独立自管库存、自动方案与TW04进度随组件存档；真实供电与自动复放需原生TWK01。检查可打开双视图：库存存取/导入旧库存/停止自动；调合工作台可选A阶段草稿配方与材料，在3×3棋盘放置、旋转、镜像、撤销、清空，使用TK01/TK02/TK03、特性与触媒并实时预览，执行手动调合或保存自动方案。配方周期/功率/触媒与材料片形为工程草稿；B阶段原版制造台配方未改动。");
             mod.Localization.SetText(DescriptionKey, "en-US", "Prototype Atelier building: per-building self-managed inventory, saved auto scheme and TW04 progress persist in the component; real power draw and per-tick explicit scheme replay require native TWK01. Inspect it for two switchable views: inventory/transfer/legacy import/stop auto, or the alchemy workbench with A-stage draft recipes and materials, a 3x3 placement board (rotate, mirror, undo, clear), TK01/TK02/TK03, trait and catalyst controls, live dry-run preview, manual synthesis and saved auto-scheme arming. Recipe cycle/power/catalyst values and material piece shapes are engineering drafts; B-stage native manufacturing recipes are unchanged.");
-            mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金工坊（原型）"); mod.Localization.SetText(RecipeNameKey, "en-US", "Build Atelier (Prototype)");
-            mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一座炼金工坊原型建筑：铁块×12、电路板×4、玻璃×4，耗时12秒。过渡原型成本，非定稿。");
-            mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one prototype Atelier from iron ingot 12, circuit board 4 and glass 4 in 12s. Transitional prototype cost, not final.");
+            mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金工坊"); mod.Localization.SetText(RecipeNameKey, "en-US", "Build Atelier");
+            mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一座炼金工坊：钢材×6、电路板×6、玻璃×6、棱镜×4，耗时6秒。");
+            mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one Atelier from steel 6, circuit board 6, glass 6 and prism 4 in 6s.");
             mod.Localization.SetText("ateliericarus.ui.close", "zh-CN", "关闭"); mod.Localization.SetText("ateliericarus.ui.close", "en-US", "Close");
             mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "zh-CN", "存入雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "en-US", "Deposit Fog Cores");
             mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "zh-CN", "取出雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "en-US", "Withdraw Fog Cores");
@@ -329,13 +329,20 @@ namespace AtelierIcarus
                 .Grid(sharedTab, row: 8, index: 30)
                 .Icon(AtelierIconPaths.ItemPath(IconResource))
                 .BuildBar(category: 4, row: 5, index: 10)
-                .UnlockAlways();
+                .UnlockAlways()
+                .ConfigurePrefab(prefab =>
+                {
+                    prefab.isPowerConsumer = true;
+                    prefab.workEnergyPerTick = 500L;
+                    prefab.idleEnergyPerTick = 80L;
+                    AtelierDspmModelLoader.TryApplyBuildingModel(prefab, "alchemy_workshop");
+                });
             AtelierRecipeCatalog.ValidateLayout();
             data.CreateRecipe(
                     new ProtoStableId(RecipeStableKey),
                     ERecipeType.Assemble,
-                    12.0,
-                    new[] { new ItemAmount(1101, 12), new ItemAmount(1301, 4), new ItemAmount(1110, 4) },
+                    6.0,
+                    new[] { new ItemAmount(1103, 6), new ItemAmount(1301, 6), new ItemAmount(1110, 6), new ItemAmount(1111, 4) },
                     new[] { new ItemAmount(BuildingStableKey, 1) })
                 .Name(RecipeNameKey)
                 .Handcraft(true)
@@ -358,7 +365,7 @@ namespace AtelierIcarus
                 int tabValue = AtelierRecipeCatalog.BoundRecipeTabSlot == null ? -1 : AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value;
                 int expected = tabValue * 1000 + AtelierRecipeCatalog.WorkshopRecipeRow * 100 + AtelierRecipeCatalog.WorkshopRecipeColumn;
                 if (recipeProto.GridIndex != expected) throw new InvalidOperationException("Alchemy workshop recipe GridIndex mismatch actual=" + recipeProto.GridIndex + " expected=" + expected);
-                if (recipeProto.TimeSpend != 720) throw new InvalidOperationException("Alchemy workshop recipe TimeSpend mismatch actual=" + recipeProto.TimeSpend + " expected=720");
+                if (recipeProto.TimeSpend != 360) throw new InvalidOperationException("Alchemy workshop recipe TimeSpend mismatch actual=" + recipeProto.TimeSpend + " expected=360");
                 gridInfo = recipeProto.ID + "@" + recipeProto.GridIndex + "(expected " + expected + ")";
             }
             RuntimeSummary = "workshopBuildingId=" + buildingId + ";component=" + ComponentId + ";recipe=" + gridInfo + ";ui=inventoryAndWorkbench;auto=explicitSchemeOnly";
