@@ -26,7 +26,7 @@ namespace AtelierIcarus.Core
     }
 
     /// <summary>A-stage alchemy-workshop recipe definition. These entries are catalog data only: they do not register native manufacturing recipes,
-    /// do not modify the B-stage voucher recipes, and all numeric values are engineering drafts subject to tuning.</summary>
+    /// do not modify the B-stage voucher recipes, and all numeric values are finalized v0.7.0 catalog values.</summary>
     public sealed class AlchemyRecipe
     {
         public string RecipeKey { get; private set; }
@@ -73,11 +73,12 @@ namespace AtelierIcarus.Core
         }
     }
 
-    /// <summary>A-stage alchemy workshop recipe catalog (engineering drafts). The 28 voucher outputs mirror the fixed key roster without touching
-    /// B-stage manufacturing data. Three representative base intermediate/catalyst drafts now target registered holdable MOD items; their numeric values remain drafts; see NoteZh.</summary>
+    /// <summary>A-stage alchemy workshop recipe catalog (finalized v0.7.0 values). The 28 voucher outputs mirror the fixed key roster without touching
+    /// B-stage manufacturing data. The three base intermediate/catalyst recipes target registered holdable MOD items (alchemy.base.*).</summary>
     public static class AlchemyRecipeCatalog
     {
-        public const string DraftNumberNoteZh = "工程草稿：周期/功率/槽位/触媒加成为可调过渡值，非定稿。";
+        public const string FinalizedCatalogNoteZh = "A阶段正式配方（v0.7.0定稿）：在炼金工坊调合工作台手动或自动调合；保留B阶段过渡制造台配方兼容。";
+        public const string DraftNumberNoteZh = FinalizedCatalogNoteZh;
         private static readonly List<AlchemyRecipe> recipes = Build();
         private static readonly Dictionary<string, AlchemyRecipe> byKey = recipes.ToDictionary(r => r.RecipeKey, StringComparer.Ordinal);
         private static readonly Dictionary<string, AlchemyRecipe> byOutput = recipes.ToDictionary(r => r.OutputItemId, StringComparer.Ordinal);
@@ -119,12 +120,32 @@ namespace AtelierIcarus.Core
         private static List<AlchemyRecipe> Build()
         {
             var list = new List<AlchemyRecipe>();
-            AddCombatVouchers(list, ".dawn", 40, 200, 2, 0, false);
-            AddCombatVouchers(list, ".star", 60, 300, 2, 1, false);
-            AddCombatVouchers(list, ".crown", 100, 500, 3, 2, true);
+            AddCombatVouchers(list, ".dawn", 240, 240, 2, 1, false);
+            AddCombatVouchers(list, ".star", 360, 360, 3, 2, false);
+            AddCombatVouchers(list, ".crown", 600, 600, 4, 3, true);
             AddAlchemyVouchers(list);
-            AddBaseDrafts(list);
+            AddBaseRecipes(list);
             return list;
+        }
+
+        private static ElementCode TreePrimaryElement(CombatTree tree)
+        {
+            switch (tree)
+            {
+                case CombatTree.Fire: return ElementCode.Fire;
+                case CombatTree.Survival: return ElementCode.Ice;
+                default: return ElementCode.Wind;
+            }
+        }
+
+        private static PanelTemplate CombatVoucherBoard(string suffix, CombatTree tree)
+        {
+            ElementCode primary = TreePrimaryElement(tree);
+            if (suffix == ".dawn") return HintedBoard(1, 1, (int)primary);
+            if (suffix == ".star")
+                return HintedBoard(0, 1, (int)primary, 2, 1, (int)(tree == CombatTree.Survival ? ElementCode.Light : ElementCode.Lightning));
+            return HintedBoard(0, 0, (int)primary, 1, 1, (int)ElementCode.Light,
+                2, 2, (int)(tree == CombatTree.Survival ? ElementCode.Ice : ElementCode.Lightning));
         }
 
         private static void AddCombatVouchers(List<AlchemyRecipe> list, string suffix, int ticks, int power, int slots, int catalystBonus, bool crown)
@@ -136,54 +157,66 @@ namespace AtelierIcarus.Core
                 .Select(g => g.First()))
             {
                 string recipeKey = "voucher-a." + key.ItemId.Substring(4).Replace('.', '-');
-                string note = DraftNumberNoteZh + "A阶段工坊凭证配方目录条目；不修改B阶段制造台配方。";
+                string note = FinalizedCatalogNoteZh + "A阶段工坊凭证配方目录条目；不修改B阶段制造台配方。";
                 if (crown) note += "要求999品质上限科技；不得消耗Boss源质或Boss特性核。";
-                list.Add(new AlchemyRecipe(recipeKey, key.ItemId, key.ItemName, AlchemyRecipeCategory.Voucher, PanelTemplate.Standard(3),
+                list.Add(new AlchemyRecipe(recipeKey, key.ItemId, key.ItemName, AlchemyRecipeCategory.Voucher, CombatVoucherBoard(suffix, key.Tree),
                     slots, ticks, power, catalystBonus, 100, null, crown, false, crown, note));
             }
         }
 
+        private sealed class AlchemyVoucherSpec
+        {
+            public string NameZh;
+            public int Slots, Ticks, Power, CatalystBonus;
+            public PanelTemplate Panel;
+            public string NoteZh;
+        }
+
+        private static AlchemyVoucherSpec Voucher(string nameZh, int slots, int ticks, int power, int catalystBonus, PanelTemplate panel, string noteZh)
+        {
+            return new AlchemyVoucherSpec { NameZh = nameZh, Slots = slots, Ticks = ticks, Power = power, CatalystBonus = catalystBonus, Panel = panel, NoteZh = noteZh };
+        }
+
         private static void AddAlchemyVouchers(List<AlchemyRecipe> list)
         {
-            var drafts = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            var specs = new Dictionary<string, AlchemyVoucherSpec>(StringComparer.Ordinal)
             {
-                // node id, output item name, ticks, power, slots, catalyst bonus, note extra
-                ["TK01"] = new[] { "调律结晶", "50", "250", "2", "1", "元素调律凭证；仅工坊配方目录条目。" },
-                ["TK02"] = new[] { "星结凝露", "50", "250", "2", "1", "星结赋形凭证；仅工坊配方目录条目。" },
-                ["TK03"] = new[] { "余槽晶核", "60", "300", "2", "1", "追加投入凭证；仅工坊配方目录条目。" },
-                ["TAK01"] = new[] { "四相心砂", "80", "400", "2", "1", "四相心裁凭证；仅工坊配方目录条目。" },
-                ["TAK02"] = new[] { "融相秘典", "120", "600", "2", "2", "深融定律凭证；额外固定消耗精英雾核·回响×1、精英雾核·凝晶×1。" },
-                ["TWK01"] = new[] { "自驱机括", "80", "400", "2", "1", "自动调合凭证；仅工坊配方目录条目。" },
-                ["TWK02"] = new[] { "校准棱镜", "100", "500", "2", "1", "定向校准凭证；要求已完成校准棱镜研究。" },
+                ["TK01"] = Voucher("调律结晶", 2, 300, 280, 1, HintedBoard(0, 1, (int)ElementCode.Fire, 2, 1, (int)ElementCode.Ice), "元素调律凭证。"),
+                ["TK02"] = Voucher("星结凝露", 2, 300, 280, 1, HintedBoard(1, 0, (int)ElementCode.Wind, 1, 2, (int)ElementCode.Lightning), "星结赋形凭证。"),
+                ["TK03"] = Voucher("余槽晶核", 3, 360, 340, 1, HintedBoard(0, 0, (int)ElementCode.Light, 2, 2, (int)ElementCode.Light), "追加投入凭证。"),
+                ["TAK01"] = Voucher("四相心砂", 3, 480, 450, 2, HintedBoard(0, 0, (int)ElementCode.Fire, 0, 2, (int)ElementCode.Ice, 2, 0, (int)ElementCode.Wind, 2, 2, (int)ElementCode.Lightning), "四相心裁凭证。"),
+                ["TAK02"] = Voucher("融相秘典", 4, 720, 680, 3, HintedBoard(1, 1, (int)ElementCode.Light, 0, 1, (int)ElementCode.Fire, 2, 1, (int)ElementCode.Ice), "深融定律凭证；额外固定消耗精英雾核·回响×1、精英雾核·凝晶×1。"),
+                ["TWK01"] = Voucher("自驱机括", 3, 480, 420, 2, HintedBoard(0, 1, (int)ElementCode.Lightning, 1, 1, (int)ElementCode.Light, 2, 1, (int)ElementCode.Wind), "自动调合凭证。"),
+                ["TWK02"] = Voucher("校准棱镜", 3, 600, 540, 2, HintedBoard(0, 0, (int)ElementCode.Ice, 1, 1, (int)ElementCode.Light, 2, 2, (int)ElementCode.Fire), "定向校准凭证；要求已完成校准棱镜研究。"),
             };
             foreach (TalentNodeDef node in AlchemyTalentCatalog.All.Where(n => n.IsKey))
             {
-                string[] d;
-                if (!drafts.TryGetValue(node.Id, out d)) throw new InvalidOperationException("Missing A-stage voucher draft for alchemy key: " + node.Id);
+                AlchemyVoucherSpec spec;
+                if (!specs.TryGetValue(node.Id, out spec)) throw new InvalidOperationException("Missing A-stage voucher recipe for alchemy key: " + node.Id);
                 string suffix = node.KeyItemId.StartsWith("key.alch.", StringComparison.Ordinal) ? node.KeyItemId.Substring("key.alch.".Length) : node.KeyItemId;
                 bool tak02 = node.Id == "TAK02";
                 bool prism = node.Id == "TWK02";
                 AlchemyRecipe recipe = new AlchemyRecipe(
-                    "voucher-a.alch." + suffix, node.KeyItemId, d[0], AlchemyRecipeCategory.Voucher, PanelTemplate.Standard(3),
-                    int.Parse(d[3]), int.Parse(d[1]), int.Parse(d[2]), int.Parse(d[4]), 100,
+                    "voucher-a.alch." + suffix, node.KeyItemId, spec.NameZh, AlchemyRecipeCategory.Voucher, spec.Panel,
+                    spec.Slots, spec.Ticks, spec.Power, spec.CatalystBonus, 100,
                     tak02 ? new[] { Fixed("carrier.elite.echo"), Fixed("carrier.elite.crystal") } : null,
-                    false, prism, false, DraftNumberNoteZh + d[5]);
+                    false, prism, false, FinalizedCatalogNoteZh + spec.NoteZh);
                 list.Add(recipe);
             }
         }
 
-        private static void AddBaseDrafts(List<AlchemyRecipe> list)
+        private static void AddBaseRecipes(List<AlchemyRecipe> list)
         {
-            const string unregistered = "产物已登记为MOD可持有物品（alchemy.base.*），但本配方仍为A阶段工程草稿，周期/功率/槽位等数值未定稿。";
-            list.Add(new AlchemyRecipe("base-a.neutralizer", "alchemy.base.neutralizer", "中和剂（草稿）", AlchemyRecipeCategory.BaseIntermediate,
-                HintedBoard(0, 0, (int)ElementCode.Fire, 2, 2, (int)ElementCode.Wind), 2, 30, 150, 0, 100, null, false, false, false,
-                DraftNumberNoteZh + "基础中间物草稿。" + unregistered));
-            list.Add(new AlchemyRecipe("base-a.essence", "alchemy.base.essence", "五色精华（草稿）", AlchemyRecipeCategory.BaseIntermediate,
-                PanelTemplate.Standard(3), 2, 60, 300, 1, 100, null, false, false, false,
-                DraftNumberNoteZh + "基础中间物草稿。" + unregistered));
-            list.Add(new AlchemyRecipe("base-a.tuning-catalyst", "alchemy.base.tuning-catalyst", "调律催化剂（草稿）", AlchemyRecipeCategory.Catalyst,
-                HintedBoard(1, 1, (int)ElementCode.Light), 2, 90, 450, 0, 100, null, false, false, false,
-                DraftNumberNoteZh + "调律催化剂草稿。" + unregistered));
+            list.Add(new AlchemyRecipe("base-a.neutralizer", "alchemy.base.neutralizer", "中和剂", AlchemyRecipeCategory.BaseIntermediate,
+                HintedBoard(0, 0, (int)ElementCode.Fire, 2, 2, (int)ElementCode.Wind), 2, 180, 180, 0, 100, null, false, false, false,
+                FinalizedCatalogNoteZh + "基础中间物：中和剂。"));
+            list.Add(new AlchemyRecipe("base-a.essence", "alchemy.base.essence", "五色精华", AlchemyRecipeCategory.BaseIntermediate,
+                HintedBoard(0, 0, (int)ElementCode.Fire, 0, 2, (int)ElementCode.Ice, 2, 0, (int)ElementCode.Wind, 2, 2, (int)ElementCode.Lightning, 1, 1, (int)ElementCode.Light),
+                3, 300, 320, 1, 100, null, false, false, false,
+                FinalizedCatalogNoteZh + "基础中间物：五色精华。"));
+            list.Add(new AlchemyRecipe("base-a.tuning-catalyst", "alchemy.base.tuning-catalyst", "调律催化剂", AlchemyRecipeCategory.Catalyst,
+                HintedBoard(1, 1, (int)ElementCode.Light, 0, 1, (int)ElementCode.Fire, 2, 1, (int)ElementCode.Ice), 2, 360, 420, 0, 100, null, false, false, false,
+                FinalizedCatalogNoteZh + "调律催化剂。"));
         }
 
         /// <summary>Pre-execution recipe validation used by the workshop UI: native gates, surviving placed fixed inputs and the crown boss-core ban.
@@ -242,6 +275,60 @@ namespace AtelierIcarus.Core
                 { error = "missing_fixed_input:" + required.ItemId; return false; }
             }
             return true;
+        }
+    }
+
+    /// <summary>Formal piece-shape catalog: maps holdable alchemy items to guaranteed-valid 3x3 component codes and Chinese shape labels.</summary>
+    public static class AlchemyPieceCatalog
+    {
+        public const string NeutralizerItemId = "alchemy.base.neutralizer";
+        public const string EssenceItemId = "alchemy.base.essence";
+        public const string TuningCatalystItemId = "alchemy.base.tuning-catalyst";
+        public const string FallbackPieceCode = "5100000000";
+
+        public static string PieceCodeForItem(string itemId)
+        {
+            if (string.Equals(itemId, NeutralizerItemId, StringComparison.Ordinal)) return "4200110000";
+            if (string.Equals(itemId, EssenceItemId, StringComparison.Ordinal)) return "5121010000";
+            if (string.Equals(itemId, TuningCatalystItemId, StringComparison.Ordinal)) return "5010121010";
+            for (int i = 0; i < DarkFogCatalog.Carriers.Length; i++)
+            {
+                TraitCarrierDef carrier = DarkFogCatalog.Carriers[i];
+                if (!string.Equals(carrier.ItemId, itemId, StringComparison.Ordinal)) continue;
+                string element = carrier.ComponentCode.Substring(0, 1);
+                switch (carrier.Tier)
+                {
+                    case 2: return element + "100100000";
+                    case 3: return element + "100100100";
+                    case 4: return element + "100110000";
+                    case 5:
+                    case 0: return element + "010111010";
+                    default: return element + "100000000";
+                }
+            }
+            return FallbackPieceCode;
+        }
+
+        public static string ShapeNameZhForItem(string itemId)
+        {
+            if (string.Equals(itemId, NeutralizerItemId, StringComparison.Ordinal)) return "火·L三★";
+            if (string.Equals(itemId, EssenceItemId, StringComparison.Ordinal)) return "光·T四★";
+            if (string.Equals(itemId, TuningCatalystItemId, StringComparison.Ordinal)) return "光·星十字★";
+            for (int i = 0; i < DarkFogCatalog.Carriers.Length; i++)
+            {
+                TraitCarrierDef carrier = DarkFogCatalog.Carriers[i];
+                if (!string.Equals(carrier.ItemId, itemId, StringComparison.Ordinal)) continue;
+                switch (carrier.Tier)
+                {
+                    case 2: return "竖二";
+                    case 3: return "竖三";
+                    case 4: return "L三";
+                    case 5:
+                    case 0: return "十字";
+                    default: return "单格";
+                }
+            }
+            return "单格";
         }
     }
 }

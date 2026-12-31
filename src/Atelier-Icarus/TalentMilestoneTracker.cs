@@ -36,6 +36,23 @@ namespace AtelierIcarus
             _lastCheckTick = -1;
         }
 
+        /// <summary>Test-only visibility into the 120-tick throttle so a live self-test can restore it.</summary>
+        internal static long LastCheckTickForSelfTest
+        {
+            get { return _lastCheckTick; }
+            set { _lastCheckTick = value; }
+        }
+
+        /// <summary>
+        /// Test-only entry: clears the 120-tick throttle and immediately runs the normal Update path so a live
+        /// self-test can observe the current tick's queued ground-base kill without waiting for the next window.
+        /// </summary>
+        internal static void FlushForSelfTest()
+        {
+            _lastCheckTick = -1;
+            Update();
+        }
+
         /// <summary>Called by the plugin's main Update; heavy checks are rate-limited to 120 game ticks.</summary>
         public static void Update()
         {

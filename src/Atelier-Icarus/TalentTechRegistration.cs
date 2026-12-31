@@ -39,7 +39,7 @@ namespace AtelierIcarus
         public const int QualityCapTechItemPoints = 30;
         public const int QualityCapTechHashNeeded = 120;
         public const float QualityCapTechPosX = 29.0f;
-        public const float QualityCapTechPosY = -66f;
+        public const float QualityCapTechPosY = -94f; // below the Mechanical Dawn 3993/3994 clearance band (Y=-24..-62, Y=-55)
         public const string QualityCapTechIconResource = "AtelierIcarus.TechIcon.tech_alch_quality.png";
         // Independent research-gate native technology (B transitional): consumes one real Rare gear variant item and unlocks the calibration prism recipe.
         public const string PrismResearchTechStableKey = CalibrationPrismResearchPolicy.TechStableKey;
@@ -50,7 +50,7 @@ namespace AtelierIcarus
         public const int PrismResearchTechItemPoints = CalibrationPrismResearchPolicy.CostItemPoints;
         public const int PrismResearchTechHashNeeded = CalibrationPrismResearchPolicy.HashNeeded;
         public const float PrismResearchTechPosX = 32.0f;
-        public const float PrismResearchTechPosY = -66f;
+        public const float PrismResearchTechPosY = -94f; // below the Mechanical Dawn 3993/3994 clearance band (Y=-24..-62, Y=-55)
         public const string PrismResearchTechIconResource = "AtelierIcarus.TechIcon.tech_key_directional_calibration.png";
 
         public sealed class NativeTalentSpec
@@ -186,6 +186,7 @@ namespace AtelierIcarus
                 {
                     // Alchemy block sits right of the mobility tree, X=29 + 2.6 per slot, 6 grouped rows 4 units apart:
                     // TS normal -> TK key -> TA normal -> TAK key -> TW normal -> TWK key.
+                    // The lower half is shifted -28f (rows start at Y=-62) so Y=-24..-62 stays clear for Mechanical Dawn 3993@(9,-55)/3994@(13,-55).
                     int groupRow; int prefixLen;
                     if (s.NodeId.StartsWith("TS", StringComparison.Ordinal)) { groupRow = 0; prefixLen = 2; }
                     else if (s.NodeId.StartsWith("TK", StringComparison.Ordinal)) { groupRow = 1; prefixLen = 2; }
@@ -196,14 +197,15 @@ namespace AtelierIcarus
                     else throw new InvalidOperationException("Unknown alchemy node id " + s.NodeId);
                     int slot;
                     if (!int.TryParse(s.NodeId.Substring(prefixLen), out slot) || slot < 1) throw new InvalidOperationException("Invalid alchemy node ordinal " + s.NodeId);
-                    s.X = 29.0f + (slot - 1) * 2.6f; s.Y = -34f - groupRow * 4.0f;
+                    s.X = 29.0f + (slot - 1) * 2.6f; s.Y = -62f - groupRow * 4.0f;
                     continue;
                 }
                 float[] bases = { 5.5f, 14.0f, 22.5f }; int ti = s.Tree == "fire" ? 0 : s.Tree == "survival" ? 1 : 2;
                 s.BranchIndex = string.IsNullOrEmpty(s.Branch) ? 1 : Array.IndexOf(BranchNames[s.Tree], s.Branch);
                 if (s.Tree != "fire" && s.Tree != "survival" && s.Tree != "mobility" || (s.BranchIndex < 0)) throw new InvalidOperationException("Invalid combat branch " + s.Tree + "/" + s.Branch);
-                // Combat trees occupy 25 rows (row spacing 2.68): row 1 at Y=-34, row 25 at Y=-98.32.
-                s.X = bases[ti] + (s.BranchIndex - 1) * 2.6f; s.Y = -34f - (s.Row - 1) * 2.68f;
+                // Combat trees occupy 25 rows (row spacing 2.68): row 1 at Y=-62, row 25 at Y=-126.32;
+                // shifted -28f from the old Y=-34 start to keep Y=-24..-62 clear for Mechanical Dawn 3993@(9,-55)/3994@(13,-55).
+                s.X = bases[ti] + (s.BranchIndex - 1) * 2.6f; s.Y = -62f - (s.Row - 1) * 2.68f;
                 if (s.Row >= 2)
                 {
                     int parentRow = s.Row == 6 ? 5 : s.Row - 1; string parentBranch = s.Row == 6 ? "" : s.Branch;

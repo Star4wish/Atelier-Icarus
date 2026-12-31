@@ -2,6 +2,21 @@
 
 ## 0.7.0 (PROTOTYPE-ALPHA) - 2027-01-01
 
+### Phases 2–4 (3D Upgrade, A-Stage Finalization, MechDawn Avoidance & Combat Closure)
+- Upgraded both custom 3D buildings with richer geometry and brighter outdoor PBR textures:
+  `alchemy_workshop` (11,455 vertices / 16,050 triangles) and `calibration_cauldron`
+  (11,811 vertices / 18,480 triangles). Switched `AtelierDspmModelLoader` to prefer non-Storage
+  `PBR Standard` templates (`VF Shaders/Forward/PBR Standard Black Vertex Rotate`).
+- Finalized all 31 A-stage alchemy recipes with progressive cycle/power/slot/catalyst values and
+  thematic 3x3 hinted boards. Added top-level `AlchemyPieceCatalog` covering all 3 `alchemy.base.*`
+  intermediates and all 8 Dark Fog carriers. Cleared all remaining draft labels from the workbench UI.
+- Shifted the lower-half Atelier talent tree region down by `-28f` (`Y=-62..-126.32`) to give
+  Mechanical Dawn techs `3993`/`3994` (`Y=-55`) full clearance (`page1VisibleTechs=325;
+  page1CollisionPairs=0`).
+- Added live active combat skill runtime (`CombatKeyRuntime.TryActivateSkill`,
+  `DescribeActiveStatus`), `combat-activate-skill` Interop command, `Alt+1..5` hotkeys
+  (`[Combat] EnableSkillHotkeys = true`), and end-to-end `DarkFogCombatLiveSelfTest`.
+
 ### Wave C
 - Added verified Dark Fog elite/boss prototype mapping for DSP 0.10.35.29642: boss `8101`, `8120`;
   elite `8111`, `8112`, `8116`, `8119`, `8130` (7 mappings from the live 31-prototype `LDB.enemies`

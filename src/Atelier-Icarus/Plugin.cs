@@ -630,6 +630,9 @@ namespace AtelierIcarus
         private bool _combatTalentTestDone;
         private bool _combatKeySelfTest;
         private bool _combatKeyTestDone;
+        private bool _enableSkillHotkeys;
+        private bool _darkFogCombatLiveSelfTest;
+        private bool _darkFogCombatLiveTestDone;
         private bool _prototypeUpgradePanel;
         private bool _upgradePanelVisible;
         private bool _confirmReset;
@@ -697,7 +700,7 @@ namespace AtelierIcarus
         private bool _wstOutageOk, _wstPowerOk, _wstTightOk, _wstSecondOk; private string _wstOutageDetail = "", _wstPowerDetail = "", _wstTightDetail = "", _wstSecondDetail = "";
         private int _wstSecondEntityId; private long _wstSecondStartTick, _wstSecondSpawnTick; private AlchemyWorkshopComponent _wstSecondComp;
         private bool _alchemyWorkshopUiPreview, _alchemyWorkshopUiPreviewDone;
-        private int _awpPhase, _awpEntityId, _awpKeyItemId, _awpKeyOrigCount = -1; private bool _awpKeyRestored, _awpPackageRestored, _awpLegacyRestored; private long _awpOpenTick;
+        private int _awpPhase, _awpEntityId, _awpCauldronEntityId, _awpKeyItemId, _awpKeyOrigCount = -1; private bool _awpKeyRestored, _awpPackageRestored, _awpLegacyRestored; private long _awpOpenTick;
         private Dictionary<int, int> _awpOrigPkg = new Dictionary<int, int>(); private PluginSaveState _awpLegacyState; private List<AlchemyStack> _awpOrigLegacyStacks;
         private bool _workshopAutoSelfTest, _workshopAutoSelfTestDone;
         private int _awaPhase, _awaEntityId, _awaBeforeCount; private long _awaSpawnTick, _awaStartTick;
@@ -851,6 +854,7 @@ namespace AtelierIcarus
             if (GameMain.isRunning && GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved) AtelierSaveCompatibility.Audit(GameMain.history);
             bool saveCompatible = AtelierSaveCompatibility.IsCompatible;
             EnsureTalentExperienceEvents(saveCompatible);
+            UpdateCombatSkillHotkeys();
             if (saveCompatible && GameMain.history != null) AtelierTalentTechRegistration.SyncIndependentTechCompletions(GameMain.history);
             if (saveCompatible)
             {
@@ -1109,6 +1113,11 @@ namespace AtelierIcarus
             {
                 try { CombatKeySelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [CombatKeyTest] EXCEPTION " + ex); _combatKeyTestDone = true; }
+            }
+            if (_darkFogCombatLiveSelfTest && !_darkFogCombatLiveTestDone && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.mainPlayer != null && GameMain.mainPlayer.mecha != null && GameMain.mainPlayer.package != null && GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && AtelierRuntimeItemMap.ItemIds.Count > 0 && AtelierSaveCompatibility.IsCompatible)
+            {
+                try { DarkFogCombatLiveSelfTestUpdate(); }
+                catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [DarkFogCombatTest] EXCEPTION " + ex); _darkFogCombatLiveTestDone = true; }
             }
             if (_lootSelfTest && !_lootTestDone && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null && CalibrationRuntimeConfig.Resolved && AtelierRuntimeItemMap.ItemIds.Count > 0)
             {
@@ -2421,10 +2430,12 @@ namespace AtelierIcarus
             try
             {
                 if (_awpEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awpEntityId, false);
+                if (_awpCauldronEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awpCauldronEntityId, false);
             }
             catch (Exception ex) { Logger.LogWarning("[Atelier-Icarus] [AlchemyWorkshopUiPreview] cleanup failed: " + ex.Message); }
             RestoreAlchemyWorkshopUiPreviewPackage();
             _awpEntityId = 0;
+            _awpCauldronEntityId = 0;
         }
         private bool RestoreAlchemyWorkshopUiPreviewPackage()
         {
@@ -2537,7 +2548,22 @@ namespace AtelierIcarus
                 }
                 Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] spot sunlit=" + sunlitPlaced + " sunDot=" + sunDot.ToString("0.###") + " pos=" + spot);
                 EntityData ed = default(EntityData); ed.protoId = (short)workshopId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = spotRot; ed.alt = spot.magnitude; ed.localized = true;
-                _awpEntityId = factory.AddEntityDataWithComponents(ed, 0); _awpPhase = 1; return;
+                _awpEntityId = factory.AddEntityDataWithComponents(ed, 0);
+                int cauldronId = AtelierCalibrationStationRegistration.BuildingItemId;
+                ItemProto cItem = cauldronId > 0 ? LDB.items.Select(cauldronId) : null;
+                if (cItem != null)
+                {
+                    Vector3 cSide = Vector3.Cross(spot.normalized, fwd).normalized;
+                    if (cSide.sqrMagnitude < 0.01f) cSide = Vector3.right;
+                    Vector3 cDir = (spot + cSide * 4.2f).normalized;
+                    float cTerrainH = GameMain.localPlanet.data != null ? GameMain.localPlanet.data.QueryHeight(cDir) : GameMain.localPlanet.realRadius;
+                    Vector3 cSpot = cDir * (Math.Max(GameMain.localPlanet.realRadius, cTerrainH) + 0.15f);
+                    Vector3 cFwd = Vector3.ProjectOnPlane(fwd, cDir).normalized;
+                    if (cFwd.sqrMagnitude < 0.01f) cFwd = Vector3.Cross(cDir, Vector3.right).normalized;
+                    EntityData ced = default(EntityData); ced.protoId = (short)cauldronId; ced.modelIndex = (short)cItem.ModelIndex; ced.pos = cSpot; ced.rot = Quaternion.LookRotation(cFwd, cDir); ced.alt = cSpot.magnitude; ced.localized = true;
+                    _awpCauldronEntityId = factory.AddEntityDataWithComponents(ced, 0);
+                }
+                _awpPhase = 1; return;
             }
             AlchemyWorkshopComponent comp;
             if (!AlchemyWorkshopComponent.TryGetForEntity(factory, _awpEntityId, out comp)) return;
@@ -2589,13 +2615,13 @@ namespace AtelierIcarus
                 AtelierWorkshopUi.EnsureInspectHook();
                 AtelierWorkshopUi.OnInspecteeChange(EObjectType.None, _awpEntityId);
                 _awpOpenTick = GameMain.gameTick; _awpPhase = 2;
-                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] opened entity=" + _awpEntityId + ";holdTicks=1800;stacks=4;keyOrig=" + _awpKeyOrigCount + ";glowSeed=" + glowAdded + ";legacySeed=1;scheme=1");
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] opened entity=" + _awpEntityId + ";holdTicks=1800;stacks=4;keyOrig=" + _awpKeyOrigCount + ";glowSeed=" + glowAdded + ";legacySeed=1;scheme=1;cauldronEntity=" + _awpCauldronEntityId);
                 return;
             }
             if (GameMain.gameTick - _awpOpenTick > 1800)
             {
                 AtelierWorkshopUi.CloseWindow(); CleanupAlchemyWorkshopUiPreviewEntity();
-                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] closed-clean entity=" + _awpEntityId + ";activeEnd=" + AlchemyWorkshopComponent.RegisteredWorkshopCount + ";keyRestoredOk=" + _awpKeyRestored + ";pkgRestoredOk=" + _awpPackageRestored + ";legacyRestoredOk=" + _awpLegacyRestored);
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] closed-clean entity=" + _awpEntityId + ";cauldronEntity=" + _awpCauldronEntityId + ";activeEnd=" + AlchemyWorkshopComponent.RegisteredWorkshopCount + ";keyRestoredOk=" + _awpKeyRestored + ";pkgRestoredOk=" + _awpPackageRestored + ";legacyRestoredOk=" + _awpLegacyRestored);
                 _alchemyWorkshopUiPreviewDone = true;
             }
         }
@@ -3673,6 +3699,247 @@ namespace AtelierIcarus
             }
             Logger.LogInfo("[Atelier-Icarus] [CombatKeyTest] " + (pass ? "PASS" : "FAIL") + " phaseShield+shieldPrism+emergencyShield+immovable+indomitableSoul;" + detail);
         }
+        private void UpdateCombatSkillHotkeys()
+        {
+            if (!_enableSkillHotkeys || !GameMain.isRunning || VFInput.inputing || !AtelierSaveCompatibility.IsCompatible) return;
+            if (!UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftAlt) && !UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightAlt)) return;
+            string nodeId = null;
+            if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha1)) nodeId = "CK-fire-5-0";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha2)) nodeId = "CK-fire-20-1";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha3)) nodeId = "CK-fire-20-2";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha4)) nodeId = "CK-survival-25-0";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha5)) nodeId = "CK-mobility-5-0";
+            if (nodeId == null) return;
+            CombatKeyRuntime.TryActivateSkill(nodeId);
+        }
+
+        private static Dictionary<int, int> SnapshotPackageItemCounts(StorageComponent package)
+        {
+            var counts = new Dictionary<int, int>();
+            if (package == null || package.grids == null) return counts;
+            for (int i = 0; i < package.grids.Length; i++)
+            {
+                StorageComponent.GRID grid = package.grids[i];
+                if (grid.itemId <= 0 || grid.count <= 0) continue;
+                int current;
+                counts.TryGetValue(grid.itemId, out current);
+                counts[grid.itemId] = current + grid.count;
+            }
+            return counts;
+        }
+
+        private static bool RestorePackageItemCounts(StorageComponent package, Dictionary<int, int> snapshot)
+        {
+            if (package == null) return snapshot == null || snapshot.Count == 0;
+            snapshot = snapshot ?? new Dictionary<int, int>();
+            var ids = new HashSet<int>(snapshot.Keys);
+            Dictionary<int, int> current = SnapshotPackageItemCounts(package);
+            foreach (var kv in current) ids.Add(kv.Key);
+            // Remove test-added surplus first so freed slots are available for restoring consumed items.
+            foreach (int id in ids)
+            {
+                int want; snapshot.TryGetValue(id, out want);
+                for (int guard = 0; guard < 4096; guard++)
+                {
+                    int have = package.GetItemCount(id);
+                    if (have <= want) break;
+                    int inc;
+                    int taken = package.TakeItem(id, have - want, out inc);
+                    if (taken <= 0 && package.GetItemCount(id) >= have) break;
+                }
+            }
+            foreach (int id in ids)
+            {
+                int want; snapshot.TryGetValue(id, out want);
+                for (int guard = 0; guard < 4096; guard++)
+                {
+                    int have = package.GetItemCount(id);
+                    if (have >= want) break;
+                    int remain;
+                    int added = package.AddItem(id, want - have, 0, out remain, false);
+                    if (added <= 0 && package.GetItemCount(id) <= have) break;
+                }
+            }
+            bool ok = true;
+            foreach (int id in ids)
+            {
+                int want; snapshot.TryGetValue(id, out want);
+                if (package.GetItemCount(id) != want) ok = false;
+            }
+            return ok;
+        }
+
+        private void DarkFogCombatLiveSelfTestUpdate()
+        {
+            _darkFogCombatLiveTestDone = true;
+            Mecha mecha = GameMain.mainPlayer.mecha;
+            GameHistoryData h = GameMain.history;
+            StorageComponent pkg = GameMain.mainPlayer.package;
+            PluginSaveState state = AtelierIcarusPlugin.RuntimeTalentState;
+            if (state == null)
+            {
+                Logger.LogInfo("[Atelier-Icarus] [DarkFogCombatTest] FAIL skills4Ok=False;cooldownOk=False;bulwarkImmuneOk=False;killsAccepted=0;eliteBossTableOk=False;delivered=0;duplicateBlocked=False;milestoneOk=False;state=unavailable");
+                return;
+            }
+
+            bool pass = false;
+            bool skills4Ok = false, cooldownOk = false, bulwarkImmuneOk = false, wheelOk = false;
+            bool eliteBossTableOk = false, duplicateBlocked = false, milestoneOk = false, restoredOk = false;
+            int killsAccepted = 0, delivered = 0;
+            string detail = "";
+
+            int origHp = mecha.hp;
+            long origShield = mecha.energyShieldEnergy;
+            double origCoreEnergy = mecha.coreEnergy;
+
+            var stateFields = typeof(CombatKeyRuntimeState).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            var stateValues = new object[stateFields.Length];
+            for (int i = 0; i < stateFields.Length; i++) stateValues[i] = stateFields[i].GetValue(CombatKeyRuntime.State);
+
+            string[] skillNodes = { "CK-fire-5-0", "CK-fire-20-1", "CK-survival-25-0", "CK-mobility-5-0" };
+            var originalTechStates = new Dictionary<int, TechState>();
+            var techExisted = new Dictionary<int, bool>();
+            foreach (string node in skillNodes)
+            {
+                var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == node);
+                TechState original; bool had = h.techStates.TryGetValue(spec.PreferredId, out original);
+                techExisted[spec.PreferredId] = had;
+                if (had) originalTechStates[spec.PreferredId] = original;
+            }
+
+            int origWheel = state.bossCoreWheelIndex;
+            int origAccepted = state.acceptedLootEvents;
+            var origRecent = state.recentLootEventIds == null ? new List<string>() : new List<string>(state.recentLootEventIds);
+            var origPendingLoot = state.pendingLootItems == null ? new List<PendingLootItem>() : new List<PendingLootItem>(state.pendingLootItems);
+            var origMilestoneKeys = state.completedMilestoneKeys == null ? new List<string>() : new List<string>(state.completedMilestoneKeys);
+            int origMilestoneGranted = state.milestonePointsGranted;
+            int origTalentPoints = state.talentPoints;
+            int origTalentPending = state.talentPointItemsPending;
+            long origMilestoneTick = TalentMilestoneTracker.LastCheckTickForSelfTest;
+
+            Dictionary<int, int> packageSnapshot = SnapshotPackageItemCounts(pkg);
+            int totalBefore = 0; foreach (var kv in packageSnapshot) totalBefore += kv.Value;
+
+            try
+            {
+                // A. Active skills + immunity: temporarily unlock four active nodes, then exercise the real runtime entry.
+                foreach (string node in skillNodes)
+                {
+                    var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == node);
+                    TechState modified;
+                    if (!h.techStates.TryGetValue(spec.PreferredId, out modified)) modified = default(TechState);
+                    modified.maxLevel = Math.Max(1, spec.MaxLevel);
+                    modified.curLevel = modified.maxLevel;
+                    modified.unlocked = true;
+                    h.techStates[spec.PreferredId] = modified;
+                }
+                AtelierNativeTalentSnapshot.Refresh(h);
+                CombatKeyRuntime.Reset();
+                MechaStatBridge.ApplyCurrent(mecha);
+                int activated = 0;
+                foreach (string node in skillNodes)
+                {
+                    var activation = CombatKeyRuntime.TryActivateSkill(node);
+                    if (activation.Activated) activated++;
+                }
+                skills4Ok = activated == skillNodes.Length;
+                var repeat = CombatKeyRuntime.TryActivateSkill("CK-fire-5-0");
+                cooldownOk = !repeat.Activated && !string.IsNullOrEmpty(repeat.Reason) && repeat.Reason.IndexOf("cooldown", StringComparison.Ordinal) >= 0;
+                bool immuneNow = CombatKeyRuntime.IsDamageImmune(GameMain.gameTick);
+                int hpBefore = mecha.hp;
+                mecha.TakeDamage(5000);
+                bulwarkImmuneOk = immuneNow && mecha.hp == hpBefore;
+
+                // B. Live verified Dark Fog prototypes -> kill facts -> DarkFogLootBridge.Update -> real inventory.
+                TalentExperienceRuntime.ClearKillFacts();
+                TalentExperienceRuntime.PendingKills.Enqueue(new DarkFogKillFact { EventId = "p4-selftest-normal", EnemyProtoId = 8128, IsSpace = false, IsElite = false, IsBoss = false, HiveOrBaseLevel = 10, Roll0To99 = 0 });
+                TalentExperienceRuntime.PendingKills.Enqueue(new DarkFogKillFact { EventId = "p4-selftest-elite", EnemyProtoId = 8111, IsSpace = true, IsElite = false, IsBoss = false, HiveOrBaseLevel = 20, Roll0To99 = 99 });
+                TalentExperienceRuntime.PendingKills.Enqueue(new DarkFogKillFact { EventId = "p4-selftest-boss", EnemyProtoId = 8101, IsSpace = true, IsElite = false, IsBoss = false, HiveOrBaseLevel = 25, Roll0To99 = 99 });
+                int eliteRuntimeId = 0;
+                bool hasEliteRuntime = AtelierRuntimeItemMap.TryGet(DarkFogCatalog.EliteForTier(4).ItemId, out eliteRuntimeId);
+                int eliteBefore = hasEliteRuntime ? pkg.GetItemCount(eliteRuntimeId) : 0;
+                int bossEssenceBefore = pkg.GetItemCount(CalibrationRuntimeConfig.BossEssenceId);
+                int acceptedBefore = state.acceptedLootEvents;
+                DarkFogLootBridge.Update();
+                killsAccepted = state.acceptedLootEvents - acceptedBefore;
+                int totalAfter = 0; foreach (var kv in SnapshotPackageItemCounts(pkg)) totalAfter += kv.Value;
+                delivered = totalAfter - totalBefore;
+                wheelOk = state.bossCoreWheelIndex == ((origWheel % 3) + 1) % 3;
+                int eliteAfter = hasEliteRuntime ? pkg.GetItemCount(eliteRuntimeId) : 0;
+                int bossEssenceAfter = pkg.GetItemCount(CalibrationRuntimeConfig.BossEssenceId);
+                eliteBossTableOk = hasEliteRuntime && eliteAfter - eliteBefore >= 1 && bossEssenceAfter - bossEssenceBefore >= 1;
+                int acceptedBeforeDuplicate = state.acceptedLootEvents;
+                TalentExperienceRuntime.PendingKills.Enqueue(new DarkFogKillFact { EventId = "p4-selftest-boss", EnemyProtoId = 8101, IsSpace = true, IsElite = false, IsBoss = false, HiveOrBaseLevel = 25, Roll0To99 = 99 });
+                DarkFogLootBridge.Update();
+                duplicateBlocked = state.acceptedLootEvents == acceptedBeforeDuplicate;
+
+                // C. Real milestone tracker: remove any prior Ocean key for one deterministic grant, then repeat for zero extra.
+                string oceanKey = TalentMilestoneKeys.HiveFirstKey("Ocean");
+                if (state.completedMilestoneKeys == null) state.completedMilestoneKeys = new List<string>();
+                state.completedMilestoneKeys.RemoveAll(k => string.Equals(k, oceanKey, StringComparison.Ordinal));
+                int talentPointId = AtelierTalentTechRegistration.TalentPointRuntimeId;
+                int talentBefore = talentPointId > 0 ? pkg.GetItemCount(talentPointId) : -1;
+                TalentMilestoneTracker.NotifyGroundBaseKilled(EPlanetType.Ocean);
+                TalentMilestoneTracker.FlushForSelfTest();
+                bool oceanRecorded = state.completedMilestoneKeys.Contains(oceanKey);
+                int talentAfter = talentPointId > 0 ? pkg.GetItemCount(talentPointId) : -1;
+                TalentMilestoneTracker.NotifyGroundBaseKilled(EPlanetType.Ocean);
+                TalentMilestoneTracker.FlushForSelfTest();
+                int talentAfterRepeat = talentPointId > 0 ? pkg.GetItemCount(talentPointId) : -1;
+                milestoneOk = talentPointId > 0 && oceanRecorded && talentAfter - talentBefore == 1 && talentAfterRepeat - talentAfter == 0;
+
+                pass = skills4Ok && cooldownOk && bulwarkImmuneOk && wheelOk && killsAccepted == 3 && eliteBossTableOk && delivered > 0 && duplicateBlocked && milestoneOk;
+            }
+            catch (Exception ex)
+            {
+                pass = false;
+                detail = ";exception=" + ex.GetType().Name + ":" + ex.Message;
+                Logger.LogError("[Atelier-Icarus] [DarkFogCombatTest] EXCEPTION " + ex);
+            }
+            finally
+            {
+                try
+                {
+                    foreach (var kv in originalTechStates) h.techStates[kv.Key] = kv.Value;
+                    foreach (var kv in techExisted) if (!kv.Value) h.techStates.Remove(kv.Key);
+                    AtelierNativeTalentSnapshot.Refresh(h);
+
+                    mecha.hp = origHp;
+                    mecha.energyShieldEnergy = origShield;
+                    mecha.coreEnergy = origCoreEnergy;
+
+                    CombatKeyRuntime.Reset();
+                    for (int i = 0; i < stateFields.Length; i++) stateFields[i].SetValue(CombatKeyRuntime.State, stateValues[i]);
+
+                    state.bossCoreWheelIndex = origWheel;
+                    state.acceptedLootEvents = origAccepted;
+                    state.recentLootEventIds = origRecent;
+                    state.pendingLootItems = origPendingLoot;
+                    state.completedMilestoneKeys = origMilestoneKeys;
+                    state.milestonePointsGranted = origMilestoneGranted;
+                    state.talentPoints = origTalentPoints;
+                    state.talentPointItemsPending = origTalentPending;
+                    Host.SyncLootRuntime();
+
+                    TalentExperienceRuntime.ClearKillFacts();
+                    TalentMilestoneTracker.ResetState();
+                    TalentMilestoneTracker.LastCheckTickForSelfTest = origMilestoneTick;
+
+                    restoredOk = RestorePackageItemCounts(pkg, packageSnapshot);
+
+                    AtelierNativeTalentSnapshot.Refresh(h);
+                    MechaStatBridge.ApplyCurrent(mecha);
+                }
+                catch (Exception restoreEx)
+                {
+                    restoredOk = false;
+                    Logger.LogError("[Atelier-Icarus] [DarkFogCombatTest] RESTORE-EXCEPTION " + restoreEx);
+                }
+                Logger.LogInfo("[Atelier-Icarus] [DarkFogCombatTest] RESTORED hp=" + mecha.hp + " shield=" + mecha.energyShieldEnergy + " accepted=" + state.acceptedLootEvents + " wheel=" + state.bossCoreWheelIndex + " restoredOk=" + restoredOk);
+            }
+            Logger.LogInfo("[Atelier-Icarus] [DarkFogCombatTest] " + ((pass && restoredOk) ? "PASS" : "FAIL") + " skills4Ok=" + skills4Ok + ";cooldownOk=" + cooldownOk + ";bulwarkImmuneOk=" + bulwarkImmuneOk + ";killsAccepted=" + killsAccepted + ";eliteBossTableOk=" + eliteBossTableOk + ";delivered=" + delivered + ";duplicateBlocked=" + duplicateBlocked + ";milestoneOk=" + milestoneOk + ";wheelOk=" + wheelOk + detail);
+        }
+
         private void LootBackendSelfTestUpdate()
         {
             _lootTestDone = true; PluginSaveState s = AtelierIcarusPlugin.RuntimeTalentState; var pkg = GameMain.mainPlayer.package;
@@ -3784,6 +4051,8 @@ namespace AtelierIcarus
                 _equipmentPersistVerify = Config.Bind("Debug", "EquipmentPersistVerify", false, "Developer only with PersistVerify: log real restored loadout/gear bonuses/effective rank then clear test equipment state.").Value;
                 _combatTalentSelfTest = Config.Bind("Debug", "CombatTalentBackendSelfTest", false, "Developer only: exercise combat normal allocation, missing-voucher rejection, real voucher unlock, reset and restore.").Value;
                 _combatKeySelfTest = Config.Bind("Debug", "CombatKeySelfTest", false, "Developer only: live Mecha self-test for shield absorption/prism/emergency break and low-HP DR/lethal prevention, restoring all state.").Value;
+                _enableSkillHotkeys = Config.Bind("Combat", "EnableSkillHotkeys", true, "Enable Alt+1..Alt+5 active combat skill hotkeys: 1 Overload Core, 2 Barrage Storm, 3 Swarm Tide, 4 Eternal Bulwark, 5 Dash.").Value;
+                _darkFogCombatLiveSelfTest = Config.Bind("Debug", "DarkFogCombatLiveSelfTest", false, "Developer only: live end-to-end active-skill, Dark Fog loot and milestone self-test, restoring all state and inventory.").Value;
                 _talentTechSpikeSeed = Config.Bind("Debug", "TalentTechSpikeSeed", false, "Developer only: insert one real talent.point item into player inventory for native MechaLab manual-research spike; does not modify TechState.").Value;
                 _talentTechSpikeGrantCount = Config.Bind("Debug", "TalentTechSpikeGrantCount", 1, "Developer test-only count of talent.point items inserted by TalentTechSpikeSeed.").Value;
         _talentItemLevelSelfTest = Config.Bind("Debug", "TalentItemLevelSelfTest", false, "Developer only: exercise real inventory item grants for level1->5->50, idempotence/pending accounting, then remove test items and restore ledger.").Value;
@@ -3909,6 +4178,7 @@ namespace AtelierIcarus
                 mod.RegisterCommand<string, string>("status", arg => Host.Status(), "Returns Atelier-Icarus core/runtime stage status.");
                 mod.RegisterCommand<string, string>("loot.simulate", arg => Host.SimulateLoot(arg), "Debug-only deterministic loot resolver input: 'Boss|eventId' or 'Elite:3|eventId'.");
                 mod.RegisterCommand<string, string>("loot.grant", arg => Host.GrantLootEvent(arg), "Trusted kill-event backend: resolves guarantees/dedupe, inserts every grant into the real player package atomically, then commits state.");
+                mod.RegisterCommand<string, string>("combat-activate-skill", arg => CombatKeyRuntime.TryActivateSkill(arg).Reason, "Activate one active combat key skill by node id (CK-fire-5-0, CK-fire-20-1, CK-fire-20-2, CK-fire-25-0, CK-survival-25-0, CK-mobility-5-0, ...); applies buffs immediately.");
                 mod.RegisterCommand<string, string>("calibration.template", arg => Host.SelectCalibrationTemplate(arg), "TWK02 directional calibration selection: a/b/c/d (0..3) or off; rejected until the key is unlocked.");
                 mod.RegisterCommand<string, string>("talent.status", arg => Host.TalentStatus(), "Returns persistent alchemy talent allocation and key unlock status.");
                 mod.RegisterCommand<string, string>("talent.allocate", arg => Host.AllocateAlchemyNormal(arg), "Alchemy normal-node backend: '<nodeId> [levels]' spends persisted talent points atomically.");

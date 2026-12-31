@@ -1,6 +1,33 @@
-# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2027-01-01 Wave C：7 项实测黑雾原型映射、3D 着色器光照/法线/MS 修复、`alchemy.base.*` 实机原型核验、Thunderstore 发布包构建及终检零污染）
+# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2027-01-01 Phases 2–4：双 3D 模型与着色器升级、A 阶段 31 配方定稿、避让 Mechanical Dawn 零碰撞、主动战斗技能与黑雾实战自检全绿）
 
-## 当前权威快照（2027-01-01 Wave C：黑雾实测原型映射、3D 着色器修复、Thunderstore 发布打包与终检收官；取代下方 Wave B 快照）
+## 当前权威快照（2027-01-01 Phases 2–4 收官：3D 双建筑升级、31 配方定稿、MechDawn 零碰撞避让、主动技能与黑雾闭环实机全绿；取代下方 Wave C 快照）
+
+> **验证口径（必读）：** Core 单元测试 **1043 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`、`DEPLOY_OK`），Release = 部署 SHA256 完全一致：`Atelier-Icarus.dll` `5,744,640` B SHA256 `EB47523C22A25CED56E9076D8A90A1C2D562852A3EC70F977CF206C9B1E9DE61`；`Atelier-Icarus.Core.dll` `196,608` B SHA256 `F5E5FA7CB088F3019820AB55175481F79A9F788A1340DEA78419B3194B4B3871`。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,399,818` B，SHA256 `C752F22B907C96477A42466515AE6AF58C7D86E8B25E66E5DB6D15AB2B6DA8EB`。全部 C# 修改与构建部署均通过 DSH Hub（`hub-1-jm0-mybzlwhx` / `hub-2-jm0-mybzv8yj` / `hub-3-jm0-myc087pk`）执行。
+
+- **Phase 1（已推送 GitHub `a94cfd1`）**：同步 `docs/CURRENT_IMPLEMENTATION_STATUS.md`（`AP`）、`docs/DESIGN_CONFORMANCE.md`、`docs/伊卡洛斯的炼金工房-完整开发文档.md`（§6）并推送至 `origin/main`。
+- **Phase 2（双 3D 建筑模型与非 Storage PBR 着色器升级，DSH `hub-1-jm0-mybzlwhx`）**：
+  - `tools/build_alchemy_workshop_model.py`：`alchemy_workshop` 升级至 **11,455 顶点 / 16,050 三角形**（`2.100×2.680×2.100 m`，绕序 `1.0000`），新增 4 枚青色水晶角柱尖顶、4 枚琥珀拱顶导管节点与顶部倾斜轨道光环，并按户外暗天顶提亮 PBR（降低金属度、增强自发光）。
+  - `tools/build_calibration_cauldron.py`：`calibration_cauldron` 升级至 **11,811 顶点 / 18,480 三角形**（`2.090×2.640×2.053 m`，绕序 `1.0000`），新增 4 座斜向黄铜+水晶校准塔与液面悬浮光环，同步提亮 PBR 与符文环发光。
+  - `AtelierDspmModelLoader.cs`：新增 `FindStaticPbrTemplate` 优先选用非 Storage `PBR Standard` 模板（实机选中 `VF Shaders/Forward/PBR Standard Black Vertex Rotate`），提升 `_EmissionMultiplier`/`_EmissionColor` 至 `2.2f`；`Plugin.cs` 预览支持伴生炼金缶临时实体（`cauldronEntity`）并完整清理。
+  - **实机白昼 4 角度截图（目检大幅提升）**：[工坊 a](docs/verify_20270101_p2_workshop_3d_a.png)、[工坊 b](docs/verify_20270101_p2_workshop_3d_b.png)、[炼金缶 a](docs/verify_20270101_p2_cauldron_3d_a.png)、[炼金缶 b](docs/verify_20270101_p2_cauldron_3d_b.png)（皇室蓝紫釜体+亮金雕纹+青绿药液气泡+星盘环；暖樱红木工坊+蒸馏瓶+3×3 矩阵+四角水晶）；归档 [runtime-phase2-3d-20270101.log](docs/runtime-phase2-3d-20270101.log)（`closed-clean entity=0;cauldronEntity=0`）。
+- **Phase 3（A 阶段 31 配方定稿 + `AlchemyPieceCatalog` + 避让 Mechanical Dawn 零碰撞，DSH `hub-2-jm0-mybzv8yj`）**：
+  - `AlchemyRecipeCatalog.cs`：31 条 A 阶段配方全部定稿（清除“草稿/未定稿”文案，保留 `DraftNumberNoteZh` 兼容别名），统一平衡周期/功耗/槽位/触媒加成并补齐主题 3×3 提示棋盘（基础 3 条 180/300/360 tick；战斗 dawn/star/crown 240/360/600 tick；炼金 7 条 300–720 tick）。新增顶层 `AlchemyPieceCatalog` 覆盖 3 项 `alchemy.base.*` 星标多格片形与全部 8 项暗雾载体。
+  - `AtelierWorkshopWorkbenchUi.cs`：接入 `AlchemyPieceCatalog`，清除全部 10 处“草稿”界面文案（副标题 + 9 处状态/分类文本）。
+  - `TalentTechRegistration.cs`：按用户决议**以 Mechanical Dawn 为主避让**，天赋树整体下移 `-28f`（`QualityCapTechPosY`/`PrismResearchTechPosY` `-66f → -94f`，炼金区与战斗树起点 `-34f → -62f`），为 `3993@(9,-55)` / `3994@(13,-55)` 留出净空带。
+  - Core 测试增至 **1043/0**（新增 `AlchemyPieceCatalogTests`）。
+  - **`TESTMD` 实机核验（归档 [runtime-phase3-20270101.log](docs/runtime-phase3-20270101.log)）**：`[OldTechReplacement] POSTLOAD ... page1VisibleTechs=325;page1CollisionPairs=0;page1MinDistance=2.6;...;prismResearchPosition=32,-94` —— 同装 `Mechanical Dawn` **零碰撞**！
+- **Phase 4（主动战斗技能运行时 + 黑雾战斗实机闭环，DSH `hub-3-jm0-myc087pk`）**：
+  - `CombatKeyRuntime.cs`：新增 `TryActivateSkill(keyNodeId)`（即时刷新 `MechaStatBridge.ApplyCurrent`）与 `DescribeActiveStatus(sheet, tick)`。
+  - `Plugin.cs`：注册无 GUID 前缀 Interop 命令 `combat-activate-skill`；新增 `[Combat] EnableSkillHotkeys`（默认 `true`，`Alt+1..5` 触发 `CK-fire-5-0`/`CK-fire-20-1`/`CK-fire-20-2`/`CK-survival-25-0`/`CK-mobility-5-0`）；新增默认 `false` 的 `[Debug] DarkFogCombatLiveSelfTest`。
+  - `TalentMilestoneTracker.cs`：新增自测用 `FlushForSelfTest()`。
+  - **`TESTMD` 实机自测（归档 [runtime-phase4-combat-20270101.log](docs/runtime-phase4-combat-20270101.log)）**：
+    - `[CombatKeyTest] PASS ... absorption=0.6;prismDelta=18000;breakRestored=20000;immuneZero=0;drPct=75;probeDamage=3749/3749;lethalHeal=45001/150000`。
+    - `[DarkFogCombatTest] PASS skills4Ok=True;cooldownOk=True;bulwarkImmuneOk=True;killsAccepted=3;eliteBossTableOk=True;delivered=6;duplicateBlocked=True;milestoneOk=True;wheelOk=True`；`RESTORED hp=360000 shield=1000000000 accepted=0 wheel=0 restoredOk=True`。
+  - **最终纯净正常模式回归（PID `28396`，归档 [runtime-phase4-normal-20270101.log](docs/runtime-phase4-normal-20270101.log)，`215,942` B）**：`items=241`、`verifiedProtos registered=7`、`page1VisibleTechs=325;page1CollisionPairs=0;page1MinDistance=2.6`、双 3D 模型应用、`COMPATIBLE ownedNativeStates=221/221`、0 自测/预览日志、0 `Atelier-Icarus`/`DSPCore` 错误。
+- **终检零污染审计**：`DSPGAME=0`、`com.ateliericarus.mod.cfg` 0 个 `= true`、`org.yourname.dspbridge.cfg` 恢复（`AllowWrites=false`、`BackgroundOnStartup=false`、`AutoLoadSave=`），`TESTMD` 三文件 SHA256/大小/UTC 时间戳与基线 100% 一致（`.dsv` `084D549B...` `8,703,382 B`；`.dspcore` `A76830A3...` `16,185 B`；`.moddsv` `32B53C29...` `319 B`）。
+- **剩余长期 P3 项**：自然游玩下多星球/多建筑长周期分拣器压测；28 条 B 阶段过渡制造台凭证迁移评估；科技树 219 张独立原画与透明通道升级；3D 建筑动画与粒子特效迭代。
+
+## 历史快照（2027-01-01 Wave C：黑雾实测原型映射、3D 着色器修复、Thunderstore 发布打包与终检收官；已被上方 Phases 2–4 快照取代）
 
 > **验证口径（必读）：** Core 单元测试 **1034 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`、`DEPLOY_OK`），Release = 部署 SHA256 完全一致：`Atelier-Icarus.dll` `5,655,040` B SHA256 `0394C03629D4C04E60FB85ECDDF51587E926E21439F7129875E963B7F37731CE`；`Atelier-Icarus.Core.dll` `194,560` B SHA256 `65E8D1A8176602F0C156BBD347C28B94E7C2333F95EE9CB5542B3C819591BB5D`。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,437,709` B，SHA256 `9D503DC5564C67E54C430FD0F1366972801FDC4301385D853AA34A295109D18C`（6 项条目齐全）。全部 C# 代码修改与构建部署均通过 DSH Hub（`hub-6-j30-mybuqwks` / `hub-7-j30-mybv66da`）执行。
 

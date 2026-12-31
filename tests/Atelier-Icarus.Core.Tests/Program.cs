@@ -25,7 +25,7 @@ internal static class Program
     {
         var t = new Action[]
         {
-            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, IntegrationSmoke, CombatStatAggregatorTests, CombatKeyEffectsTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
+            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, AlchemyPieceCatalogTests, IntegrationSmoke, CombatStatAggregatorTests, CombatKeyEffectsTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
         };
         foreach (var test in t)
         {
@@ -1010,9 +1010,12 @@ internal static class Program
             && all.Select(r => r.RecipeKey).Distinct(StringComparer.Ordinal).Count() == all.Count
             && all.Select(r => r.OutputItemId).Distinct(StringComparer.Ordinal).Count() == all.Count,
             "wave4 catalog: 28 unique voucher recipes plus 3 representative base/intermediate/catalyst drafts, unique keys and outputs");
-        Check(all.All(r => !string.IsNullOrEmpty(r.NameZh) && !string.IsNullOrEmpty(r.NoteZh) && r.NoteZh.Contains("工程草稿")
+        Check(all.All(r => !string.IsNullOrEmpty(r.NameZh) && !string.IsNullOrEmpty(r.NoteZh) && r.NoteZh.Contains("A阶段正式配方") && !r.NameZh.Contains("草稿")
+            && !r.NoteZh.Contains("草稿") && !r.NoteZh.Contains("过渡值") && !r.NoteZh.Contains("非定稿") && !r.NoteZh.Contains("未定稿")
             && r.BaseCycleTicks >= 1 && r.BaseCyclePower >= 1 && r.BaseMaterialSlots >= 1 && r.BaseStackCap >= 1 && r.CatalystBonus >= 0),
-            "wave4 catalog: every entry has required metadata and positive draft cycle/power/slot/cap numbers");
+            "wave4 catalog: every entry has finalized v0.7.0 metadata without draft wording and positive cycle/power/slot/cap numbers");
+        Check(all.All(r => HasAnyHint(r.Panel)),
+            "wave4 catalog: all 31 recipes carry at least one hint on their 3x3 board");
 
         var dawn = all.Where(r => r.IsVoucher && r.OutputItemId.EndsWith(".dawn", StringComparison.Ordinal)).ToList();
         var star = all.Where(r => r.IsVoucher && r.OutputItemId.EndsWith(".star", StringComparison.Ordinal)).ToList();
@@ -1028,6 +1031,11 @@ internal static class Program
             && all.Count(r => r.RequiresQualityCap999) == 9
             && all.All(r => r.RequiredFixedInputs.All(f => f.ItemId != DarkFogCatalog.BossEquipmentEssenceId && !ItemUsagePolicy.IsBossTraitCarrier(f.ItemId))),
             "wave4 catalog: all 9 Crowns require the 999 quality-cap tech and forbid Boss essence/Boss trait-core inputs");
+        Check(dawn.All(r => r.BaseCycleTicks == 240 && r.BaseMaterialSlots == 2 && r.CatalystBonus == 1)
+            && star.All(r => r.BaseCycleTicks == 360 && r.BaseMaterialSlots == 3 && r.CatalystBonus == 2)
+            && crown.All(r => r.BaseCycleTicks == 600 && r.BaseMaterialSlots == 4 && r.CatalystBonus == 3)
+            && dawn.Min(r => r.BaseCycleTicks) < star.Min(r => r.BaseCycleTicks) && star.Min(r => r.BaseCycleTicks) < crown.Min(r => r.BaseCycleTicks),
+            "wave4 catalog: dawn < star < crown produce progressive BaseCycleTicks, BaseMaterialSlots and CatalystBonus");
 
         AlchemyRecipe prism = all.Single(r => r.OutputItemId == "key.alch.calibration_prism");
         TalentNodeDef twk02; AlchemyTalentCatalog.TryGet("TWK02", out twk02);
@@ -1047,10 +1055,19 @@ internal static class Program
         Check(all.All(r => r.Panel != null && r.Panel.Width == 3 && r.Panel.Height == 3 && r.Panel.TotalCells == 9)
             && all.Any(r => r.Panel.HintAt(0, 0) == ElementCode.Fire) && all.Any(r => r.Panel.HintAt(1, 1) == ElementCode.Light),
             "wave4 catalog: all panels are valid 3x3 boards and the representative drafts exercise hint-board support");
-        var baseDrafts = all.Where(r => !r.IsVoucher).ToList();
-        Check(baseDrafts.Count == 3 && baseDrafts.All(r => r.OutputItemId.StartsWith("alchemy.base.", StringComparison.Ordinal)
-                && r.NoteZh.Contains("产物已登记为MOD可持有物品") && r.NoteZh.Contains("工程草稿")),
-            "wave4 catalog: the 3 base drafts note that products are registered as holdable mod items while recipe numbers remain A-stage drafts");
+        var baseRecipes = all.Where(r => !r.IsVoucher).ToList();
+        AlchemyRecipe neutralizer = all.Single(r => r.OutputItemId == "alchemy.base.neutralizer");
+        AlchemyRecipe essence = all.Single(r => r.OutputItemId == "alchemy.base.essence");
+        AlchemyRecipe tuningCatalyst = all.Single(r => r.OutputItemId == "alchemy.base.tuning-catalyst");
+        Check(baseRecipes.Count == 3 && baseRecipes.All(r => r.OutputItemId.StartsWith("alchemy.base.", StringComparison.Ordinal)
+                && r.NoteZh.Contains("A阶段正式配方") && !r.NameZh.Contains("草稿"))
+            && neutralizer.NameZh == "中和剂" && essence.NameZh == "五色精华" && tuningCatalyst.NameZh == "调律催化剂",
+            "wave4 catalog: the 3 base recipes use formal names and A-stage finalized notes");
+        Check(neutralizer.BaseCycleTicks == 180 && essence.BaseCycleTicks == 300 && tuningCatalyst.BaseCycleTicks == 360
+            && neutralizer.BaseCycleTicks < essence.BaseCycleTicks && essence.BaseCycleTicks < tuningCatalyst.BaseCycleTicks
+            && neutralizer.BaseMaterialSlots == 2 && essence.BaseMaterialSlots == 3 && tuningCatalyst.BaseMaterialSlots == 2
+            && neutralizer.CatalystBonus == 0 && essence.CatalystBonus == 1 && tuningCatalyst.CatalystBonus == 0,
+            "wave4 catalog: base recipes use finalized 180/300/360 cycle progression and 2/3/2 slots with 0/1/0 catalyst bonus");
         AlchemyRecipe byKey; AlchemyRecipe byOutput; string missingError;
         Check(AlchemyRecipeCatalog.TryGet(prism.RecipeKey, out byKey) && ReferenceEquals(byKey, prism)
             && AlchemyRecipeCatalog.TryGetByOutput(prism.OutputItemId, out byOutput) && ReferenceEquals(byOutput, prism)
@@ -1136,6 +1153,62 @@ internal static class Program
         bool fixedOverwrittenBlocked = !AlchemyRecipeCatalog.TryValidateUse(codex, overwrittenReq, true, true, out err) && err == "missing_fixed_input:carrier.elite.echo";
         Check(fixedOk && fixedMissing && fixedOverwrittenBlocked,
             "wave4 catalog validation: TAK02 requires both fixed elite inputs to survive on the board; missing/overwritten inputs fail");
+    }
+
+    private static void AlchemyPieceCatalogTests()
+    {
+        Check(AlchemyPieceCatalog.PieceCodeForItem("alchemy.base.neutralizer") == "4200110000" && AlchemyPieceCatalog.ShapeNameZhForItem("alchemy.base.neutralizer") == "火·L三★"
+            && AlchemyPieceCatalog.PieceCodeForItem("alchemy.base.essence") == "5121010000" && AlchemyPieceCatalog.ShapeNameZhForItem("alchemy.base.essence") == "光·T四★"
+            && AlchemyPieceCatalog.PieceCodeForItem("alchemy.base.tuning-catalyst") == "5010121010" && AlchemyPieceCatalog.ShapeNameZhForItem("alchemy.base.tuning-catalyst") == "光·星十字★",
+            "piece catalog: the 3 alchemy.base.* items use the formal piece codes and shape names");
+
+        string[] baseItems = { "alchemy.base.neutralizer", "alchemy.base.essence", "alchemy.base.tuning-catalyst" };
+        bool basePieceOk = true;
+        foreach (string item in baseItems)
+        {
+            try { ComponentPiece.Parse(AlchemyPieceCatalog.PieceCodeForItem(item)); }
+            catch { basePieceOk = false; }
+            if (string.IsNullOrEmpty(AlchemyPieceCatalog.ShapeNameZhForItem(item))) basePieceOk = false;
+        }
+        Check(basePieceOk, "piece catalog: every alchemy.base.* piece code parses via ComponentPiece.Parse and has a non-empty shape name");
+
+        var expectedCarrierCodes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["carrier.elite.glow"] = "2100000000",
+            ["carrier.elite.crystal"] = "1100100000",
+            ["carrier.elite.echo"] = "4100100100",
+            ["carrier.elite.star"] = "3100110000",
+            ["carrier.elite.essence"] = "5010111010",
+            ["carrier.boss.echo"] = "5010111010",
+            ["carrier.boss.heart"] = "5010111010",
+            ["carrier.boss.requiem"] = "5010111010",
+        };
+        Check(DarkFogCatalog.Carriers.Length == 8 && expectedCarrierCodes.Count == 8
+            && DarkFogCatalog.Carriers.All(c => expectedCarrierCodes.ContainsKey(c.ItemId) && AlchemyPieceCatalog.PieceCodeForItem(c.ItemId) == expectedCarrierCodes[c.ItemId]),
+            "piece catalog: all 8 DarkFog carriers map to their element-plus-tier piece codes");
+
+        bool carrierPieceOk = true;
+        foreach (TraitCarrierDef carrier in DarkFogCatalog.Carriers)
+        {
+            try { ComponentPiece.Parse(AlchemyPieceCatalog.PieceCodeForItem(carrier.ItemId)); }
+            catch { carrierPieceOk = false; }
+            if (string.IsNullOrEmpty(AlchemyPieceCatalog.ShapeNameZhForItem(carrier.ItemId))) carrierPieceOk = false;
+        }
+        Check(carrierPieceOk, "piece catalog: every DarkFog carrier piece code parses via ComponentPiece.Parse and has a non-empty shape name");
+
+        Check(AlchemyPieceCatalog.ShapeNameZhForItem("carrier.elite.glow") == "单格"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("carrier.elite.crystal") == "竖二"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("carrier.elite.echo") == "竖三"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("carrier.elite.star") == "L三"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("carrier.elite.essence") == "十字"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("carrier.boss.echo") == "十字",
+            "piece catalog: carrier tiers map to 单格/竖二/竖三/L三/十字 shape names");
+
+        Check(AlchemyPieceCatalog.PieceCodeForItem("unknown.item") == "5100000000"
+            && AlchemyPieceCatalog.ShapeNameZhForItem("unknown.item") == "单格"
+            && AlchemyPieceCatalog.PieceCodeForItem(null) == "5100000000"
+            && ComponentPiece.Parse(AlchemyPieceCatalog.PieceCodeForItem(null)).Element == ElementCode.Light,
+            "piece catalog: unknown and null items fall back to a single light cell");
     }
 
     private static void CombatStatAggregatorTests()
@@ -1900,6 +1973,15 @@ internal static class Program
         foreach (var p in typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance))
             if (p.PropertyType == typeof(bool) && (bool)p.GetValue(flags)) count++;
         return count;
+    }
+
+    private static bool HasAnyHint(PanelTemplate panel)
+    {
+        if (panel == null) return false;
+        for (int r = 0; r < panel.Height; r++)
+            for (int c = 0; c < panel.Width; c++)
+                if (panel.HintAt(r, c) != ElementCode.None) return true;
+        return false;
     }
 
     private static string[] ExpectedCombatNormalIds()

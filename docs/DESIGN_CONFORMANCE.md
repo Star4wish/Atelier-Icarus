@@ -547,3 +547,11 @@
   - **`en-US` 双语与发布打包**：4 个 DSPCore UI 文件双语键核查无缺失；Thunderstore 脚手架与打包脚本完成。
   - **跨 MOD 科技树避让（待下阶段实施）**：已定位 `TESTMD` 6 组碰撞源自第三方 `Mechanical Dawn` 科技 `3993`/`3994`（原版零碰撞）；后续按用户决议**以 Mechanical Dawn 为主，在本 MOD 侧调整坐标避让**。
 - **纯净回归与零污染**：PID `3448` 正常模式回归 `items=241`、`verifiedProtos registered=7`、`COMPATIBLE ownedNativeStates=221/221`、0 自测/预览日志、0 `Atelier-Icarus`/`DSPCore` 错误；`TESTMD` 三文件零改写，`DSPGAME=0`，全 `Debug.*=false`。
+
+## 2027-01-01 Phases 2–4 对照收口增量（Core 1043/0 + Release 0 警告 0 错误 + TESTMD 零污染）
+
+- **3D 建筑升级**：`alchemy_workshop`（`11,455` 顶点）与 `calibration_cauldron`（`11,811` 顶点）切换至非 Storage `PBR Standard Black Vertex Rotate`，并补充几何细节与明亮户外 PBR；4 张白昼实拍目检通过。
+- **A 阶段 31 配方与片形定稿**：`AlchemyRecipeCatalog` 全部正式化并配置主题 3×3 提示板，`AlchemyPieceCatalog` 覆盖 3 项 `alchemy.base.*` 星标多格片形与 8 项暗雾载体，工作台零“草稿”文案。
+- **跨 MOD 科技树避让**：以 `Mechanical Dawn` 为主下移天赋区 `-28f`（`Y=-62..-126.32`），实机验证 `page1VisibleTechs=325; page1CollisionPairs=0; page1MinDistance=2.6`。
+- **黑雾战斗与主动技能闭环**：`CombatKeyRuntime.TryActivateSkill`、`Alt+1..5` 热键、`combat-activate-skill` 命令、`DarkFogCombatLiveSelfTest`（4 技能激活/冷却/永恒壁垒免疫 + `8128`/`8111`/`8101` 击杀掉落与去重 + Ocean 里程碑发件）及 `CombatKeyTest` 全部实机 PASS；`TESTMD` 零污染回归（PID `28396`）通过。
+- **最终产物**：`Atelier-Icarus.dll` `5,744,640` B `EB47523C22A25CED56E9076D8A90A1C2D562852A3EC70F977CF206C9B1E9DE61`；`Atelier-Icarus.Core.dll` `196,608` B `F5E5FA7CB088F3019820AB55175481F79A9F788A1340DEA78419B3194B4B3871`；`dist/Atelier-Icarus-0.7.0.zip` `4,399,818` B `C752F22B907C96477A42466515AE6AF58C7D86E8B25E66E5DB6D15AB2B6DA8EB`。

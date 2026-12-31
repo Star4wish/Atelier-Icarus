@@ -699,6 +699,24 @@ def build_cauldron() -> MeshBuilder:
         pc_world, _ = astro_outer(pc_local, (0.0, 1.0, 0.0))
         mb.add_octahedron(pc_world, 0.055, 0.115, 0.055, tile="crystal", rot_y_ang=ang)
 
+    # Phase 2 enrichment: 4 angled brass + glowing crystal calibration pylons on the octagonal pedestal perimeter
+    for k in range(4):
+        ang = k * (math.pi * 0.5) + math.pi * 0.25
+        def pylon_xform(p, n, a=ang):
+            p1 = rot_z(p, 0.26)
+            n1 = rot_z(n, 0.26)
+            p2 = (p1[0] + 0.96, p1[1] + 0.24, p1[2])
+            return (rot_y(p2, a), rot_y(n1, a))
+
+        mb.add_lathe([(0.01, 0.00), (0.095, 0.02), (0.075, 0.16), (0.055, 0.42), (0.072, 0.46), (0.048, 0.52)],
+                     12, tile="gold", smooth_v=True, xform=pylon_xform)
+        tip_w, _ = pylon_xform((0.0, 0.64, 0.0), (0.0, 1.0, 0.0))
+        mb.add_octahedron(tip_w, 0.062, 0.135, 0.062, tile="crystal", rot_y_ang=ang)
+
+    # Phase 2 enrichment: floating crystal/gold calibration halo ring hovering above bubbling potion rim
+    mb.add_torus(0.79, 0.022, 48, 10, tile="gold", xform=lambda p, n: ((p[0], p[1] + 1.82, p[2]), n))
+    mb.add_torus(0.75, 0.014, 44, 8, tile="crystal", xform=lambda p, n: ((p[0], p[1] + 1.82, p[2]), n))
+
     return mb
 
 
@@ -865,107 +883,107 @@ def generate_textures(out_dir: str, size: int = 512):
 
             if top_half:
                 if col == 0:
-                    # stone: crisp blue-slate carved alchemy stone pedestal
+                    # stone: crisp light moonstone-slate carved pedestal (bright outdoor PBR)
                     n = fbm(lu * 10.0 + 1.3, lv * 20.0 + 2.7, 3)
                     vein = abs(math.sin((lu * 6.0 + lv * 10.0 + n * 2.2) * math.pi))
-                    ar = lerp(0.24, 0.38, n)
-                    ag = lerp(0.27, 0.42, n)
-                    ab = lerp(0.35, 0.50, n)
+                    ar = lerp(0.42, 0.58, n)
+                    ag = lerp(0.46, 0.62, n)
+                    ab = lerp(0.54, 0.70, n)
                     if vein < 0.06:
-                        ao = 0.70
+                        ao = 0.78
                         h = 0.25
                     else:
-                        ao = lerp(0.86, 1.0, n)
+                        ao = lerp(0.90, 1.0, n)
                         h = 0.45 + 0.18 * n
-                    met = 0.06
-                    sm = lerp(0.28, 0.44, n)
+                    met = 0.08
+                    sm = lerp(0.36, 0.52, n)
                 elif col == 1:
-                    # gold: luminous warm antique brass/gold (Sophie 2 accents)
+                    # gold: luminous warm antique brass/gold (lower metallic for bright outdoor look)
                     brush = fbm(lu * 16.0, lv * 8.0 + 5.1, 2)
                     pat = fbm(lu * 6.0 + 9.2, lv * 12.0 + 3.4, 3)
                     g_mix = lerp(brush, pat, 0.45)
-                    ar = lerp(0.84, 1.00, g_mix)
-                    ag = lerp(0.64, 0.85, g_mix)
-                    ab = lerp(0.24, 0.42, g_mix)
-                    met = 0.78
-                    ao = lerp(0.86, 1.0, pat)
-                    sm = lerp(0.62, 0.84, brush)
+                    ar = lerp(0.94, 1.00, g_mix)
+                    ag = lerp(0.74, 0.92, g_mix)
+                    ab = lerp(0.34, 0.52, g_mix)
+                    met = 0.46
+                    ao = lerp(0.90, 1.0, pat)
+                    sm = lerp(0.64, 0.82, brush)
                     h = 0.55 + 0.12 * g_mix
                 elif col == 2:
-                    # bronze: bright royal-cobalt-violet hammered cauldron body (Sophie 2 signature)
+                    # bronze: bright royal-cobalt-violet hammered cauldron body (lower metallic)
                     cell = fbm(lu * 12.0 + 3.1, lv * 24.0 + 7.4, 3)
                     dents = math.sin(lu * 18.0 + cell * 4.0) * math.cos(lv * 32.0 + cell * 3.5)
                     rim_glow = smoothstep(0.0, 0.14, lv) * (1.0 - smoothstep(0.86, 1.0, lv))
-                    ar = lerp(0.28, 0.42, cell)
-                    ag = lerp(0.32, 0.46, cell)
-                    ab = lerp(0.50, 0.68, cell)
-                    # Subtle gold filigree wave band mid-height
+                    ar = lerp(0.44, 0.62, cell)
+                    ag = lerp(0.48, 0.66, cell)
+                    ab = lerp(0.68, 0.86, cell)
+                    # Bright gold filigree wave band mid-height
                     band_d = abs(lv - 0.52)
                     if band_d < 0.028:
                         wave = math.sin(lu * math.tau * 8.0) * 0.012
                         if abs(lv - (0.52 + wave)) < 0.014:
-                            ar, ag, ab = 0.94, 0.76, 0.34
-                            met = 0.82
+                            ar, ag, ab = 0.98, 0.82, 0.40
+                            met = 0.50
                             sm = 0.78
                             h = 0.82
                         else:
-                            met = 0.58
+                            met = 0.34
                             sm = 0.58
                             h = 0.50 + 0.08 * dents
                     else:
-                        met = 0.58
-                        sm = lerp(0.50, 0.70, cell)
+                        met = 0.34
+                        sm = lerp(0.52, 0.70, cell)
                         h = 0.50 + 0.09 * dents
-                    ao = lerp(0.84, 1.0, rim_glow * 0.5 + 0.5)
+                    ao = lerp(0.88, 1.0, rim_glow * 0.5 + 0.5)
                 else:
-                    # crystal: bright luminous cyan-teal arcane crystal
+                    # crystal: punchy luminous cyan-teal arcane crystal (full emission)
                     facet = fbm(lu * 6.0 + 2.2, lv * 12.0 + 8.1, 2)
-                    ar = lerp(0.28, 0.68, facet)
-                    ag = lerp(0.86, 1.00, facet)
-                    ab = lerp(0.92, 1.00, facet)
-                    met = 0.12
+                    ar = lerp(0.48, 0.88, facet)
+                    ag = lerp(0.92, 1.00, facet)
+                    ab = lerp(0.96, 1.00, facet)
+                    met = 0.08
                     ao = 1.0
                     sm = 0.92
-                    er = lerp(0.22, 0.55, facet)
-                    eg = lerp(0.75, 0.98, facet)
-                    eb = lerp(0.88, 1.00, facet)
+                    er = lerp(0.58, 0.96, facet)
+                    eg = lerp(0.92, 1.00, facet)
+                    eb = lerp(0.98, 1.00, facet)
                     h = 0.55 + 0.25 * facet
             else:
                 if col == 0:
-                    # wood: warm lacquered chestnut-mahogany staff
+                    # wood: warm sunlit lacquered chestnut-mahogany staff
                     grain = fbm(lu * 4.0 + 1.0, lv * 28.0 + 2.0, 3)
                     stripes = 0.5 + 0.5 * math.sin((lu * 14.0 + grain * 2.5) * math.pi)
                     w_t = lerp(grain, stripes, 0.5)
-                    ar = lerp(0.42, 0.66, w_t)
-                    ag = lerp(0.18, 0.34, w_t)
-                    ab = lerp(0.10, 0.20, w_t)
+                    ar = lerp(0.52, 0.74, w_t)
+                    ag = lerp(0.26, 0.42, w_t)
+                    ab = lerp(0.14, 0.24, w_t)
                     met = 0.04
-                    ao = lerp(0.84, 1.0, grain)
+                    ao = lerp(0.88, 1.0, grain)
                     sm = lerp(0.45, 0.64, w_t)
                     h = 0.45 + 0.18 * w_t
                 elif col == 1:
-                    # potion: glowing teal-gold swirling alchemy liquid (aspect-corrected)
+                    # potion: glowing teal-gold swirling alchemy liquid (vivid emission)
                     swirl = 0.5 + 0.5 * math.sin(ang_c * 4.0 + r_circ * 9.0 + fbm(lu * 6.0, lv * 12.0, 2) * 3.0)
                     core = math.exp(-r_circ * r_circ * 2.2)
                     gold_ribbon = smoothstep(0.70, 0.94, swirl) * (1.0 - smoothstep(0.85, 1.15, r_circ))
-                    ar = lerp(0.08, 0.28, swirl) + core * 0.45 + gold_ribbon * 0.58
-                    ag = lerp(0.54, 0.96, swirl) + core * 0.30 + gold_ribbon * 0.30
-                    ab = lerp(0.68, 1.00, swirl) + core * 0.22 - gold_ribbon * 0.32
-                    er = ar * (0.78 + 0.25 * core)
-                    eg = ag * (0.88 + 0.18 * core)
-                    eb = ab * (0.92 + 0.14 * core)
-                    met = 0.05
+                    ar = lerp(0.18, 0.42, swirl) + core * 0.45 + gold_ribbon * 0.54
+                    ag = lerp(0.68, 1.00, swirl) + core * 0.26 + gold_ribbon * 0.24
+                    ab = lerp(0.80, 1.00, swirl) + core * 0.18 - gold_ribbon * 0.28
+                    er = clamp01(ar * 1.02)
+                    eg = clamp01(ag * 1.04)
+                    eb = clamp01(ab * 1.04)
+                    met = 0.04
                     ao = 1.0
                     sm = 0.95
                     h = 0.50 + 0.16 * swirl
                 elif col == 2:
-                    # rune_base: slate stone with bright circular cyan-gold alchemy circle
+                    # rune_base: light slate stone with vivid glowing circular cyan-gold alchemy circle
                     n = fbm(lu * 10.0, lv * 20.0, 2)
-                    ar = lerp(0.22, 0.34, n)
-                    ag = lerp(0.26, 0.38, n)
-                    ab = lerp(0.36, 0.48, n)
+                    ar = lerp(0.38, 0.52, n)
+                    ag = lerp(0.42, 0.56, n)
+                    ab = lerp(0.52, 0.66, n)
                     met = 0.08
-                    sm = 0.42
+                    sm = 0.46
                     h = 0.46 + 0.10 * n
                     ring1 = abs(r_circ - 0.86) < 0.036
                     ring2 = abs(r_circ - 0.68) < 0.026
@@ -980,26 +998,26 @@ def generate_textures(out_dir: str, size: int = 512):
                                 star = True
                     if ring1 or ring2 or ring3 or spoke or star:
                         if ring1 or spoke:
-                            ar, ag, ab = 0.98, 0.80, 0.36
-                            er, eg, eb = 0.85, 0.62, 0.20
-                            met = 0.78
+                            ar, ag, ab = 1.00, 0.84, 0.40
+                            er, eg, eb = 1.00, 0.76, 0.28
+                            met = 0.48
                             sm = 0.80
                         else:
-                            ar, ag, ab = 0.38, 0.96, 1.00
-                            er, eg, eb = 0.32, 0.92, 1.00
-                            met = 0.18
+                            ar, ag, ab = 0.48, 0.98, 1.00
+                            er, eg, eb = 0.56, 0.98, 1.00
+                            met = 0.12
                             sm = 0.90
                         h = 0.78
                 else:
-                    # amber: warm glowing alchemy furnace crystal
+                    # amber: warm glowing alchemy furnace crystal (full emission)
                     facet = fbm(lu * 6.0 + 4.4, lv * 12.0 + 1.9, 2)
-                    ar = lerp(0.96, 1.00, facet)
-                    ag = lerp(0.56, 0.86, facet)
-                    ab = lerp(0.16, 0.38, facet)
-                    er = lerp(0.90, 1.00, facet)
-                    eg = lerp(0.48, 0.78, facet)
-                    eb = lerp(0.12, 0.26, facet)
-                    met = 0.08
+                    ar = lerp(0.98, 1.00, facet)
+                    ag = lerp(0.68, 0.92, facet)
+                    ab = lerp(0.22, 0.46, facet)
+                    er = 1.00
+                    eg = lerp(0.66, 0.92, facet)
+                    eb = lerp(0.20, 0.38, facet)
+                    met = 0.05
                     ao = 1.0
                     sm = 0.88
                     h = 0.60 + 0.20 * facet

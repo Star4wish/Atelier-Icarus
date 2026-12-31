@@ -30,10 +30,11 @@ namespace AtelierIcarus
         public static bool TryApplyBuildingModel(PrefabDesc prefab, string modelKey)
         {
             if (prefab == null || string.IsNullOrEmpty(modelKey)) { LastStatus = "invalid-args"; return false; }
-            Material template = null;
+            Material fallbackTemplate = null;
             if (prefab.lodMaterials != null && prefab.lodMaterials.Length > 0 && prefab.lodMaterials[0] != null && prefab.lodMaterials[0].Length > 0)
-                template = prefab.lodMaterials[0][0];
-            if (template == null) { LastStatus = "no-template-material"; return false; }
+                fallbackTemplate = prefab.lodMaterials[0][0];
+            if (fallbackTemplate == null) { LastStatus = "no-template-material"; return false; }
+            Material template = FindStaticPbrTemplate(fallbackTemplate);
 
             string dir = Path.Combine(PluginDirectory(), "Assets", "Models", modelKey);
             string path = Path.Combine(dir, modelKey + ".dspm");
@@ -172,6 +173,53 @@ namespace AtelierIcarus
             }
         }
 
+        /// <summary>
+        /// Finds a non-Storage "PBR Standard" material from a static (no Verta animation) vanilla model, so the
+        /// cloned template renders with DSP's standard PBR shader instead of the storage-specific shader.
+        /// Pass 1 prefers a material that also exposes _EmissionColor; pass 2 accepts any non-Storage PBR Standard
+        /// material; the final fallback is the prefab's own material.
+        /// </summary>
+        private static Material FindStaticPbrTemplate(Material fallback)
+        {
+            if (LDB.models == null || LDB.models.dataArray == null) return fallback;
+            int[] preferred = new[] { 44, 53, 52, 46, 65, 35 };
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool requireEmissionColor = pass == 0;
+                for (int p = 0; p < preferred.Length; p++)
+                {
+                    Material hit = ExtractStaticPbrMaterial(LDB.models.Select(preferred[p]), requireEmissionColor);
+                    if (hit != null) return hit;
+                }
+                ModelProto[] arr = LDB.models.dataArray;
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    Material hit = ExtractStaticPbrMaterial(arr[i], requireEmissionColor);
+                    if (hit != null) return hit;
+                }
+            }
+            return fallback;
+        }
+
+        private static Material ExtractStaticPbrMaterial(ModelProto mp, bool requireEmissionColor)
+        {
+            if (mp == null || mp.prefabDesc == null) return null;
+            PrefabDesc d = mp.prefabDesc;
+            if (d.lodCount <= 0 || d.lodMaterials == null || d.lodMaterials.Length == 0 || d.lodMaterials[0] == null || d.lodMaterials[0].Length == 0) return null;
+            if (d.lodVertas != null && d.lodVertas.Length > 0 && d.lodVertas[0] != null) return null;
+            Material[] mats = d.lodMaterials[0];
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m == null || m.shader == null) continue;
+                if (m.shader.name.IndexOf("PBR Standard", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (m.shader.name.IndexOf("Storage", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (requireEmissionColor && !m.HasProperty("_EmissionColor")) continue;
+                return m;
+            }
+            return null;
+        }
+
         private static Material BuildMaterial(Material template, string name, Texture2D albedo, Texture2D ms, Texture2D normal, Texture2D emission)
         {
             // Clone keeps DSP's instanced shader setup (and _ENABLE_VFINST) rather than creating a new shader lookup.
@@ -181,10 +229,10 @@ namespace AtelierIcarus
             if (normal != null && mat.HasProperty("_NormalTex")) mat.SetTexture("_NormalTex", normal);
             if (emission != null && mat.HasProperty("_EmissionTex")) mat.SetTexture("_EmissionTex", emission);
             if (mat.HasProperty("_EmissionSwitch")) mat.SetFloat("_EmissionSwitch", emission != null ? 1f : 0f);
-            if (mat.HasProperty("_EmissionMultiplier")) mat.SetFloat("_EmissionMultiplier", emission != null ? 1.8f : 1f);
+            if (mat.HasProperty("_EmissionMultiplier")) mat.SetFloat("_EmissionMultiplier", emission != null ? 2.2f : 1f);
             if (emission != null && mat.HasProperty("_EmissionMask")) mat.SetColor("_EmissionMask", Color.white);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission != null ? new Color(1.6f, 1.6f, 1.6f, 1f) : Color.black);
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission != null ? new Color(2.2f, 2.2f, 2.2f, 1f) : Color.black);
             mat.DisableKeyword("ENABLE_VERTA");
             mat.EnableKeyword("_ENABLE_VFINST");
             if (emission != null) mat.EnableKeyword("_EMISSION");

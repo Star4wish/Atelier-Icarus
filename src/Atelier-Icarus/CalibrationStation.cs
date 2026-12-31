@@ -426,6 +426,7 @@ namespace AtelierIcarus
         public const string RecipeNameKey = "ateliericarus.recipe.build.calibration_station.name";
         public const string RecipeDescriptionKey = "ateliericarus.recipe.build.calibration_station.desc";
         private const string IconResource = "AtelierIcarus.Icon.building_calibration_station.png";
+        public static int BuildingItemId { get; private set; }
         public static void RegisterText(ModContext mod)
         {
             mod.Localization.SetText(NameKey, "zh-CN", "炼金校准台"); mod.Localization.SetText(NameKey, "en-US", "Atelier Calibration Station");
@@ -480,6 +481,7 @@ namespace AtelierIcarus
             if (ctx == null) return "context-null";
             int stationId;
             if (!ctx.TryGetItemId(BuildingStableKey, out stationId)) return "MISSING station";
+            BuildingItemId = stationId;
             CalibrationRuntimeConfig.StationItemId = stationId;
             CalibrationRuntimeConfig.ModuleIds.Clear();
             foreach (var b in GearCatalog.Bases) { int id; if (!ctx.TryGetItemId("gear.uncalibrated." + b.Id, out id)) return "MISSING module " + b.Id; CalibrationRuntimeConfig.ModuleIds[b.Id] = id; }

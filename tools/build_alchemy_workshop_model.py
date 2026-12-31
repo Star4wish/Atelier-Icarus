@@ -707,6 +707,35 @@ def build_workshop() -> MeshBuilder:
         np_w, _ = caliper_b((0.55 * math.cos(ang), 0.0, 0.55 * math.sin(ang)), (0, 1, 0))
         mb.add_sphere(np_w, 0.042, 10, 8, "amber")
 
+    # Phase 2 enrichment: 4 luminous cyan crystal corner finials in brass collars on pedestal corners
+    for k in range(4):
+        ang = k * (math.pi * 0.5) + math.pi * 0.25
+        cx, cz = 0.96 * math.cos(ang), 0.96 * math.sin(ang)
+        mb.add_lathe([(0.01, 0.22), (0.105, 0.23), (0.095, 0.30), (0.072, 0.36), (0.088, 0.39)], 12, "brass",
+                     xform=lambda p, n, x0=cx, z0=cz: ((p[0] + x0, p[1], p[2] + z0), n))
+        mb.add_octahedron((cx, 0.51, cz), 0.068, 0.145, 0.068, "crystal", rot_y_ang=ang)
+
+    # Phase 2 enrichment: 4 glowing amber energy conduit nodes spaced along the 4 curved gantry arches
+    for k in range(4):
+        ang = k * (math.pi * 0.5) + math.pi * 0.25
+        p0 = (1.16, 0.20, 0.0)
+        p1 = (1.22, 0.96, 0.0)
+        p2 = (0.98, 1.72, 0.0)
+        p3 = (0.76, 2.08, 0.0)
+        ap = rot_y(bezier3(p0, p1, p2, p3, 0.52), ang)
+        mb.add_octahedron(ap, 0.078, 0.105, 0.078, "amber", rot_y_ang=ang)
+
+    # Phase 2 enrichment: tilted luminous brass + crystal orbital halo ring encircling the central crystal
+    def apex_halo(p, n):
+        p1 = rot_x(p, 0.22)
+        n1 = rot_x(n, 0.22)
+        p2 = rot_z(p1, 0.16)
+        n2 = rot_z(n1, 0.16)
+        return ((p2[0], p2[1] + 2.34, p2[2]), n2)
+
+    mb.add_torus(0.64, 0.022, 44, 10, "brass", xform=apex_halo)
+    mb.add_torus(0.60, 0.014, 40, 8, "crystal", xform=apex_halo)
+
     return mb
 
 
@@ -847,81 +876,81 @@ def generate_textures(out_dir: str, size: int = 512):
 
             if top_half:
                 if col == 0:
-                    # slate: crisp lighter steel-blue carved deck (readable in shadow)
+                    # slate: crisp lighter moonstone-slate carved deck (bright outdoor PBR)
                     n = fbm(lu * 8.0 + 1.1, lv * 16.0 + 2.3, 3)
                     panel_seam = (abs((lu * 2.0) % 1.0 - 0.5) > 0.46) or (abs((lv * 2.0) % 1.0 - 0.5) > 0.46)
-                    ar = lerp(0.34, 0.50, n)
-                    ag = lerp(0.38, 0.55, n)
-                    ab = lerp(0.46, 0.65, n)
-                    met = 0.22
-                    sm = lerp(0.36, 0.52, n)
-                    ao = 0.78 if panel_seam else lerp(0.90, 1.0, n)
+                    ar = lerp(0.44, 0.62, n)
+                    ag = lerp(0.48, 0.66, n)
+                    ab = lerp(0.56, 0.74, n)
+                    met = 0.14
+                    sm = lerp(0.40, 0.55, n)
+                    ao = 0.80 if panel_seam else lerp(0.92, 1.0, n)
                     h = 0.28 if panel_seam else 0.50 + 0.16 * n
                 elif col == 1:
-                    # brass: bright warm antique gold/brass trim
+                    # brass: bright warm antique gold/brass trim (lower metallic so dark sky stays golden)
                     brush = fbm(lu * 14.0, lv * 6.0 + 4.1, 2)
                     pat = fbm(lu * 5.0 + 7.2, lv * 10.0 + 2.4, 3)
                     gm = lerp(brush, pat, 0.45)
-                    ar = lerp(0.86, 1.00, gm)
-                    ag = lerp(0.68, 0.88, gm)
-                    ab = lerp(0.30, 0.48, gm)
-                    met = 0.76
-                    ao = lerp(0.90, 1.0, pat)
-                    sm = lerp(0.64, 0.86, brush)
+                    ar = lerp(0.94, 1.00, gm)
+                    ag = lerp(0.76, 0.92, gm)
+                    ab = lerp(0.36, 0.54, gm)
+                    met = 0.46
+                    ao = lerp(0.92, 1.0, pat)
+                    sm = lerp(0.66, 0.82, brush)
                     h = 0.58 + 0.12 * gm
                 elif col == 2:
-                    # bronze: bright royal steel-indigo-bronze structural metal
+                    # bronze: bright royal steel-indigo structural metal (lower metallic for bright arches)
                     cell = fbm(lu * 10.0 + 2.1, lv * 20.0 + 5.4, 3)
-                    ar = lerp(0.38, 0.54, cell)
-                    ag = lerp(0.42, 0.58, cell)
-                    ab = lerp(0.58, 0.76, cell)
-                    met = 0.52
-                    sm = lerp(0.52, 0.70, cell)
-                    ao = lerp(0.88, 1.0, cell)
+                    ar = lerp(0.48, 0.64, cell)
+                    ag = lerp(0.54, 0.70, cell)
+                    ab = lerp(0.68, 0.86, cell)
+                    met = 0.34
+                    sm = lerp(0.56, 0.72, cell)
+                    ao = lerp(0.90, 1.0, cell)
                     h = 0.48 + 0.12 * cell
                 else:
-                    # crystal: bright luminous cyan-aqua crystal (strong emission)
+                    # crystal: punchy luminous cyan-aqua crystal (full emission)
                     facet = fbm(lu * 6.0 + 2.2, lv * 12.0 + 8.1, 2)
-                    ar = lerp(0.36, 0.74, facet)
-                    ag = lerp(0.88, 1.00, facet)
-                    ab = lerp(0.94, 1.00, facet)
-                    er = lerp(0.34, 0.68, facet)
-                    eg = lerp(0.82, 1.00, facet)
-                    eb = lerp(0.94, 1.00, facet)
-                    met = 0.10
+                    ar = lerp(0.48, 0.88, facet)
+                    ag = lerp(0.92, 1.00, facet)
+                    ab = lerp(0.96, 1.00, facet)
+                    er = lerp(0.58, 0.96, facet)
+                    eg = lerp(0.92, 1.00, facet)
+                    eb = lerp(0.98, 1.00, facet)
+                    met = 0.08
                     ao = 1.0
                     sm = 0.94
                     h = 0.58 + 0.24 * facet
             else:
                 if col == 0:
-                    # mahogany: warm sunlit chestnut cabinet wood (never too dark)
+                    # mahogany: warm sunlit cherry-mahogany cabinet wood
                     grain = fbm(lu * 4.0 + 0.8, lv * 24.0 + 1.5, 3)
                     stripes = 0.5 + 0.5 * math.sin((lu * 12.0 + grain * 2.2) * math.pi)
                     wt = lerp(grain, stripes, 0.45)
-                    ar = lerp(0.50, 0.74, wt)
-                    ag = lerp(0.28, 0.46, wt)
-                    ab = lerp(0.16, 0.28, wt)
+                    ar = lerp(0.58, 0.80, wt)
+                    ag = lerp(0.34, 0.52, wt)
+                    ab = lerp(0.20, 0.32, wt)
                     met = 0.04
-                    ao = lerp(0.88, 1.0, grain)
+                    ao = lerp(0.90, 1.0, grain)
                     sm = lerp(0.44, 0.62, wt)
                     h = 0.45 + 0.16 * wt
                 elif col == 1:
-                    # potion: bright glowing teal-cyan-gold swirling alchemy elixir
+                    # potion: bright glowing teal-cyan-gold swirling alchemy elixir (full emission)
                     swirl = 0.5 + 0.5 * math.sin(ang_c * 3.0 + r_circ * 8.0 + fbm(lu * 6.0, lv * 12.0, 2) * 3.0)
                     core = math.exp(-r_circ * r_circ * 1.8)
                     gold_arc = smoothstep(0.72, 0.95, swirl) * (1.0 - smoothstep(0.88, 1.15, r_circ))
-                    ar = lerp(0.12, 0.34, swirl) + core * 0.40 + gold_arc * 0.56
-                    ag = lerp(0.62, 0.98, swirl) + core * 0.28 + gold_arc * 0.26
-                    ab = lerp(0.76, 1.00, swirl) + core * 0.20 - gold_arc * 0.30
-                    er = ar * (0.82 + 0.22 * core)
-                    eg = ag * (0.92 + 0.14 * core)
-                    eb = ab * (0.96 + 0.12 * core)
+                    ar = lerp(0.18, 0.42, swirl) + core * 0.42 + gold_arc * 0.54
+                    ag = lerp(0.72, 1.00, swirl) + core * 0.24 + gold_arc * 0.22
+                    ab = lerp(0.84, 1.00, swirl) + core * 0.16 - gold_arc * 0.26
+                    er = clamp01(ar * 1.02)
+                    eg = clamp01(ag * 1.04)
+                    eb = clamp01(ab * 1.04)
                     met = 0.04
                     ao = 1.0
                     sm = 0.95
                     h = 0.52 + 0.15 * swirl
                 elif col == 2:
-                    # synth_grid: glowing 3x3 elemental synthesis board pattern
+                    # synth_grid: glowing 3x3 elemental synthesis board pattern (vivid emission)
                     gx = (lu * 3.0) % 1.0
                     gy = (lv * 3.0) % 1.0
                     ci = min(2, int(lu * 3.0))
@@ -930,40 +959,40 @@ def generate_textures(out_dir: str, size: int = 512):
                     cell_d = math.hypot(gx - 0.5, gy - 0.5)
                     # Elemental hues per tile
                     palette = [
-                        (0.98, 0.56, 0.24),  # fire/amber
-                        (0.30, 0.92, 1.00),  # ice/cyan
-                        (0.42, 0.98, 0.68),  # wind/emerald
-                        (0.68, 0.52, 1.00),  # lightning/violet
-                        (1.00, 0.88, 0.42),  # light/gold
+                        (1.00, 0.62, 0.28),  # fire/amber
+                        (0.36, 0.96, 1.00),  # ice/cyan
+                        (0.46, 1.00, 0.72),  # wind/emerald
+                        (0.74, 0.58, 1.00),  # lightning/violet
+                        (1.00, 0.92, 0.46),  # light/gold
                     ]
                     pr, pg, pb = palette[(ri * 3 + ci) % len(palette)]
                     if border:
-                        ar, ag, ab = 0.92, 0.74, 0.34
-                        er, eg, eb = 0.42, 0.32, 0.14
-                        met = 0.74
+                        ar, ag, ab = 0.96, 0.80, 0.40
+                        er, eg, eb = 0.65, 0.50, 0.22
+                        met = 0.48
                         sm = 0.78
                         h = 0.74
                     else:
-                        glow = math.exp(-cell_d * cell_d * 5.0)
-                        ar = lerp(0.24, pr, 0.55 + 0.45 * glow)
-                        ag = lerp(0.28, pg, 0.55 + 0.45 * glow)
-                        ab = lerp(0.40, pb, 0.55 + 0.45 * glow)
-                        er = pr * (0.45 + 0.55 * glow)
-                        eg = pg * (0.45 + 0.55 * glow)
-                        eb = pb * (0.45 + 0.55 * glow)
-                        met = 0.12
+                        glow = math.exp(-cell_d * cell_d * 4.5)
+                        ar = lerp(0.32, pr, 0.60 + 0.40 * glow)
+                        ag = lerp(0.36, pg, 0.60 + 0.40 * glow)
+                        ab = lerp(0.48, pb, 0.60 + 0.40 * glow)
+                        er = clamp01(pr * (0.68 + 0.34 * glow))
+                        eg = clamp01(pg * (0.68 + 0.34 * glow))
+                        eb = clamp01(pb * (0.68 + 0.34 * glow))
+                        met = 0.08
                         sm = 0.88
                         h = 0.52 + 0.22 * glow
                 else:
-                    # amber: warm luminous amber/gold catalyst crystal
+                    # amber: warm luminous amber/gold catalyst crystal (full emission)
                     facet = fbm(lu * 6.0 + 3.4, lv * 12.0 + 1.9, 2)
-                    ar = lerp(0.96, 1.00, facet)
-                    ag = lerp(0.62, 0.88, facet)
-                    ab = lerp(0.20, 0.42, facet)
-                    er = lerp(0.92, 1.00, facet)
-                    eg = lerp(0.56, 0.84, facet)
-                    eb = lerp(0.18, 0.32, facet)
-                    met = 0.06
+                    ar = lerp(0.98, 1.00, facet)
+                    ag = lerp(0.68, 0.92, facet)
+                    ab = lerp(0.24, 0.48, facet)
+                    er = 1.00
+                    eg = lerp(0.68, 0.92, facet)
+                    eb = lerp(0.24, 0.42, facet)
+                    met = 0.05
                     ao = 1.0
                     sm = 0.90
                     h = 0.62 + 0.20 * facet

@@ -302,7 +302,7 @@ namespace AtelierIcarus
                 rowGap: 2f,
                 children: new LayoutNode[]
                 {
-                    GridDsl.TextNode("配方列表（" + AlchemyRecipeCatalog.All.Count + " 条，工程草稿；点选行）", fontSize: 14, anchor: TextAnchor.MiddleLeft).At(0, 0),
+                    GridDsl.TextNode("配方列表（" + AlchemyRecipeCatalog.All.Count + " 条，规则已定稿；点选行）", fontSize: 14, anchor: TextAnchor.MiddleLeft).At(0, 0),
                     GridDsl.TextNode("尚未选择配方", fontSize: 11, anchor: TextAnchor.MiddleLeft).At(1, 0)
                         .OnBuilt(t => { _recipeSelectionText = t; }),
                     GridDsl.Node((wnd, cell) =>
@@ -368,7 +368,7 @@ namespace AtelierIcarus
                 rowGap: 4f,
                 children: new LayoutNode[]
                 {
-                    GridDsl.TextNode("合成棋盘 3×3（片形为工程草稿）", fontSize: 14, anchor: TextAnchor.MiddleLeft).At(0, 0),
+                    GridDsl.TextNode("合成棋盘 3×3（片形为定稿规则）", fontSize: 14, anchor: TextAnchor.MiddleLeft).At(0, 0),
                     board.At(1, 0),
                     GridDsl.TextNode("请选择配方与材料", fontSize: 11, anchor: TextAnchor.UpperLeft, wrap: true).At(2, 0)
                         .OnBuilt(t => { _boardStatusText = t; })
@@ -477,9 +477,9 @@ namespace AtelierIcarus
         {
             string reason = RecipeLockReason(recipe);
             slot.Title.text = recipe.NameZh + " · " + CategoryName(recipe.Category);
-            slot.Subtitle.text = "周期草稿 " + recipe.BaseCycleTicks + " / 功率 " + recipe.BaseCyclePower
+            slot.Subtitle.text = "周期 " + recipe.BaseCycleTicks + " / 功率 " + recipe.BaseCyclePower
                 + " · 槽 " + recipe.BaseMaterialSlots + " · 触媒 +" + recipe.CatalystBonus;
-            slot.Status.text = string.IsNullOrEmpty(reason) ? "工程草稿" : "锁定：" + reason;
+            slot.Status.text = string.IsNullOrEmpty(reason) ? "可合成" : "锁定：" + reason;
             slot.ClearIcon();
             slot.HideProgress();
         }
@@ -488,7 +488,7 @@ namespace AtelierIcarus
         {
             slot.Title.text = ItemDisplayName(stack.ItemId) + " ×" + stack.Count;
             slot.Subtitle.text = "品质 " + stack.Quality + " · 特性 " + TraitListText(stack.Traits);
-            slot.Status.text = "片形草稿：" + DraftShapeName(stack) + " · " + DraftElementName(stack);
+            slot.Status.text = "片形：" + DraftShapeName(stack) + " · " + DraftElementName(stack);
             slot.ClearIcon();
             slot.HideProgress();
         }
@@ -514,8 +514,8 @@ namespace AtelierIcarus
             switch (category)
             {
                 case AlchemyRecipeCategory.Voucher: return "凭证";
-                case AlchemyRecipeCategory.BaseIntermediate: return "中间物草稿";
-                case AlchemyRecipeCategory.Catalyst: return "触媒草稿";
+                case AlchemyRecipeCategory.BaseIntermediate: return "中间物";
+                case AlchemyRecipeCategory.Catalyst: return "触媒";
                 default: return category.ToString();
             }
         }
@@ -829,7 +829,7 @@ namespace AtelierIcarus
             if (_boardStatusText == null) return;
             if (recipe == null)
             {
-                _boardStatusText.text = "请先选择配方；选配方与材料后点击棋盘格放置。片形为工程草稿，旋转/镜像作用于下次放置。";
+                _boardStatusText.text = "请先选择配方；选配方与材料后点击棋盘格放置。片形规则已定稿，旋转/镜像作用于下次放置。";
                 return;
             }
             if (!usable)
@@ -865,7 +865,7 @@ namespace AtelierIcarus
             var sb = new StringBuilder();
             if (recipe == null)
             {
-                _previewText.text = "请选择配方；选定后可在此看到实时预览。\n配方数值为工程草稿；片形为工程草稿；TW01/TW02 仅影响自动周期，手动调合不受影响。";
+                _previewText.text = "请选择配方；选定后可在此看到实时预览。\n配方数值已定稿；片形规则已定稿；TW01/TW02 仅影响自动周期，手动调合不受影响。";
                 return;
             }
             int ticks = WorkshopTalentPolicy.AutoCycleTicks(recipe.BaseCycleTicks, talents.TW01);
@@ -1113,7 +1113,7 @@ namespace AtelierIcarus
             AlchemyRecipe recipe = ActiveRecipeOrNull();
             if (recipe == null) { SetStatus("请先选择配方"); return; }
             _catalyst = !_catalyst;
-            SetStatus("触媒：" + (_catalyst ? "开" : "关") + "（该配方目录草稿加成 +" + recipe.CatalystBonus + "）");
+            SetStatus("触媒：" + (_catalyst ? "开" : "关") + "（该配方目录加成 +" + recipe.CatalystBonus + "）");
             RefreshWorkshopNow();
         }
 
@@ -1309,43 +1309,14 @@ namespace AtelierIcarus
             }
         }
 
-        private static TraitCarrierDef CarrierForStack(AlchemyStack stack)
-        {
-            if (stack == null) return null;
-            for (int i = 0; i < DarkFogCatalog.Carriers.Length; i++)
-                if (string.Equals(DarkFogCatalog.Carriers[i].ItemId, stack.ItemId, StringComparison.Ordinal)) return DarkFogCatalog.Carriers[i];
-            return null;
-        }
-
         private static string DraftPieceCode(AlchemyStack stack)
         {
-            TraitCarrierDef carrier = CarrierForStack(stack);
-            string element = carrier == null ? "5" : carrier.ComponentCode.Substring(0, 1);
-            if (carrier == null) return element + "100000000";
-            switch (carrier.Tier)
-            {
-                case 2: return element + "100100000";
-                case 3: return element + "100100100";
-                case 4: return element + "100110000";
-                case 5: return element + "010111010";
-                case 0: return element + "010111010";
-                default: return element + "100000000";
-            }
+            return AlchemyPieceCatalog.PieceCodeForItem(stack == null ? string.Empty : stack.ItemId);
         }
 
         private static string DraftShapeName(AlchemyStack stack)
         {
-            TraitCarrierDef carrier = CarrierForStack(stack);
-            if (carrier == null) return "单格";
-            switch (carrier.Tier)
-            {
-                case 2: return "竖二";
-                case 3: return "竖三";
-                case 4: return "L三";
-                case 5: return "十字";
-                case 0: return "十字";
-                default: return "单格";
-            }
+            return AlchemyPieceCatalog.ShapeNameZhForItem(stack == null ? string.Empty : stack.ItemId);
         }
 
         private static string DraftElementName(AlchemyStack stack)

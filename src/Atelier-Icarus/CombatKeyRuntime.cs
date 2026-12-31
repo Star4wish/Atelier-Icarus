@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AtelierIcarus.Core;
 
 namespace AtelierIcarus
@@ -43,6 +44,67 @@ namespace AtelierIcarus
         public static bool IsDamageImmune(long tick)
         {
             return tick < State.ImmuneUntilTick || tick < State.EternalBulwarkUntilTick;
+        }
+
+        /// <summary>
+        /// Live entry point for the ten active combat key skills. Resolves the current native snapshot, advances the
+        /// shared tick state, lets Core resolve cooldown/unlock rules, and immediately re-applies native Mecha stats so
+        /// timed buffs (Overload Core, Barrage Storm, Swarm Tide, Eternal Bulwark, Phase Dash) are visible at once.
+        /// Never mutates the player position directly; movement effects are expressed through the stat overlay only.
+        /// </summary>
+        public static (bool Activated, string Reason) TryActivateSkill(string keyNodeId)
+        {
+            if (!GameMain.isRunning || GameMain.mainPlayer == null || GameMain.mainPlayer.mecha == null
+                || !AtelierSaveCompatibility.IsCompatible)
+                return (false, "error=not_ready");
+
+            State.CurrentTick = GameMain.gameTick;
+            CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
+            var result = CombatKeyEffects.TryActivateSkill(keyNodeId, stats, State);
+            if (result.Activated)
+            {
+                MechaStatBridge.ApplyCurrent(GameMain.mainPlayer.mecha);
+                if (keyNodeId == "CK-mobility-5-0")
+                {
+                    // Dash/Phase Dash is layered through the shared stat overlay. Do not move the player here:
+                    // direct position/velocity writes can leave the physics state invalid.
+                    AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatSkill] mobility dash applied via stat overlay; no direct player position mutation");
+                }
+                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatSkill] activated " + result.Reason);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Compact one-line Chinese summary of the ten active combat skills: unlocked count plus every buff window
+        /// currently open at the supplied native tick (overload, barrage storm, swarm tide, eternal bulwark,
+        /// phase dash, emergency immunity).
+        /// </summary>
+        public static string DescribeActiveStatus(CombatStatSheet sheet, long tick)
+        {
+            if (sheet == null) return "已解锁主动技能 0/10；当前生效：无";
+
+            int unlocked = 0;
+            if (sheet.HasOverloadCore) unlocked++;
+            if (sheet.HasBarrageStorm) unlocked++;
+            if (sheet.HasSwarmTide) unlocked++;
+            if (sheet.HasCoronaVerdict) unlocked++;
+            if (sheet.HasEternalBulwark) unlocked++;
+            if (sheet.HasDash) unlocked++;
+            if (sheet.HasWarpFold) unlocked++;
+            if (sheet.HasGateOfStars) unlocked++;
+            if (sheet.HasBlink) unlocked++;
+            if (sheet.HasWarpJump) unlocked++;
+
+            var active = new List<string>(6);
+            if (sheet.HasOverloadCore && tick < State.OverloadUntilTick) active.Add("过载");
+            if (sheet.HasBarrageStorm && tick < State.BarrageStormUntilTick) active.Add("弹幕风暴");
+            if (sheet.HasSwarmTide && tick < State.SwarmTideUntilTick) active.Add("蜂群狂潮");
+            if (sheet.HasEternalBulwark && tick < State.EternalBulwarkUntilTick) active.Add("永恒壁垒");
+            if (sheet.HasDash && tick < State.PhaseDashBuffUntilTick) active.Add("相位疾行");
+            if (tick < State.ImmuneUntilTick) active.Add("应急免疫");
+
+            return "已解锁主动技能 " + unlocked + "/10；当前生效：" + (active.Count == 0 ? "无" : string.Join("、", active));
         }
 
         /// <summary>
