@@ -44,6 +44,12 @@ namespace AtelierIcarus
             SetStatus(AtelierWorkshopActions.DepositCarriers(_component).ToDisplayZh());
             if (_list != null) _list.Invalidate();
         }
+        private void OnDepositBasic()
+        {
+            if (_component == null) { SetStatus("工坊建筑不存在"); return; }
+            SetStatus(AtelierWorkshopActions.DepositStarterReagents(_component).ToDisplayZh());
+            if (_list != null) _list.Invalidate();
+        }
         private void OnWithdraw()
         {
             if (_component == null) { SetStatus("工坊建筑不存在"); return; }
@@ -80,7 +86,9 @@ namespace AtelierIcarus
         private static void BindSlot(int index, AlchemyStack item, UiPagedSlot slot)
         {
             AtelierItemSpec spec;
-            string name = AtelierContentCatalog.TryGet(item.ItemId, out spec) ? spec.NameZh : item.ItemId;
+            VanillaStarterReagentDef starter;
+            string name = AtelierContentCatalog.TryGet(item.ItemId, out spec) ? spec.NameZh
+                : (AlchemyPieceCatalog.TryGetStarterReagent(item.ItemId, out starter) ? starter.NameZh : item.ItemId);
             slot.Title.text = name + " ×" + item.Count;
             slot.Subtitle.text = "品质 " + item.Quality + " · 特性 " + (item.Traits == null || item.Traits.Count == 0 ? "无" : string.Join("、", item.Traits));
             slot.Status.text = item.ItemId;
@@ -190,6 +198,11 @@ namespace AtelierIcarus
                 if (Moved > 0) return "已存入雾核 " + Moved + " 件（" + Kinds + " 种）" + (SkippedFull > 0 ? "；另有 " + SkippedFull + " 件因堆叠上限未存入" : "");
                 return SkippedFull > 0 ? "自管库存中该雾核堆叠已满，未存入" : "背包中没有可存入的精英/Boss雾核素材";
             }
+            if (Action == "depositbasic")
+            {
+                if (Moved > 0) return "已存入基础矿材 " + Moved + " 件（" + Kinds + " 种）" + (SkippedFull > 0 ? "；另有 " + SkippedFull + " 件因堆叠上限未存入" : "");
+                return SkippedFull > 0 ? "自管库存中基础矿材堆叠已满，未存入" : "背包中没有可存入的基础矿材（铁块/玻璃/铜块/高纯硅块/棱镜）";
+            }
             if (Action == "withdrawkeys")
             {
                 if (Moved > 0) return "已取出K类凭证 " + Moved + " 件（" + Kinds + " 种；固定普通物品，品质/特性不随行）" + (PackageFullRemain > 0 ? "；背包已满，余 " + PackageFullRemain + " 件留在自管库存" : "");
@@ -250,6 +263,43 @@ namespace AtelierIcarus
                     int back; pkg.AddItem(itemId, took - added, 0, out back, false);
                     res.SkippedFull += took - added;
                 }
+            }
+            if (res.Moved > 0) component.SetInventorySnapshot(inv.ExportSnapshot());
+            res.InventoryStacks = inv.StackKinds; res.InventoryTotal = inv.TotalItems; res.Ok = true;
+            return res;
+        }
+
+        /// <summary>Deposit the five vanilla elemental starter reagents (iron/glass/copper/silicon/prism) from the player package
+        /// into this workshop's self-managed inventory as reagent.vanilla.* with fixed base quality and no traits. Each item is
+        /// moved up to the managed stack cap and any overflow is returned to the package (transactional rollback).</summary>
+        public static WorkshopTransferResult DepositStarterReagents(AlchemyWorkshopComponent component)
+        {
+            var res = new WorkshopTransferResult { Action = "depositbasic" };
+            if (component == null) { res.Error = "no_workshop"; return res; }
+            if (GameMain.mainPlayer == null || GameMain.mainPlayer.package == null) { res.Error = "no_player"; return res; }
+            StorageComponent pkg = GameMain.mainPlayer.package;
+            AtelierNativeTalentSnapshot.Refresh(GameMain.history);
+            int cap = WorkshopTalentPolicy.ManagedBufferStackCap(100, AtelierNativeTalentSnapshot.Alchemy.TW03);
+            AlchemyInventory inv = AlchemyInventory.FromSnapshot(component.InventorySnapshot());
+            foreach (VanillaStarterReagentDef def in AlchemyPieceCatalog.VanillaStarterReagents)
+            {
+                if (def == null || def.VanillaItemId <= 0 || string.IsNullOrEmpty(def.ItemId)) continue;
+                int have = pkg.GetItemCount(def.VanillaItemId);
+                if (have <= 0) continue;
+                string[] traits = new string[0];
+                int existing = inv.GetCount(def.ItemId, def.BaseQuality, traits);
+                int room = cap - existing;
+                if (room <= 0) { res.SkippedFull += have; continue; }
+                int want = Math.Min(have, room);
+                int sprayInc; int took = pkg.TakeItem(def.VanillaItemId, want, out sprayInc);
+                if (took <= 0) continue;
+                int remainder; int added = inv.Add(new AlchemyStack(def.ItemId, took, def.BaseQuality, traits), cap, out remainder);
+                if (took - added > 0)
+                {
+                    int back; pkg.AddItem(def.VanillaItemId, took - added, 0, out back, false);
+                    res.SkippedFull += took - added;
+                }
+                res.Moved += added; if (added > 0) res.Kinds++;
             }
             if (res.Moved > 0) component.SetInventorySnapshot(inv.ExportSnapshot());
             res.InventoryStacks = inv.StackKinds; res.InventoryTotal = inv.TotalItems; res.Ok = true;

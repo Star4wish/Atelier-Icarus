@@ -94,3 +94,26 @@
 - 发布前仍有两步门控保留：冠冕仅9219有效完成解锁；棱镜仅9220有效完成解锁（均原生 TechState 派生，无新持久标记）。
 - 证据：PID24336 自检 `[VoucherBRegistrationTest] PASS schemaOk=28/28;gridUniqueInTab=28;unlock1001=18;unlock9219=9;unlock9220=1;codexEliteRealInputs=1;crownLockedBefore=True;crownLockedWhenIncomplete=True;crownUnlockedAfterTechComplete=True;prismStaysLocked=True;...problems=0`；PID22904 正常配置28/28、44/44、`COMPATIBLE 221/221`；Core 550/0；DLL `634277C3C9EC2BCFF36C146147E58522DDB06B17A9702816BE3288809249E927` 2,415,616B、Core `F78C10137FAAE6AE5CA3D41BA24CFE0BB772529623E29E47F037DF0FD2FAF868` 81,408B；全Debug false游戏停。详 `VOUCHER_B_REGISTRATION_v1.6.md`。
 - 未完成/风险：未做原生UI点击制造任何凭证（未验原版制造台完整供料/产物入包）；玩家自然获取精英雾核/装备变体/Boss材料到包闭环未接；B数值为草表待定稿；A阶段工坊A配方未做；若后续同页有他MOD raw 3xxx 需在增改后重跑最终GridIndex审计。
+
+## 13. 2027-01-01 Phase 5：B→A 全面迁移完成（偏移矩阵全部关闭）
+
+- **代码迁移**：
+  - `RecipeRegistration.cs`：全部 28 条 B 阶段制造台/手搓凭证配方下线（`VoucherRecipeCount=0`、`VoucherRuntimeIds` 为空）；合成器 `炼金工房` 页签精简为 **17 格**（15 件装备 + 校准釜 + 炼金工坊，`pageDuplicates=0;allRecipeDuplicates=0`）。
+  - `TalentTechRegistration.cs`：保留独立科技 `#9219`（999 品质上限）与 `#9220`（校准棱镜研究），维持 221 项原生科技兼容；移除 B 阶段 `UnlockRecipe` 调用，门控改为直接锁定 A 阶段工坊配方。
+  - `VoucherTransitionCatalog.cs`：标记 `[Obsolete]`，仅保留供历史测试参照。
+  - `AlchemyRecipeCatalog.cs` & `AtelierWorkshopUi.cs` / `AtelierWorkshopWorkbenchUi.cs`：新增 5 种原版基础矿材（`reagent.vanilla.*`：铁块 `4100000000` / 玻璃 `1100000000` / 铜块 `3100000000` / 高纯硅块 `2100000000` / 棱镜 `5100000000`，元素编码均已与 `ElementCode` 对齐并由 Core 单测断言锁定），工坊 UI 新增「存入基础矿材」按钮；TAK02 固定精英雾核输入保持不变。
+- **偏移矩阵关闭状态**：
+
+| 维度 | 最终状态 | 实机核验 |
+|---|---|---|
+| 产出建筑 | **已关闭** | `bStageRecipes=0`、`aStageVoucherRecipes=28`（仅炼金工坊可制） |
+| T1–T5/品质门槛 | **已关闭** | 9 冠冕受 `#9219` 门控、校准棱镜受 `#9220` 门控、TAK02 受固定精英雾核门控 |
+| 材料主题 | **已关闭** | 5 种原版基础矿材 + 3 种 `alchemy.base.*` + 8 种暗雾载体，无伪造过渡矿配方 |
+| 游戏节奏 | **已关闭** | 31 条 A 阶段正式周期/功耗/槽位/触媒表定稿 |
+| 存储/交付 | **已关闭** | 工坊真实存入→调合→取出闭环实测 `craftWithdrawOk=True` |
+| 数据键/研究 | **已关闭** | 28/28 凭证稳定物品 ID 不变，`voucherItemsResolved=28/28` |
+
+- **实机证据（`TESTMD`，DSP `0.10.35.29659`）**：
+  - `[VoucherBRegistrationTest] PASS migratedToAStage=True;bStageRecipes=0;tabRecipes=17;voucherItems=28/28;craftWithdrawOk=True;gatesOk=True;pageDuplicates=0;allRecipeDuplicates=0;crownGateOk=True;prismGateOk=True;codexFixedCoreGateOk=True;problems=0`
+  - `[CalibrationPrismResearchTest] PASS observedCurLevel=1;variantLoaded=1→0;aStageRecipe=voucher-a.alch.calibration_prism;lockedBefore=True;unlockedAfter=True;bStageRecipe=none;restoredTechCur=0`
+  - 归档日志 [runtime-phase5-vouchermigration-20270101.log](runtime-phase5-vouchermigration-20270101.log)、合成器截图 [verify_20270101_p5_replicator_migrated.png](verify_20270101_p5_replicator_migrated.png)（17 个纯净图标，0 条 B 阶段凭证）。

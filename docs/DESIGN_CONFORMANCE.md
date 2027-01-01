@@ -555,3 +555,15 @@
 - **跨 MOD 科技树避让**：以 `Mechanical Dawn` 为主下移天赋区 `-28f`（`Y=-62..-126.32`），实机验证 `page1VisibleTechs=325; page1CollisionPairs=0; page1MinDistance=2.6`。
 - **黑雾战斗与主动技能闭环**：`CombatKeyRuntime.TryActivateSkill`、`Alt+1..5` 热键、`combat-activate-skill` 命令、`DarkFogCombatLiveSelfTest`（4 技能激活/冷却/永恒壁垒免疫 + `8128`/`8111`/`8101` 击杀掉落与去重 + Ocean 里程碑发件）及 `CombatKeyTest` 全部实机 PASS；`TESTMD` 零污染回归（PID `28396`）通过。
 - **最终产物**：`Atelier-Icarus.dll` `5,744,640` B `EB47523C22A25CED56E9076D8A90A1C2D562852A3EC70F977CF206C9B1E9DE61`；`Atelier-Icarus.Core.dll` `196,608` B `F5E5FA7CB088F3019820AB55175481F79A9F788A1340DEA78419B3194B4B3871`；`dist/Atelier-Icarus-0.7.0.zip` `4,399,818` B `C752F22B907C96477A42466515AE6AF58C7D86E8B25E66E5DB6D15AB2B6DA8EB`。
+
+## 2027-01-01 Phase 5 实机验收增量（Core 1058/0 + Release 0 警告 0 错误 + TESTMD 零污染）
+
+- **已关闭缺口**：
+  - **多星工厂全量 tick 与真实分拣器压测**：`Plugin.Update()` 全量遍历 `GameMain.data.factories` 驱动工坊/校准釜，修复 `MpfSurface` 单位向量加偏移与无风行星选星问题；`TESTMD` 双星（`#103` Ocean + `#106` Desert）+ 真实分拣器链路 `409 ticks / 6.95s` PASS（归档 `docs/runtime-phase5-multiplanet-20270101.log`）。
+  - **黑雾实战**：真实地面基地战 `realKills=31`（30 普通 + 1 基地核心）、`xpDelta=155`（`level 1→2`）、`hive.first.Ocean`、`lootDelivered=11`、`skillsActivated=4`（配 `UIRealtimeTip.Popup`）；如实标注 `realShieldHits=0` 系 `sandbox=true` + 永恒壁垒免疫所致，护盾/减伤/致死保护由 Phase 4 `CombatKeyTest PASS` 覆盖（归档 `docs/runtime-phase5-realcombat-20270101.log`，截图 `docs/verify_20270101_p5_darkfog_combat.png`）。
+  - **B→A 凭证全面迁移**：28 条 B 阶段制造台凭证下线（`bStageRecipes=0`、合成器 `17/17`、0 重复），保留 `#9219`/`#9220` 与 221 项原生科技兼容，`VoucherTransitionCatalog` 标 `[Obsolete]`，新增 5 种原版基础矿材（元素码对齐 `4/1/3/2/5`）与「存入基础矿材」按钮；`VoucherBRegistrationTest` 与 `CalibrationPrismResearchTest` 均实机 PASS（归档 `docs/runtime-phase5-vouchermigration-20270101.log`，截图 `docs/verify_20270101_p5_replicator_migrated.png`）。偏移矩阵全部关闭（见 `docs/VOUCHER_B_FIRST_DEVIATION_PLAN_v1.3.md` §13）。
+  - **3D 建筑动画与 VFX**：新增 `AtelierBuildingVfxManager.cs`（`[Visuals] EnableBuildingVfx=true`，`180 m` 剔除，零碰撞体，安全回退 `Sprites/Default`），双建筑实机多帧目检通过且 `vfxRigsEnd=0`（归档 `docs/runtime-phase5-vfx-20270101.log`，截图 `docs/verify_20270101_p5_{workshop,cauldron}_vfx_*.png`）。
+- **待用户审阅 / 按要求暂缓**：
+  - **天赋树节点与数值审阅**：已产出完整 [TALENT_TREE_REVIEW.md](TALENT_TREE_REVIEW.md)（全部 219 节点 + 2 项独立科技 + 5 项差异 + 8 项决策清单），待用户拍板。
+  - **科技树图标重绘**：按用户要求**暂缓**（未调用 Seedream）。
+- **最终产物指纹（Release == Deployed，DSP `0.10.35.29659`）**：`Atelier-Icarus.dll` `5,789,696` B `EBAB3619DF447AB22D42B47F88DD216232F09345B8681984799F9DC54D870065`；`Atelier-Icarus.Core.dll` `199,168` B `3D2B5B839537C3EAA149BA592610EDCAD3E91CB42C8F6B847886AFC0BF2A4266`；`dist/Atelier-Icarus-0.7.0.zip` `4,421,313` B `D00925CB57F3E62F46B58316FE1ED086AD1A7095BF6CA8AA819DF806DF8B4A43`。

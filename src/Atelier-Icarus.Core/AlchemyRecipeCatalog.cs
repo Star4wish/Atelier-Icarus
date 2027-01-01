@@ -77,7 +77,7 @@ namespace AtelierIcarus.Core
     /// B-stage manufacturing data. The three base intermediate/catalyst recipes target registered holdable MOD items (alchemy.base.*).</summary>
     public static class AlchemyRecipeCatalog
     {
-        public const string FinalizedCatalogNoteZh = "A阶段正式配方（v0.7.0定稿）：在炼金工坊调合工作台手动或自动调合；保留B阶段过渡制造台配方兼容。";
+        public const string FinalizedCatalogNoteZh = "A阶段正式配方（v0.7.0定稿）：仅在炼金工坊调合工作台手动或自动调合（B阶段制造台过渡配方已全面迁移下线）。";
         public const string DraftNumberNoteZh = FinalizedCatalogNoteZh;
         private static readonly List<AlchemyRecipe> recipes = Build();
         private static readonly Dictionary<string, AlchemyRecipe> byKey = recipes.ToDictionary(r => r.RecipeKey, StringComparer.Ordinal);
@@ -157,7 +157,7 @@ namespace AtelierIcarus.Core
                 .Select(g => g.First()))
             {
                 string recipeKey = "voucher-a." + key.ItemId.Substring(4).Replace('.', '-');
-                string note = FinalizedCatalogNoteZh + "A阶段工坊凭证配方目录条目；不修改B阶段制造台配方。";
+                string note = FinalizedCatalogNoteZh + "A阶段工坊凭证配方目录条目；仅在炼金工坊调合工作台制作。";
                 if (crown) note += "要求999品质上限科技；不得消耗Boss源质或Boss特性核。";
                 list.Add(new AlchemyRecipe(recipeKey, key.ItemId, key.ItemName, AlchemyRecipeCategory.Voucher, CombatVoucherBoard(suffix, key.Tree),
                     slots, ticks, power, catalystBonus, 100, null, crown, false, crown, note));
@@ -278,6 +278,27 @@ namespace AtelierIcarus.Core
         }
     }
 
+    /// <summary>Vanilla elemental starter reagent mapped into a fixed single-cell alchemy piece. These are ordinary vanilla
+    /// items deposited by the workshop UI; the workshop stores them under reagent.vanilla.* with fixed base quality and no traits.</summary>
+    public sealed class VanillaStarterReagentDef
+    {
+        public string ItemId { get; private set; }
+        public int VanillaItemId { get; private set; }
+        public string NameZh { get; private set; }
+        public ElementCode Element { get; private set; }
+        public string PieceCode { get; private set; }
+        public string ShapeNameZh { get; private set; }
+        public int BaseQuality { get; private set; }
+
+        internal VanillaStarterReagentDef(string itemId, int vanillaItemId, string nameZh, ElementCode element, string pieceCode, string shapeNameZh, int baseQuality)
+        {
+            if (string.IsNullOrEmpty(itemId)) throw new ArgumentException("ItemId is required.", nameof(itemId));
+            if (vanillaItemId <= 0) throw new ArgumentOutOfRangeException(nameof(vanillaItemId), "Vanilla item id must be positive.");
+            ItemId = itemId; VanillaItemId = vanillaItemId; NameZh = nameZh; Element = element;
+            PieceCode = pieceCode; ShapeNameZh = shapeNameZh; BaseQuality = baseQuality;
+        }
+    }
+
     /// <summary>Formal piece-shape catalog: maps holdable alchemy items to guaranteed-valid 3x3 component codes and Chinese shape labels.</summary>
     public static class AlchemyPieceCatalog
     {
@@ -286,8 +307,29 @@ namespace AtelierIcarus.Core
         public const string TuningCatalystItemId = "alchemy.base.tuning-catalyst";
         public const string FallbackPieceCode = "5100000000";
 
+        /// <summary>Five non-Dark-Fog vanilla elemental reagents that let early-game players craft in the Atelier without fog drops.
+        /// TAK02's fixed elite fog cores (carrier.elite.echo / carrier.elite.crystal) are intentionally untouched.</summary>
+        private static readonly VanillaStarterReagentDef[] starterReagents =
+        {
+            new VanillaStarterReagentDef("reagent.vanilla.iron", 1101, "铁块", ElementCode.Fire, "4100000000", "火·单格", 40),
+            new VanillaStarterReagentDef("reagent.vanilla.glass", 1110, "玻璃", ElementCode.Ice, "1100000000", "冰·单格", 40),
+            new VanillaStarterReagentDef("reagent.vanilla.copper", 1104, "铜块", ElementCode.Lightning, "3100000000", "雷·单格", 40),
+            new VanillaStarterReagentDef("reagent.vanilla.silicon", 1105, "高纯硅块", ElementCode.Wind, "2100000000", "风·单格", 45),
+            new VanillaStarterReagentDef("reagent.vanilla.prism", 1111, "棱镜", ElementCode.Light, "5100000000", "光·单格", 50),
+        };
+        private static readonly Dictionary<string, VanillaStarterReagentDef> starterReagentsById =
+            starterReagents.ToDictionary(r => r.ItemId, StringComparer.Ordinal);
+        public static IReadOnlyList<VanillaStarterReagentDef> VanillaStarterReagents { get { return starterReagents; } }
+
+        public static bool TryGetStarterReagent(string itemId, out VanillaStarterReagentDef def)
+        {
+            return starterReagentsById.TryGetValue(itemId ?? string.Empty, out def);
+        }
+
         public static string PieceCodeForItem(string itemId)
         {
+            VanillaStarterReagentDef starter;
+            if (TryGetStarterReagent(itemId, out starter)) return starter.PieceCode;
             if (string.Equals(itemId, NeutralizerItemId, StringComparison.Ordinal)) return "4200110000";
             if (string.Equals(itemId, EssenceItemId, StringComparison.Ordinal)) return "5121010000";
             if (string.Equals(itemId, TuningCatalystItemId, StringComparison.Ordinal)) return "5010121010";
@@ -311,6 +353,8 @@ namespace AtelierIcarus.Core
 
         public static string ShapeNameZhForItem(string itemId)
         {
+            VanillaStarterReagentDef starter;
+            if (TryGetStarterReagent(itemId, out starter)) return starter.ShapeNameZh;
             if (string.Equals(itemId, NeutralizerItemId, StringComparison.Ordinal)) return "火·L三★";
             if (string.Equals(itemId, EssenceItemId, StringComparison.Ordinal)) return "光·T四★";
             if (string.Equals(itemId, TuningCatalystItemId, StringComparison.Ordinal)) return "光·星十字★";

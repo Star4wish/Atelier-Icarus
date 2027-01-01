@@ -76,6 +76,51 @@ namespace AtelierIcarus
         }
 
         /// <summary>
+        /// Hotkey entry point: activates a skill, then pops a short Chinese tip. Self-tests and command callers keep
+        /// using <see cref="TryActivateSkill"/> so they stay silent.
+        /// </summary>
+        public static (bool Activated, string Reason) TryActivateSkillWithTip(string keyNodeId)
+        {
+            var result = TryActivateSkill(keyNodeId);
+            try
+            {
+                if (UIRoot.instance != null)
+                {
+                    string name = ActiveSkillTipName(keyNodeId);
+                    string tip;
+                    if (result.Activated)
+                        tip = "主动技能已激活：" + name;
+                    else if (result.Reason != null && result.Reason.StartsWith("error=cooldown", StringComparison.Ordinal))
+                        tip = "技能冷却中：" + name;
+                    else if (result.Reason != null && result.Reason.StartsWith("error=not_unlocked", StringComparison.Ordinal))
+                        tip = "技能未解锁：" + name;
+                    else
+                        tip = "技能尚未就绪";
+                    UIRealtimeTip.Popup(tip, true, 0);
+                }
+            }
+            catch (Exception ex)
+            {
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatSkill] tip failed: " + ex.Message);
+            }
+            return result;
+        }
+
+        private static string ActiveSkillTipName(string keyNodeId)
+        {
+            switch (keyNodeId)
+            {
+                case "CK-fire-5-0": return "过载核心";
+                case "CK-fire-20-1": return "弹幕风暴";
+                case "CK-fire-20-2": return "蜂群狂潮";
+                case "CK-survival-25-0": return "永恒壁垒";
+                case "CK-mobility-5-0": return "冲刺";
+                case "CK-fire-25-0": return "日冕裁决";
+                default: return "主动技能";
+            }
+        }
+
+        /// <summary>
         /// Compact one-line Chinese summary of the ten active combat skills: unlocked count plus every buff window
         /// currently open at the supplied native tick (overload, barrage storm, swarm tide, eternal bulwark,
         /// phase dash, emergency immunity).

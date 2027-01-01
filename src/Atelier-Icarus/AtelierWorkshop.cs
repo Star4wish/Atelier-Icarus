@@ -82,6 +82,10 @@ namespace AtelierIcarus
             if (buildings.Length > 0)
             {
                 int totalStacks = 0, totalItems = 0, autoBuildings = 0; var parts = new List<string>();
+                AlchemyWorkshopComponent[] allActive = AlchemyWorkshopComponent.AllActiveSnapshot();
+                int globalActiveBuildings = allActive.Length;
+                var globalFactories = new HashSet<PlanetFactory>();
+                for (int gi = 0; gi < allActive.Length; gi++) { PlanetFactory gf = allActive[gi] == null ? null : allActive[gi].Factory; if (gf != null) globalFactories.Add(gf); }
                 for (int i = 0; i < buildings.Length; i++)
                 {
                     AlchemyWorkshopComponent c = buildings[i];
@@ -94,11 +98,16 @@ namespace AtelierIcarus
                 }
                 int legacyStacks = state == null || state.workshopStacks == null ? 0 : state.workshopStacks.Count;
                 return "ok=workshopBuildings;activeBuildings=" + buildings.Length + ";stacks=" + totalStacks + ";totalItems=" + totalItems + ";autoBuildings=" + autoBuildings
-                    + ";legacyAic2Stacks=" + legacyStacks + ";buildings=[" + string.Join(",", parts) + "]";
+                    + ";legacyAic2Stacks=" + legacyStacks + ";globalActiveBuildings=" + globalActiveBuildings + ";globalFactories=" + globalFactories.Count
+                    + ";buildings=[" + string.Join(",", parts) + "]";
             }
             AlchemyInventory legacyInv = LoadInventory(state);
             string legacyItems = legacyInv.Stacks.Count == 0 ? "empty" : string.Join(";", legacyInv.Stacks.Select(s => FormatStack(s)));
-            return "ok=workshopLegacyInventory;activeBuildings=0;stacks=" + legacyInv.StackKinds + ";totalItems=" + legacyInv.TotalItems + ";items=" + legacyItems + ";actualWorkshopBuilding=false";
+            AlchemyWorkshopComponent[] allLegacyActive = AlchemyWorkshopComponent.AllActiveSnapshot();
+            var legacyFactories = new HashSet<PlanetFactory>();
+            for (int gi = 0; gi < allLegacyActive.Length; gi++) { PlanetFactory gf = allLegacyActive[gi] == null ? null : allLegacyActive[gi].Factory; if (gf != null) legacyFactories.Add(gf); }
+            return "ok=workshopLegacyInventory;activeBuildings=0;stacks=" + legacyInv.StackKinds + ";totalItems=" + legacyInv.TotalItems + ";items=" + legacyItems + ";actualWorkshopBuilding=false"
+                + ";globalActiveBuildings=" + allLegacyActive.Length + ";globalFactories=" + legacyFactories.Count;
         }
         private static string FormatStack(AlchemyStack s)
         {

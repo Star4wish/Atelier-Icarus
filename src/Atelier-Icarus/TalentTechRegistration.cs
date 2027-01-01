@@ -29,8 +29,8 @@ namespace AtelierIcarus
         public const int NormalLevelCap = 5;
         public const int KeyLevelCap = 1;
         public const int FirstRuntimeId = 9000;
-        // Independent 220th owned native technology (NOT one of the 219 frozen talent specs): unlocks alchemy quality cap 999.
-        // Transitional design pending final prerequisites/cost: native Upgrade page, max level 1, no PreTech, costs talent.point items like an ordinary talent.
+        // Independent native technology (NOT one of the 219 frozen talent specs): unlocks alchemy quality cap 999
+        // and the 9 A-stage crown voucher recipes in the alchemy workshop. Native Upgrade page, max level 1, no PreTech, costs talent.point items like an ordinary talent.
         public const string QualityCapTechStableKey = "talent-quality-cap-999";
         public const string QualityCapTechNameKey = "ateliericarus.tech.qualitycap999.name";
         public const string QualityCapTechDescKey = "ateliericarus.tech.qualitycap999.desc";
@@ -41,7 +41,7 @@ namespace AtelierIcarus
         public const float QualityCapTechPosX = 29.0f;
         public const float QualityCapTechPosY = -94f; // below the Mechanical Dawn 3993/3994 clearance band (Y=-24..-62, Y=-55)
         public const string QualityCapTechIconResource = "AtelierIcarus.TechIcon.tech_alch_quality.png";
-        // Independent research-gate native technology (B transitional): consumes one real Rare gear variant item and unlocks the calibration prism recipe.
+        // Independent research-gate native technology: consumes one real Rare gear variant item and unlocks the A-stage calibration prism recipe in the alchemy workshop.
         public const string PrismResearchTechStableKey = CalibrationPrismResearchPolicy.TechStableKey;
         public const string PrismResearchTechNameKey = CalibrationPrismResearchPolicy.TechNameKey;
         public const string PrismResearchTechDescKey = CalibrationPrismResearchPolicy.TechDescKey;
@@ -274,12 +274,12 @@ namespace AtelierIcarus
             }
             mod.Localization.SetText(QualityCapTechNameKey, "zh-CN", "炼金品质上限·999");
             mod.Localization.SetText(QualityCapTechNameKey, "en-US", "Alchemy Quality Cap 999");
-            mod.Localization.SetText(QualityCapTechDescKey, "zh-CN", "第220个独立原生科技。完成后，本MOD自管炼金产物的品质上限由100提升至999；不影响物品堆叠上限，也不是原版增产点数。过渡期设计：1级、无前置，研究消耗1个天赋点物品（沿用普通天赋的原生研究机制）；最终前置与材料表尚未定稿。");
-            mod.Localization.SetText(QualityCapTechDescKey, "en-US", "Independent 220th native technology. When completed, the mod's alchemy quality ceiling rises from 100 to 999. Not stack size and not vanilla proliferator points. Transitional design: max level 1, no prerequisite, one talent-point item via the native research mechanism; final prerequisite/cost table not finalized.");
+            mod.Localization.SetText(QualityCapTechDescKey, "zh-CN", "独立原生科技。完成后，本MOD自管炼金产物的品质上限由100提升至999，并在炼金工坊调合工作台解锁9个A阶段王冠级K类凭证配方；不影响物品堆叠上限，也不是原版增产点数。1级、无前置，研究消耗1个天赋点物品（沿用普通天赋的原生研究机制）。");
+            mod.Localization.SetText(QualityCapTechDescKey, "en-US", "Independent native technology. When completed, the mod's alchemy quality ceiling rises from 100 to 999 and the 9 A-stage crown K-class voucher recipes unlock in the Atelier alchemy workbench. Not stack size and not vanilla proliferator points. Max level 1, no prerequisite; research consumes one talent-point item via the native research mechanism.");
             mod.Localization.SetText(PrismResearchTechNameKey, "zh-CN", "校准棱镜解析");
             mod.Localization.SetText(PrismResearchTechNameKey, "en-US", "Calibration Prism Analysis");
-            mod.Localization.SetText(PrismResearchTechDescKey, "zh-CN", "独立原生科技（B阶段过渡）。研究成本实际消耗1件真实稀有变体：MK-I稀有·光子长矛（模板α）（gear.photon_lance.mk1.rare.tpl0）。完成后解锁过渡配方【校准棱镜（过渡）】（处理器×2＋金刚石×2＋钛合金×4 → 校准棱镜×1，8秒）。不建立任何“曾产出稀有变体”持久标记，仅由原生TechState记录完成；具体变体/稀有度范围/数量为过渡设计，待定稿。");
-            mod.Localization.SetText(PrismResearchTechDescKey, "en-US", "Independent native technology (B-stage transitional). Research actually consumes one real Rare gear variant item: MK-I Rare Photon Lance (Template Alpha) (gear.photon_lance.mk1.rare.tpl0). Completion unlocks the transitional Calibration Prism recipe (processor 2 + diamond 2 + titanium alloy 4 -> 1 prism, 8s). No persistent 'rare variant crafted' marker is created; only native TechState records completion. Exact variant/rarity range/count are transitional and not final.");
+            mod.Localization.SetText(PrismResearchTechDescKey, "zh-CN", "独立原生科技。研究成本实际消耗1件真实稀有变体：MK-I稀有·光子长矛（模板α）（gear.photon_lance.mk1.rare.tpl0）。完成后在炼金工坊调合工作台解锁A阶段配方「校准棱镜」（voucher-a.alch.calibration_prism）。不建立任何额外持久标记，仅由原生TechState记录完成。");
+            mod.Localization.SetText(PrismResearchTechDescKey, "en-US", "Independent native technology. Research actually consumes one real Rare gear variant item: MK-I Rare Photon Lance (Template Alpha) (gear.photon_lance.mk1.rare.tpl0). Completion unlocks the A-stage Calibration Prism recipe (voucher-a.alch.calibration_prism) in the Atelier alchemy workbench. No extra persistent marker is created; only native TechState records completion.");
         }
 
         public static void Register(ModContext mod)
@@ -312,7 +312,6 @@ namespace AtelierIcarus
                 capBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = QualityCapTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; });
                 var prismBuilder = data.CreateTech(new ProtoStableId(PrismResearchTechStableKey, PrismResearchTechPreferredId), ResearchCost.Hash(PrismResearchTechHashNeeded, new ItemAmount(CalibrationPrismResearchPolicy.CostItemStableKey, PrismResearchTechItemPoints)))
                     .Name(PrismResearchTechNameKey).Description(PrismResearchTechDescKey).Page(TechPage.Upgrade).LabTech(false)
-                    .UnlockRecipe(CalibrationPrismResearchPolicy.PrismRecipeStableKey)
                     .Position(PrismResearchTechPosX, PrismResearchTechPosY).Icon(AtelierIconPaths.TechPath(PrismResearchTechIconResource));
                 prismBuilder.Configure(proto => { proto.Level = 0; proto.MaxLevel = PrismResearchTechMaxLevel; proto.LevelCoef1 = 0; proto.LevelCoef2 = 0; proto.Published = true; proto.IsHiddenTech = false; proto.IsLabTech = false; });
             }, options: o => o.Purpose = "Atelier-Icarus v1.2 all 219 frozen talent nodes, the independent quality-cap-999 technology, and the prism-research gate technology (real rare variant cost, unlocks prism recipe)");
@@ -359,9 +358,7 @@ namespace AtelierIcarus
             }
             bool prismOk = false;
             int variantRuntimeId; bool variantResolved = ctx.TryGetItemId(CalibrationPrismResearchPolicy.CostItemStableKey, out variantRuntimeId);
-            RecipeProto prismRecipe;
-            ctx.TryGetRecipe(CalibrationPrismResearchPolicy.PrismRecipeStableKey, out prismRecipe);
-            PrismRecipeRuntimeId = prismRecipe == null ? 0 : prismRecipe.ID;
+            PrismRecipeRuntimeId = 0; // B-stage RecipeProto retired; the A-stage gate is evaluated by AlchemyRecipeCatalog.RequiresPrismResearch
             TechProto prismTech;
             if (!ctx.TryGetTech(PrismResearchTechPreferredId, out prismTech) || prismTech == null) invalid.Add("PRISM_RESEARCH:missing");
             else
@@ -371,16 +368,14 @@ namespace AtelierIcarus
                 bool pMax = prismTech.MaxLevel == PrismResearchTechMaxLevel;
                 bool pCost = variantResolved && prismTech.Items != null && prismTech.Items.Length == 1 && prismTech.Items[0] == variantRuntimeId && prismTech.ItemPoints != null && prismTech.ItemPoints.Length == 1 && prismTech.ItemPoints[0] == PrismResearchTechItemPoints;
                 bool pPrereq = prismTech.PreTechs != null && prismTech.PreTechs.Length == 0;
-                bool pUnlock = PrismRecipeRuntimeId > 0 && prismTech.UnlockRecipes != null && prismTech.UnlockRecipes.Length == 1 && prismTech.UnlockRecipes[0] == PrismRecipeRuntimeId;
                 if (!pFlags) invalid.Add("PRISM_RESEARCH:flags");
                 if (!pMax) invalid.Add("PRISM_RESEARCH:max=" + prismTech.MaxLevel);
                 if (!pCost) invalid.Add("PRISM_RESEARCH:cost");
                 if (!pPrereq) invalid.Add("PRISM_RESEARCH:prereq=" + (prismTech.PreTechs == null ? -1 : prismTech.PreTechs.Length));
-                if (!pUnlock) invalid.Add("PRISM_RESEARCH:unlockRecipe=" + PrismRecipeRuntimeId);
-                prismOk = pFlags && pMax && pCost && pPrereq && pUnlock;
+                prismOk = pFlags && pMax && pCost && pPrereq;
             }
             RuntimeTableSummary = "itemKey=" + TalentPointId + "#" + TalentPointRuntimeId + ";owned=" + OwnedRuntimeTechIds.Count + "/219;normal=" + normals + "/173;key=" + keys + "/46;keyNeverCostsPoint=" + (keys == 46) + ";costResolved=" + pricesOk + "/219;nativePrereqCountMatched=" + prereqsOk + "/219;qualityCap999Tech=#" + QualityCapTechRuntimeId + ";qualityCapOk=" + capOk + ";prismResearchTech=#" + PrismResearchTechRuntimeId + ";prismRecipe=#" + PrismRecipeRuntimeId + ";prismResearchOk=" + prismOk + ";independentTechs=2;invalid=" + invalid.Count + (invalid.Count == 0 ? "" : "[" + string.Join(",", invalid.Take(12)) + "]");
-            RuntimeSummary = RuntimeTableSummary + ";idRange=" + Specs.Min(x => x.PreferredId) + ".." + Specs.Max(x => x.PreferredId) + ";tables:normal=page1/labfalse/max5/cost=talent.point# " + TalentPointRuntimeId + ";key=page1/labfalse/max1/cost=single voucher;qualityCap999=preferred#" + QualityCapTechPreferredId + "/runtime#" + QualityCapTechRuntimeId + "/page1/max1/noPrereq/cost=talent.point;prismResearch=preferred#" + PrismResearchTechPreferredId + "/runtime#" + PrismResearchTechRuntimeId + "/page1/max1/noPrereq/cost=" + CalibrationPrismResearchPolicy.CostItemStableKey + "#" + variantRuntimeId + ";unlocksRecipe=" + CalibrationPrismResearchPolicy.PrismRecipeStableKey + "#" + PrismRecipeRuntimeId;
+            RuntimeSummary = RuntimeTableSummary + ";idRange=" + Specs.Min(x => x.PreferredId) + ".." + Specs.Max(x => x.PreferredId) + ";tables:normal=page1/labfalse/max5/cost=talent.point# " + TalentPointRuntimeId + ";key=page1/labfalse/max1/cost=single voucher;qualityCap999=preferred#" + QualityCapTechPreferredId + "/runtime#" + QualityCapTechRuntimeId + "/page1/max1/noPrereq/cost=talent.point;prismResearch=preferred#" + PrismResearchTechPreferredId + "/runtime#" + PrismResearchTechRuntimeId + "/page1/max1/noPrereq/cost=" + CalibrationPrismResearchPolicy.CostItemStableKey + "#" + variantRuntimeId + ";aStagePrismGate=" + CalibrationPrismResearchPolicy.PrismOutputItemKey + ";bStageRecipe=retired";
         }
     }
 }

@@ -30,7 +30,8 @@ namespace AtelierIcarus.Core
         { StableKey = key; OutputItemId = output; Seconds = seconds; Group = group; Inputs = inputs; }
     }
 
-    /// <summary>Provisional voucher B inputs for review/tests only. Not registered to the game until every gate is resolved.</summary>
+    /// <summary>Provisional voucher B inputs kept for historical Core tests only. No live B-stage recipe is registered anymore.</summary>
+    [Obsolete("Retired in v0.7.0 Phase 3; vouchers migrated to A-stage AlchemyRecipeCatalog.")]
     public static class VoucherTransitionCatalog
     {
         private static void Add(List<VoucherTransitionRecipe> l, string key, string output, int sec, string group, params VoucherTransitionInput[] ins) { l.Add(new VoucherTransitionRecipe(key, output, sec, group, ins)); }

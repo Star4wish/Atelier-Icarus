@@ -28,6 +28,22 @@ namespace AtelierIcarus
         private static long _lastPendingRetryTick = -1;
         private static bool _enemyPrototypesLogged;
 
+        /// <summary>Real live kills consumed by Update/Process (not self-test fixtures). Reset by self-tests.</summary>
+        public static long RealKillsProcessed;
+        public static long RealNormalKills;
+        public static long RealEliteKills;
+        public static long RealBossKills;
+        public static long RealItemsDelivered;
+
+        public static void ResetTelemetry()
+        {
+            RealKillsProcessed = 0;
+            RealNormalKills = 0;
+            RealEliteKills = 0;
+            RealBossKills = 0;
+            RealItemsDelivered = 0;
+        }
+
         /// <summary>
         /// One-shot diagnostic for Wave C loot mapping: dumps every loaded enemy prototype as
         /// id:name:isSpace:combatModuleId so real DSP 0.10.35 + DSPMutators enemy IDs can be read from LogOutput.log.
@@ -156,12 +172,47 @@ namespace AtelierIcarus
             {
                 string result = host.GrantLootEvent(argument, true);
                 if (!string.IsNullOrEmpty(result) && result.StartsWith("error=", StringComparison.Ordinal))
+                {
                     AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [DarkFogLoot] grant error event=" + evt.EventId + ";" + result);
+                }
+                else if (!string.IsNullOrEmpty(result) && result.IndexOf("duplicate=True", StringComparison.Ordinal) < 0)
+                {
+                    System.Threading.Interlocked.Increment(ref RealKillsProcessed);
+                    if (evt.EnemyClass == EnemyClass.Boss) System.Threading.Interlocked.Increment(ref RealBossKills);
+                    else if (evt.EnemyClass == EnemyClass.Elite) System.Threading.Interlocked.Increment(ref RealEliteKills);
+                    else System.Threading.Interlocked.Increment(ref RealNormalKills);
+                    AddDeliveredFromResult(result);
+                }
             }
             catch (Exception ex)
             {
                 AtelierIcarusPlugin.RuntimeLog?.LogError("[Atelier-Icarus] [DarkFogLoot] grant exception event=" + evt.EventId + ": " + ex);
             }
+        }
+
+        private static void AddDeliveredFromResult(string result)
+        {
+            if (string.IsNullOrEmpty(result)) return;
+            const string marker = "delivered=";
+            int start = result.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0) return;
+            start += marker.Length;
+            int end = result.IndexOf(';', start);
+            if (end < 0) end = result.Length;
+            string segment = result.Substring(start, end - start);
+            if (segment.Length == 0 || segment == "0") return;
+            long total = 0;
+            string[] parts = segment.Split('+');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                int x = part.LastIndexOf('x');
+                if (x < 0) x = part.LastIndexOf('X');
+                if (x < 0) continue;
+                int count;
+                if (int.TryParse(part.Substring(x + 1), out count) && count > 0) total += count;
+            }
+            if (total > 0) System.Threading.Interlocked.Add(ref RealItemsDelivered, total);
         }
     }
 }

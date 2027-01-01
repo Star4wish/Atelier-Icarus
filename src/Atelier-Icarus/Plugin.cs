@@ -633,6 +633,42 @@ namespace AtelierIcarus
         private bool _enableSkillHotkeys;
         private bool _darkFogCombatLiveSelfTest;
         private bool _darkFogCombatLiveTestDone;
+        private bool _realDarkFogCombatSelfTest;
+        private bool _realDarkFogCombatTestDone;
+        private int _realDarkFogCombatPhase;
+        private long _realDarkFogCombatPhaseTick;
+        private RealDarkFogCombatTestCtx _realDarkFogCombatCtx;
+
+        private sealed class RealDarkFogCombatTestCtx
+        {
+            public PlanetFactory Factory;
+            public int BaseId;
+            public int BaseEnemyId;
+            public int EnemyCountAtBase;
+            public string PlanetName;
+            public Vector3 OrigPos;
+            public Quaternion OrigRot;
+            public Quaternion OrigURot;
+            public int OrigHp;
+            public long OrigShield;
+            public double OrigCoreEnergy;
+            public Dictionary<int, TechState> TechOriginals = new Dictionary<int, TechState>();
+            public Dictionary<int, bool> TechExisted = new Dictionary<int, bool>();
+            public string[] Loadout;
+            public Dictionary<string, int> GearBonuses;
+            public Dictionary<int, int> Package;
+            public int OrigXp, OrigLevel, OrigWheel, OrigAccepted;
+            public int OrigMilestoneGranted, OrigTalentPoints, OrigTalentPending;
+            public List<string> OrigRecent, OrigMilestoneKeys;
+            public List<PendingLootItem> OrigPending;
+            public System.Reflection.FieldInfo[] StateFields;
+            public object[] StateValues;
+            public List<int> KillIds = new List<int>();
+            public int KillIndex;
+            public long NextKillTick;
+            public int SkillsActivated;
+            public bool BulwarkActivated;
+        }
         private bool _prototypeUpgradePanel;
         private bool _upgradePanelVisible;
         private bool _confirmReset;
@@ -682,8 +718,8 @@ namespace AtelierIcarus
         private bool _nativeTalentEffectBridgeSelfTest, _nativeTalentEffectBridgeDone;
         private bool _qualityCap999SelfTest, _qualityCap999SelfTestDone;
         private bool _calibrationPrismResearchSelfTest, _calibrationPrismResearchSelfTestDone, _calibrationPrismResearchStarted;
-        private TechState _cprOriginalTech; private int[] _cprOriginalQueue; private int _cprOriginalCurrent, _cprOrigVariantInv, _cprOrigSize, _cprLoadedInv, _cprVariantId, _cprRecipeId, _cprTechId; private long _cprStartTick;
-        private bool _cprRecipeOriginallyUnlocked;
+        private TechState _cprOriginalTech; private int[] _cprOriginalQueue; private int _cprOriginalCurrent, _cprOrigVariantInv, _cprOrigSize, _cprLoadedInv, _cprVariantId, _cprTechId; private long _cprStartTick;
+        private bool _cprOriginalCompleted, _cprAStageLockedBefore;
         private bool _voucherBRegistrationSelfTest, _voucherBRegistrationSelfTestDone;
         private bool _workshopCoreSelfTest, _workshopCoreSelfTestDone;
         private bool _alchemyWorkshopBuildingSelfTest, _alchemyWorkshopBuildingSelfTestDone;
@@ -699,9 +735,30 @@ namespace AtelierIcarus
         private TechState _wstOrigTwk01, _wstOrigTw04; private int _wstTwk01Id, _wstTw04Id; private bool _wstTechSaved;
         private bool _wstOutageOk, _wstPowerOk, _wstTightOk, _wstSecondOk; private string _wstOutageDetail = "", _wstPowerDetail = "", _wstTightDetail = "", _wstSecondDetail = "";
         private int _wstSecondEntityId; private long _wstSecondStartTick, _wstSecondSpawnTick; private AlchemyWorkshopComponent _wstSecondComp;
+        private bool _multiPlanetStressSelfTest, _multiPlanetStressSelfTestDone;
+        private int _mpfPhase;
+        private int _mpfLocalWsAId, _mpfLocalWsBId, _mpfLocalCalibId, _mpfRemoteWsAId, _mpfRemoteWsBId, _mpfRemoteCalibId;
+        private int _mpfSrcBoxId, _mpfDstBoxId, _mpfSorterInId, _mpfSorterOutId, _mpfLocalTurbineId, _mpfLocalTowerId, _mpfRemoteTurbineId, _mpfRemoteTowerId;
+        private int _mpfModuleItemId, _mpfDataItemId, _mpfSorterItemId, _mpfVariantId;
+        private int _mpfTotalWorkshopsBefore, _mpfTotalStationsBefore;
+        private PlanetFactory _mpfLocalFactory, _mpfRemoteFactory; private PlanetData _mpfRemotePlanet; private bool _mpfRemoteFactoryCreated; private string _mpfRemotePlanetName = "";
+        private Vector3 _mpfLocalUp, _mpfLocalFwd, _mpfLocalRight; private float _mpfLocalRadius;
+        private AlchemyWorkshopComponent _mpfLocalWsAComp, _mpfLocalWsBComp, _mpfRemoteWsAComp, _mpfRemoteWsBComp;
+        private CalibrationStationComponent _mpfLocalCalibComp, _mpfRemoteCalibComp;
+        private TechState _mpfOrigTwk01, _mpfOrigTwk04; private int _mpfTwk01Id, _mpfTwk04Id; private bool _mpfTechSaved;
+        private long _mpfStartTick, _mpfArmTick, _mpfStageStartTick, _mpfLastProgressLogTick;
+        private System.Diagnostics.Stopwatch _mpfWatch;
+        private bool _mpfSawModuleInCal, _mpfSawDataInCal, _mpfSorterOutSpawned;
+        private int _mpfGlobalWorkshops, _mpfGlobalFactories, _mpfLocalWsDone, _mpfRemoteWsDone, _mpfLocalCalibDone, _mpfRemoteCalibDone;
+        private bool _mpfInserterInOk, _mpfInserterCalibOk, _mpfInserterOutOk, _mpfRemoteServeOk;
+        private string _mpfDetail = "";
         private bool _alchemyWorkshopUiPreview, _alchemyWorkshopUiPreviewDone;
         private int _awpPhase, _awpEntityId, _awpCauldronEntityId, _awpKeyItemId, _awpKeyOrigCount = -1; private bool _awpKeyRestored, _awpPackageRestored, _awpLegacyRestored; private long _awpOpenTick;
         private Dictionary<int, int> _awpOrigPkg = new Dictionary<int, int>(); private PluginSaveState _awpLegacyState; private List<AlchemyStack> _awpOrigLegacyStacks;
+        private int _awpTurbineEntityId; private bool _awpCalibrationSeeded, _awpVfxLogged;
+        private bool _enableBuildingVfx;
+        private int _lastPlanetId = -1;
+        private bool _buildingVfxErrorLogged;
         private bool _workshopAutoSelfTest, _workshopAutoSelfTestDone;
         private int _awaPhase, _awaEntityId, _awaBeforeCount; private long _awaSpawnTick, _awaStartTick;
         private AlchemyWorkshopComponent _awaComp; private TechState _awaOrigTwk01, _awaOrigTw04; private int _awaTwk01Id, _awaTw04Id;
@@ -879,15 +936,25 @@ namespace AtelierIcarus
             // DSPCore 0.2.0 only hooks the serial FactorySystem.GameTick; this save uses the parallel dispatch path.
             // Drive attached calibration components once per real simulation gameTick from our main-thread Update instead.
             bool holdForPersistCapture = _persistVerify && !_persistVerifyChecked;
-            if (!holdForPersistCapture && CalibrationStationComponent.RegisteredStationCount > 0 && GameMain.isRunning && GameMain.localPlanet != null && GameMain.localPlanet.factory != null)
+            if (!holdForPersistCapture && CalibrationStationComponent.RegisteredStationCount > 0 && GameMain.isRunning && GameMain.data != null && GameMain.data.factories != null && GameMain.data.factoryCount > 0)
             {
                 long simTick = GameMain.gameTick;
                 if (_lastDrivenGameTick < 0) _lastDrivenGameTick = simTick - 1;
                 long delta = simTick - _lastDrivenGameTick;
                 if (delta > 0 && delta <= 600)
                 {
-                    // A render frame may span several simulation ticks. Drive each omitted tick exactly once.
-                    for (long t = _lastDrivenGameTick + 1; t <= simTick; t++) CalibrationStationComponent.TickFactory(GameMain.localPlanet.factory, t, true);
+                    // A render frame may span several simulation ticks. Drive each omitted tick exactly once for every loaded factory
+                    // (not just the local planet): remote factories created in memory are ticked by GameLogic too.
+                    for (long t = _lastDrivenGameTick + 1; t <= simTick; t++)
+                    {
+                        int factoryCount = Math.Min(GameMain.data.factoryCount, GameMain.data.factories.Length);
+                        for (int fi = 0; fi < factoryCount; fi++)
+                        {
+                            PlanetFactory f = GameMain.data.factories[fi];
+                            if (f == null) continue;
+                            CalibrationStationComponent.TickFactory(f, t, true);
+                        }
+                    }
                     _lastDrivenGameTick = simTick;
                 }
                 else if (delta > 600)
@@ -895,18 +962,42 @@ namespace AtelierIcarus
                     // Long hitch/world swap: do not fast-forward minutes of processing; resume from the current tick.
                     _lastDrivenGameTick = simTick - 1;
                 }
-            }            if (!holdForPersistCapture && AlchemyWorkshopComponent.RegisteredWorkshopCount > 0 && GameMain.isRunning && GameMain.localPlanet != null && GameMain.localPlanet.factory != null)
+            }
+            if (!holdForPersistCapture && AlchemyWorkshopComponent.RegisteredWorkshopCount > 0 && GameMain.isRunning && GameMain.data != null && GameMain.data.factories != null && GameMain.data.factoryCount > 0)
             {
                 long simTickW = GameMain.gameTick;
                 if (_lastDrivenWorkshopTick < 0) _lastDrivenWorkshopTick = simTickW - 1;
                 long deltaW = simTickW - _lastDrivenWorkshopTick;
                 if (deltaW > 0 && deltaW <= 600)
                 {
-                    for (long t = _lastDrivenWorkshopTick + 1; t <= simTickW; t++) AlchemyWorkshopComponent.TickFactory(GameMain.localPlanet.factory, t, true);
+                    for (long t = _lastDrivenWorkshopTick + 1; t <= simTickW; t++)
+                    {
+                        int factoryCountW = Math.Min(GameMain.data.factoryCount, GameMain.data.factories.Length);
+                        for (int fi = 0; fi < factoryCountW; fi++)
+                        {
+                            PlanetFactory f = GameMain.data.factories[fi];
+                            if (f == null) continue;
+                            AlchemyWorkshopComponent.TickFactory(f, t, true);
+                        }
+                    }
                     _lastDrivenWorkshopTick = simTickW;
                 }
                 else if (deltaW > 600) _lastDrivenWorkshopTick = simTickW - 1;
             }
+            // 3D building VFX run after the custom component tick drivers so working/power state is current this frame.
+            int vfxPlanetId = GameMain.isRunning && GameMain.localPlanet != null ? GameMain.localPlanet.id : -1;
+            if (vfxPlanetId != _lastPlanetId)
+            {
+                _lastPlanetId = vfxPlanetId;
+                try { AtelierBuildingVfxManager.ClearAll(); }
+                catch (Exception ex) { LogBuildingVfxErrorOnce("planet-change clear failed " + ex); }
+            }
+            try
+            {
+                if (!GameMain.isRunning) AtelierBuildingVfxManager.ClearAll();
+                AtelierBuildingVfxManager.Update(_enableBuildingVfx, Logger);
+            }
+            catch (Exception ex) { LogBuildingVfxErrorOnce("update failed " + ex); }
             if (_legendSelfTest && !_legendFinished)
             {
                 try { LegendSelfTestUpdate(); }
@@ -1012,7 +1103,7 @@ namespace AtelierIcarus
                 try { CalibrationPrismResearchSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [CalibrationPrismResearchTest] EXCEPTION " + ex); _calibrationPrismResearchSelfTestDone = true; }
             }
-            if (_voucherBRegistrationSelfTest && !_voucherBRegistrationSelfTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible)
+            if (_voucherBRegistrationSelfTest && !_voucherBRegistrationSelfTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.history != null && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible)
             {
                 try { VoucherBRegistrationSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [VoucherBRegistrationTest] EXCEPTION " + ex); _voucherBRegistrationSelfTestDone = true; }
@@ -1030,7 +1121,13 @@ namespace AtelierIcarus
             {
                 try { WorkshopAutoStressSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [AlchemyWorkshopStressTest] EXCEPTION " + ex); RestoreWorkshopStressNativeState(); CleanupWorkshopStressSelfTestEntity(); _workshopAutoStressSelfTestDone = true; }
-            }            if (_alchemyWorkshopBuildingSelfTest && !_alchemyWorkshopBuildingSelfTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.history != null && GameMain.mainPlayer != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierAlchemyWorkshopRegistration.BuildingItemId > 0)
+            }
+            if (_multiPlanetStressSelfTest && !_multiPlanetStressSelfTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.data != null && GameMain.history != null && GameMain.mainPlayer != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierAlchemyWorkshopRegistration.BuildingItemId > 0)
+            {
+                try { MultiPlanetStressSelfTestUpdate(); }
+                catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [MultiPlanetStressTest] EXCEPTION " + ex); try { FinishMultiPlanetStressCleanupAndLog(false, "exception=" + ex.GetType().Name); } catch { _multiPlanetStressSelfTestDone = true; } }
+            }
+            if (_alchemyWorkshopBuildingSelfTest && !_alchemyWorkshopBuildingSelfTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.history != null && GameMain.mainPlayer != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierAlchemyWorkshopRegistration.BuildingItemId > 0)
             {
                 try { AlchemyWorkshopBuildingSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [AlchemyWorkshopBuildingTest] EXCEPTION " + ex); CleanupAlchemyWorkshopSelfTestEntity(); _alchemyWorkshopBuildingSelfTestDone = true; }
@@ -1040,7 +1137,7 @@ namespace AtelierIcarus
                 try { AlchemyWorkshopUiSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [AlchemyWorkshopUiTest] EXCEPTION " + ex); AtelierWorkshopUi.CloseWindow(); CleanupAlchemyWorkshopUiSelfTestEntity(); _alchemyWorkshopUiSelfTestDone = true; }
             }
-            if (_alchemyWorkshopUiPreview && !_alchemyWorkshopUiPreviewDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.mainPlayer != null && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierAlchemyWorkshopRegistration.BuildingItemId > 0)
+            if (_alchemyWorkshopUiPreview && !_alchemyWorkshopUiPreviewDone && GameMain.isRunning && GameMain.gameTick > 180 && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.mainPlayer != null && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierAlchemyWorkshopRegistration.BuildingItemId > 0)
             {
                 try { AlchemyWorkshopUiPreviewUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [AlchemyWorkshopUiPreview] EXCEPTION " + ex); AtelierWorkshopUi.CloseWindow(); CleanupAlchemyWorkshopUiPreviewEntity(); _alchemyWorkshopUiPreviewDone = true; }
@@ -1118,6 +1215,11 @@ namespace AtelierIcarus
             {
                 try { DarkFogCombatLiveSelfTestUpdate(); }
                 catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [DarkFogCombatTest] EXCEPTION " + ex); _darkFogCombatLiveTestDone = true; }
+            }
+            if (_realDarkFogCombatSelfTest && !_realDarkFogCombatTestDone && GameMain.isRunning && GameMain.gameTick > 3600 && UnityEngine.Time.realtimeSinceStartup > 140f && GameMain.localPlanet != null && GameMain.localPlanet.factoryLoaded && GameMain.localPlanet.factory != null && GameMain.mainPlayer != null && GameMain.mainPlayer.mecha != null && GameMain.mainPlayer.package != null && GameMain.history != null && AtelierTalentTechRegistration.AllRuntimeResolved && CalibrationRuntimeConfig.Resolved && !_persistVerify && AtelierSaveCompatibility.IsCompatible && AtelierIcarusPlugin.RuntimeTalentState != null && Host != null)
+            {
+                try { RealDarkFogCombatSelfTestUpdate(); }
+                catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [RealDarkFogCombatTest] EXCEPTION " + ex); RealDarkFogCombatSelfTestAbort(); }
             }
             if (_lootSelfTest && !_lootTestDone && GameMain.isRunning && GameMain.gameTick > 20 && GameMain.mainPlayer != null && GameMain.mainPlayer.package != null && CalibrationRuntimeConfig.Resolved && AtelierRuntimeItemMap.ItemIds.Count > 0)
             {
@@ -2246,7 +2348,6 @@ namespace AtelierIcarus
                 try { h.PauseTechQueue(); } catch (Exception) { }
             }
             h.techStates[_cprTechId] = _cprOriginalTech;
-            if (h.recipeUnlocked != null && !_cprRecipeOriginallyUnlocked) h.recipeUnlocked.Remove(_cprRecipeId);
             RestoreInventoryCount(pkg, _cprVariantId, _cprOrigVariantInv);
             if (pkg.size != _cprOrigSize) pkg.SetSize(_cprOrigSize);
         }
@@ -2254,32 +2355,40 @@ namespace AtelierIcarus
         {
             var h = GameMain.history; var pkg = GameMain.mainPlayer.package;
             int techId = AtelierTalentTechRegistration.PrismResearchTechRuntimeId;
-            int recipeId = AtelierTalentTechRegistration.PrismRecipeRuntimeId;
             int variantId;
             if (!AtelierRuntimeItemMap.TryGet(CalibrationPrismResearchPolicy.CostItemStableKey, out variantId)) { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL missingRuntimeVariantItem();"); _calibrationPrismResearchSelfTestDone = true; return; }
-            if (techId <= 0 || recipeId <= 0) { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL unresolved techId=" + techId + " recipeId=" + recipeId); _calibrationPrismResearchSelfTestDone = true; return; }
+            AlchemyRecipe prismRecipe;
+            if (!AlchemyRecipeCatalog.TryGetByOutput(CalibrationPrismResearchPolicy.PrismOutputItemKey, out prismRecipe) || prismRecipe == null
+                || !prismRecipe.RequiresPrismResearch || prismRecipe.RecipeKey != "voucher-a.alch.calibration_prism")
+            { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL aStagePrismRecipeMissing key=voucher-a.alch.calibration_prism"); _calibrationPrismResearchSelfTestDone = true; return; }
+            if (techId <= 0) { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL unresolved techId=" + techId); _calibrationPrismResearchSelfTestDone = true; return; }
+            var prismRequest = new AlchemySynthesisRequest
+            {
+                Panel = prismRecipe.Panel,
+                Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "reagent.vanilla.iron", Quality = 40 } },
+                Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1100000000", Row = 0, Col = 0 } },
+            };
             if (!_calibrationPrismResearchStarted)
             {
-                _cprTechId = techId; _cprRecipeId = recipeId; _cprVariantId = variantId;
+                _cprTechId = techId; _cprVariantId = variantId;
                 TechState initial = h.TechState(techId);
                 _cprOriginalTech = initial;
                 _cprOriginalQueue = h.techQueue == null ? Array.Empty<int>() : (int[])h.techQueue.Clone();
                 _cprOriginalCurrent = h.currentTech;
                 _cprOrigVariantInv = pkg.GetItemCount(variantId);
                 _cprOrigSize = pkg.size;
-                _cprRecipeOriginallyUnlocked = h.recipeUnlocked != null && h.recipeUnlocked.Contains(recipeId);
+                _cprOriginalCompleted = AtelierTalentTechRegistration.IsPrismResearchCompleted(h);
                 bool canBeforeOverride = h.CanEnqueueTech(techId);
                 // Deterministic in-memory baseline: the research tech starts incomplete; original TechState is restored at the end.
                 var zero = initial; zero.curLevel = 0; zero.unlocked = false; zero.maxLevel = Math.Max(1, initial.maxLevel); zero.hashUploaded = 0; h.techStates[techId] = zero;
-                TechProto tech = LDB.techs.Select(techId); RecipeProto recipe = LDB.recipes.Select(recipeId);
+                TechProto tech = LDB.techs.Select(techId);
                 bool techOk = tech != null && tech.page == 1 && !tech.IsLabTech && tech.Published && !tech.IsHiddenTech && !tech.IsObsolete && tech.MaxLevel == AtelierTalentTechRegistration.PrismResearchTechMaxLevel
                     && tech.Items != null && tech.Items.Length == 1 && tech.Items[0] == variantId && tech.ItemPoints != null && tech.ItemPoints.Length == 1 && tech.ItemPoints[0] == AtelierTalentTechRegistration.PrismResearchTechItemPoints
-                    && tech.PreTechs != null && tech.PreTechs.Length == 0 && tech.UnlockRecipes != null && Array.IndexOf(tech.UnlockRecipes, recipeId) >= 0;
-                int prismItemId; bool prismItemResolved = AtelierRuntimeItemMap.TryGet(CalibrationPrismResearchPolicy.PrismOutputItemKey, out prismItemId);
-                bool recipeOk = recipe != null && recipe.Handcraft && recipe.TimeSpend == 480 && recipe.Items != null && recipe.ItemCounts != null && recipe.Items.Length == 3 && recipe.ItemCounts.Length == 3
-                    && recipe.Items[0] == GearAssemblyCatalog.Processor && recipe.ItemCounts[0] == 2 && recipe.Items[1] == GearAssemblyCatalog.Diamond && recipe.ItemCounts[1] == 2 && recipe.Items[2] == GearAssemblyCatalog.TitaniumAlloy && recipe.ItemCounts[2] == 4
-                    && prismItemResolved && recipe.Results != null && recipe.ResultCounts != null && recipe.Results.Length == 1 && recipe.Results[0] == prismItemId && recipe.ResultCounts[0] == 1;
-                bool recipeLockedBefore = !h.RecipeUnlocked(recipeId);
+                    && tech.PreTechs != null && tech.PreTechs.Length == 0
+                    && (tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0);
+                string lockedError;
+                bool lockedBefore = !AlchemyRecipeCatalog.TryValidateUse(prismRecipe, prismRequest, true, false, out lockedError) && lockedError == "prism_research_required";
+                _cprAStageLockedBefore = lockedBefore;
                 int remaining; if (pkg.GetItemCount(variantId) < 1) { int added = pkg.AddItem(variantId, 1, 0, out remaining, false); if (added < 1) { pkg.SetSize(_cprOrigSize + 8); added += pkg.AddItem(variantId, 1 - added, 0, out remaining, false); } }
                 _cprLoadedInv = pkg.GetItemCount(variantId);
                 bool queueIdle = _cprOriginalCurrent == 0 && (_cprOriginalQueue == null || _cprOriginalQueue.All(x => x == 0));
@@ -2287,8 +2396,8 @@ namespace AtelierIcarus
                 bool canIgnoreAfterOverride = h.CanEnqueueTechIgnoreFull(techId);
                 TechState debugState = h.TechState(techId);
                 bool can = queueIdle && canAfterOverride;
-                Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] PRESTART techId=" + techId + ";recipeId=" + recipeId + ";variantId=" + variantId + ";techOk=" + techOk + ";recipeOk=" + recipeOk + ";recipeLockedBefore=" + recipeLockedBefore + ";nativeCanEnqueueBeforeOverride=" + canBeforeOverride + ";nativeCanEnqueue=" + can + ";nativeCanEnqueueIgnoreFull=" + canIgnoreAfterOverride + ";currentTech=" + _cprOriginalCurrent + ";queue=[" + string.Join(",", _cprOriginalQueue ?? Array.Empty<int>()) + "];queueLen=" + (h.techQueue == null ? -1 : h.techQueue.Length) + ";maxQueue=" + h.MaxTechQueueCount() + ";queuedCount=" + h.TechQueuedCount(techId) + ";stateContains=" + h.techStates.ContainsKey(techId) + ";stateCur=" + debugState.curLevel + "/" + debugState.maxLevel + ";stateUnlocked=" + debugState.unlocked + ";stateHash=" + debugState.hashUploaded + "/" + debugState.hashNeeded + ";preTechs=" + (tech == null || tech.PreTechs == null ? -1 : tech.PreTechs.Length) + ";preTechsImplicit=" + (tech == null || tech.PreTechsImplicit == null ? -1 : tech.PreTechsImplicit.Length) + ";variantLoaded=" + _cprLoadedInv + "(orig=" + _cprOrigVariantInv + ");recipeUnlockRecipes=[" + string.Join(",", tech == null || tech.UnlockRecipes == null ? Array.Empty<int>() : tech.UnlockRecipes) + "]");
-                if (!techOk || !recipeOk || !recipeLockedBefore || !can) { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL precondition techOk=" + techOk + " recipeOk=" + recipeOk + " locked=" + recipeLockedBefore + " can=" + can + " canBeforeOverride=" + canBeforeOverride + " canIgnoreAfter=" + canIgnoreAfterOverride + " queueIdle=" + queueIdle); RestoreCalibrationPrismSelfTestState(h, pkg, false); _calibrationPrismResearchSelfTestDone = true; return; }
+                Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] PRESTART techId=" + techId + ";variantId=" + variantId + ";aStageRecipe=" + prismRecipe.RecipeKey + ";techOk=" + techOk + ";lockedBefore=" + lockedBefore + ";nativeCanEnqueueBeforeOverride=" + canBeforeOverride + ";nativeCanEnqueue=" + can + ";nativeCanEnqueueIgnoreFull=" + canIgnoreAfterOverride + ";currentTech=" + _cprOriginalCurrent + ";queue=[" + string.Join(",", _cprOriginalQueue ?? Array.Empty<int>()) + "];queueLen=" + (h.techQueue == null ? -1 : h.techQueue.Length) + ";maxQueue=" + h.MaxTechQueueCount() + ";queuedCount=" + h.TechQueuedCount(techId) + ";stateContains=" + h.techStates.ContainsKey(techId) + ";stateCur=" + debugState.curLevel + "/" + debugState.maxLevel + ";stateUnlocked=" + debugState.unlocked + ";stateHash=" + debugState.hashUploaded + "/" + debugState.hashNeeded + ";preTechs=" + (tech == null || tech.PreTechs == null ? -1 : tech.PreTechs.Length) + ";preTechsImplicit=" + (tech == null || tech.PreTechsImplicit == null ? -1 : tech.PreTechsImplicit.Length) + ";variantLoaded=" + _cprLoadedInv + "(orig=" + _cprOrigVariantInv + ");unlockRecipes=" + (tech == null || tech.UnlockRecipes == null ? 0 : tech.UnlockRecipes.Length));
+                if (!techOk || !lockedBefore || !can) { Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] FAIL precondition techOk=" + techOk + " lockedBefore=" + lockedBefore + " can=" + can + " canBeforeOverride=" + canBeforeOverride + " canIgnoreAfter=" + canIgnoreAfterOverride + " queueIdle=" + queueIdle); RestoreCalibrationPrismSelfTestState(h, pkg, false); _calibrationPrismResearchSelfTestDone = true; return; }
                 h.EnqueueTech(techId); _calibrationPrismResearchStarted = true; _cprStartTick = GameMain.gameTick;
                 Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] STARTED currentTech=" + h.currentTech + ";queue=[" + string.Join(",", h.techQueue ?? Array.Empty<int>()) + "];stateCur=" + h.TechState(techId).curLevel);
                 return;
@@ -2300,112 +2409,214 @@ namespace AtelierIcarus
                 return;
             }
             int variantAtDone = pkg.GetItemCount(variantId);
+            bool prismCompletedNative = AtelierTalentTechRegistration.IsPrismResearchCompleted(h);
             AtelierTalentTechRegistration.SyncIndependentTechCompletions(h);
-            bool recipeUnlockedAtDone = h.RecipeUnlocked(recipeId);
+            string unlockedError;
+            bool unlockedAfter = AlchemyRecipeCatalog.TryValidateUse(prismRecipe, prismRequest, true, prismCompletedNative, out unlockedError);
             var lab = GameMain.mainPlayer.mecha == null ? null : GameMain.mainPlayer.mecha.lab;
             int labAtDone = lab == null || lab.itemPoints == null ? -1 : lab.itemPoints.GetCount(variantId);
             RestoreCalibrationPrismSelfTestState(h, pkg, true);
-            bool recipeLockedAfterRestore = !h.RecipeUnlocked(recipeId);
+            bool restoredLocked = !AlchemyRecipeCatalog.TryValidateUse(prismRecipe, prismRequest, true, AtelierTalentTechRegistration.IsPrismResearchCompleted(h), out unlockedError);
+            bool gateRestored = restoredLocked == !_cprOriginalCompleted;
             int consumed = _cprLoadedInv - variantAtDone;
-            bool pass = now.curLevel >= 1 && now.maxLevel == AtelierTalentTechRegistration.PrismResearchTechMaxLevel && consumed == 1 && recipeUnlockedAtDone && recipeLockedAfterRestore;
-            Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] " + (pass ? "PASS" : "FAIL") + " observedCurLevel=" + now.curLevel + ";observedMaxLevel=" + now.maxLevel + ";observedUnlocked=" + now.unlocked + ";variantLoaded=" + _cprLoadedInv + "→" + variantAtDone + ";variantConsumed=" + consumed + ";expectedConsumed=1;labVariantAtDone=" + labAtDone + ";recipeLockedBefore=true;recipeUnlockedAtCompletion=" + recipeUnlockedAtDone + ";recipeLockedAfterRestore=" + recipeLockedAfterRestore + ";persistentRareMarker=none;source=nativeTechStateAndRecipeUnlocked;restoredTechCur=" + h.TechState(techId).curLevel + ";restoredVariantInv=" + pkg.GetItemCount(variantId) + ";restoredSize=" + pkg.size + "/" + _cprOrigSize + ";restoredCurrent=" + h.currentTech + ";nativeManualRoute=true");
+            bool pass = now.curLevel >= 1 && now.maxLevel == AtelierTalentTechRegistration.PrismResearchTechMaxLevel && consumed == 1 && prismCompletedNative && _cprAStageLockedBefore && unlockedAfter && gateRestored;
+            Logger.LogInfo("[Atelier-Icarus] [CalibrationPrismResearchTest] " + (pass ? "PASS" : "FAIL") + " observedCurLevel=" + now.curLevel + ";observedMaxLevel=" + now.maxLevel + ";observedUnlocked=" + now.unlocked + ";variantLoaded=" + _cprLoadedInv + "→" + variantAtDone + ";variantConsumed=" + consumed + ";expectedConsumed=1;labVariantAtDone=" + labAtDone + ";aStageRecipe=" + prismRecipe.RecipeKey + ";lockedBefore=" + _cprAStageLockedBefore + ";unlockedAfter=" + unlockedAfter + ";nativeCompleted=" + prismCompletedNative + ";gateRestored=" + gateRestored + ";originalCompleted=" + _cprOriginalCompleted + ";persistentRareMarker=none;bStageRecipe=none;restoredTechCur=" + h.TechState(techId).curLevel + ";restoredVariantInv=" + pkg.GetItemCount(variantId) + ";restoredSize=" + pkg.size + "/" + _cprOrigSize + ";restoredCurrent=" + h.currentTech + ";nativeManualRoute=true");
             _calibrationPrismResearchSelfTestDone = true;
         }
         private void VoucherBRegistrationSelfTestUpdate()
         {
             _voucherBRegistrationSelfTestDone = true;
             var h = GameMain.history;
-            int tabValue = AtelierRecipeCatalog.BoundRecipeTabSlot == null ? -1 : AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value;
-            var regs = AtelierRecipeCatalog.VoucherRuntimeIds;
+            var pkg = GameMain.mainPlayer == null ? null : GameMain.mainPlayer.package;
             var problems = new List<string>();
+            int tabValue = AtelierRecipeCatalog.BoundRecipeTabSlot == null ? -1 : AtelierRecipeCatalog.BoundRecipeTabSlot.Value.Value;
             if (tabValue < 0) problems.Add("noTabSlot");
-            if (regs.Count != AtelierRecipeCatalog.VoucherRecipeCount) problems.Add("voucherRuntimeIds=" + regs.Count);
-            int schemaOk = 0, unlock1001 = 0, unlock9219 = 0, unlock9220 = 0, gridOk = 0;
-            var gridSeen = new HashSet<int>(); var voucherIds = new HashSet<int>();
-            TechProto t1001 = LDB.techs.Select(AtelierRecipeCatalog.UnlockTechId);
-            TechProto tCap = LDB.techs.Select(AtelierTalentTechRegistration.QualityCapTechRuntimeId);
-            TechProto tPrism = LDB.techs.Select(AtelierTalentTechRegistration.PrismResearchTechRuntimeId);
-            foreach (var spec in VoucherTransitionCatalog.All)
+            if (AtelierRecipeCatalog.VoucherRuntimeIds.Count != 0) problems.Add("voucherRuntimeIds=" + AtelierRecipeCatalog.VoucherRuntimeIds.Count);
+
+            RecipeProto[] all = LDB.recipes.dataArray;
+            int bStageRecipes = 0;
+            for (int i = 0; i < all.Length; i++)
             {
-                int rid; if (!regs.TryGetValue(spec.StableKey, out rid)) { problems.Add(spec.StableKey + ":noRuntimeId"); continue; }
-                if (!voucherIds.Add(rid)) problems.Add(spec.StableKey + ":dupId" + rid);
-                RecipeProto r = LDB.recipes.Select(rid); if (r == null) { problems.Add(spec.StableKey + ":noProto"); continue; }
-                if (tabValue >= 0 && r.GridIndex / 1000 == tabValue && gridSeen.Add(r.GridIndex)) gridOk++; else problems.Add(spec.StableKey + ":grid=" + r.GridIndex);
-                var expIds = new List<int>(); var expCounts = new List<int>(); bool resolveOk = true;
-                foreach (var input in spec.Inputs)
-                {
-                    int id = 0; bool ok;
-                    if (input.VanillaItemId > 0) { id = input.VanillaItemId; ok = true; } else ok = AtelierRuntimeItemMap.TryGet(input.LocalItemKey, out id);
-                    if (!ok) { resolveOk = false; break; }
-                    expIds.Add(id); expCounts.Add(input.Count);
-                }
-                int outId; bool outOk = AtelierRuntimeItemMap.TryGet(spec.OutputItemId, out outId);
-                bool ioOk = resolveOk && outOk && r.Items != null && r.ItemCounts != null && r.Items.Length == expIds.Count && r.Items.SequenceEqual(expIds) && r.ItemCounts.SequenceEqual(expCounts) && r.Results != null && r.Results.Length == 1 && r.Results[0] == outId && r.ResultCounts[0] == 1;
-                bool timeOk = r.Type == ERecipeType.Assemble && r.Handcraft && r.TimeSpend == spec.Seconds * 60;
-                int expectedTechId = spec.RequiresQualityCap999Tech ? AtelierTalentTechRegistration.QualityCapTechRuntimeId : (spec.ResearchUnlockConsumesRareVariant ? AtelierTalentTechRegistration.PrismResearchTechRuntimeId : AtelierRecipeCatalog.UnlockTechId);
-                TechProto expectedTech = expectedTechId == AtelierRecipeCatalog.UnlockTechId ? t1001 : (expectedTechId == AtelierTalentTechRegistration.QualityCapTechRuntimeId ? tCap : tPrism);
-                bool attached = expectedTech != null && expectedTech.UnlockRecipes != null && Array.IndexOf(expectedTech.UnlockRecipes, rid) >= 0;
-                bool leaked = expectedTechId != AtelierRecipeCatalog.UnlockTechId && t1001 != null && t1001.UnlockRecipes != null && Array.IndexOf(t1001.UnlockRecipes, rid) >= 0;
-                if (!ioOk) problems.Add(spec.StableKey + ":io");
-                if (!timeOk) problems.Add(spec.StableKey + ":time");
-                if (!attached) problems.Add(spec.StableKey + ":unlockTech" + expectedTechId);
-                if (leaked) problems.Add(spec.StableKey + ":leaked1001");
-                if (expectedTechId == AtelierRecipeCatalog.UnlockTechId) unlock1001++; else if (expectedTechId == AtelierTalentTechRegistration.QualityCapTechRuntimeId) unlock9219++; else unlock9220++;
-                if (ioOk && timeOk && attached && !leaked) schemaOk++;
+                RecipeProto p = all[i];
+                if (p == null || string.IsNullOrEmpty(p.Name)) continue;
+                if (p.Name.StartsWith("ateliericarus.recipe.voucher-b.", StringComparison.Ordinal)) bStageRecipes++;
             }
-            int crownIds = 0, prismGatedCount = 0, codexElite = 0;
-            var crownRecipeIds = new List<int>();
-            foreach (var spec in VoucherTransitionCatalog.All)
+            if (bStageRecipes != 0) problems.Add("bStageRecipes=" + bStageRecipes);
+
+            int tabRecipes = 0, pageDuplicates = 0, allDuplicates = 0;
+            var pageGrid = new Dictionary<int, int>();
+            var allGrid = new Dictionary<int, int>();
+            for (int i = 0; i < all.Length; i++)
             {
-                int rid; if (!regs.TryGetValue(spec.StableKey, out rid)) continue;
-                if (spec.RequiresQualityCap999Tech) { crownRecipeIds.Add(rid); crownIds++; }
-                if (spec.ResearchUnlockConsumesRareVariant) prismGatedCount++;
-                if (spec.RequiresFixedEliteFogCores)
-                {
-                    int e1, e2; bool codexOk = AtelierRuntimeItemMap.TryGet("carrier.elite.echo", out e1); codexOk &= AtelierRuntimeItemMap.TryGet("carrier.elite.crystal", out e2);
-                    RecipeProto cr = LDB.recipes.Select(rid);
-                    if (cr != null && codexOk) codexElite = (Array.IndexOf(cr.Items, e1) >= 0 && Array.IndexOf(cr.Items, e2) >= 0) ? 1 : 0;
-                }
+                RecipeProto p = all[i];
+                if (p == null || p.GridIndex <= 0) continue;
+                int seen; allGrid.TryGetValue(p.GridIndex, out seen); allGrid[p.GridIndex] = seen + 1;
+                if (p.GridIndex / 1000 != tabValue) continue;
+                int pageSeen; pageGrid.TryGetValue(p.GridIndex, out pageSeen); pageGrid[p.GridIndex] = pageSeen + 1;
+                if (p.Name != null && p.Name.StartsWith("ateliericarus.recipe.", StringComparison.Ordinal)) tabRecipes++;
             }
-            int capId = AtelierTalentTechRegistration.QualityCapTechRuntimeId;
-            int prismRecipeId; regs.TryGetValue(CalibrationPrismResearchPolicy.PrismRecipeStableKey, out prismRecipeId);
-            bool precondition = capId > 0 && crownRecipeIds.Count == 9 && h.currentTech == 0 && h.techStates.ContainsKey(capId);
-            bool pass = false; string detail = "";
-            if (!precondition) { problems.Add("precondition capId=" + capId + " crowns=" + crownRecipeIds.Count + " currentTech=" + h.currentTech); }
-            else
+            foreach (var kv in pageGrid) if (kv.Value > 1) pageDuplicates++;
+            foreach (var kv in allGrid) if (kv.Value > 1) allDuplicates++;
+            if (tabRecipes != 17) problems.Add("tabRecipes=" + tabRecipes);
+            if (pageDuplicates != 0) problems.Add("pageDuplicates=" + pageDuplicates);
+            if (allDuplicates != 0) problems.Add("allRecipeDuplicates=" + allDuplicates);
+
+            var voucherKeys = new List<string>();
+            foreach (var k in CombatTalentCatalog.Keys) if (!voucherKeys.Contains(k.ItemId)) voucherKeys.Add(k.ItemId);
+            foreach (var n in AlchemyTalentCatalog.All) if (n.IsKey && !voucherKeys.Contains(n.KeyItemId)) voucherKeys.Add(n.KeyItemId);
+            int voucherItems = 0;
+            foreach (string itemId in voucherKeys)
             {
-                TechState originalCap = h.techStates[capId];
-                var originalCrownUnlocked = new Dictionary<int, bool>();
-                foreach (int rid in crownRecipeIds) originalCrownUnlocked[rid] = h.recipeUnlocked != null && h.recipeUnlocked.Contains(rid);
-                bool originalPrismUnlocked = h.recipeUnlocked != null && h.recipeUnlocked.Contains(prismRecipeId);
-                bool lockedBefore = false, lockedWhenIncomplete = false, unlockedAfterComplete = false, prismStaysLocked = false;
-                try
+                int id;
+                if (AtelierRuntimeItemMap.TryGet(itemId, out id) && id > 0 && LDB.items.Select(id) != null) voucherItems++; else problems.Add("voucherItem:" + itemId);
+            }
+            if (voucherItems != 28) problems.Add("voucherItems=" + voucherItems);
+
+            bool craftWithdrawOk = false; string craftDetail = "noPackage";
+            if (pkg != null)
+            {
+                int keyId;
+                if (AtelierRuntimeItemMap.TryGet("key.combat.fire.dawn", out keyId))
                 {
-                    var off = originalCap; off.curLevel = 0; off.unlocked = false; off.maxLevel = Math.Max(1, originalCap.maxLevel); off.hashUploaded = 0; h.techStates[capId] = off;
-                    if (h.recipeUnlocked != null) foreach (int rid in crownRecipeIds) h.recipeUnlocked.Remove(rid);
-                    lockedBefore = crownRecipeIds.All(id => !h.RecipeUnlocked(id));
-                    AtelierTalentTechRegistration.SyncIndependentTechCompletions(h);
-                    lockedWhenIncomplete = crownRecipeIds.All(id => !h.RecipeUnlocked(id));
-                    var on = off; on.curLevel = on.maxLevel; on.unlocked = false; h.techStates[capId] = on;
-                    AtelierTalentTechRegistration.SyncIndependentTechCompletions(h);
-                    unlockedAfterComplete = crownRecipeIds.All(id => h.RecipeUnlocked(id));
-                    prismStaysLocked = prismRecipeId <= 0 || !h.RecipeUnlocked(prismRecipeId);
-                }
-                finally
-                {
-                    h.techStates[capId] = originalCap;
-                    if (h.recipeUnlocked != null)
+                    int[] reagentVanillaIds = { 1101, 1110, 1104, 1105, 1111 };
+                    var origCounts = new Dictionary<int, int>();
+                    foreach (int id in reagentVanillaIds) origCounts[id] = pkg.GetItemCount(id);
+                    int origKeyCount = pkg.GetItemCount(keyId);
+                    int origSize = pkg.size;
+                    // Standalone temporary component: never added to ActiveWorkshops, so no world entity needs removal.
+                    var comp = new AlchemyWorkshopComponent();
+                    try
                     {
-                        foreach (int rid in crownRecipeIds) { if (originalCrownUnlocked[rid]) { if (!h.recipeUnlocked.Contains(rid)) h.UnlockRecipe(rid); } else h.recipeUnlocked.Remove(rid); }
-                        if (!originalPrismUnlocked) h.recipeUnlocked.Remove(prismRecipeId);
+                        if (origSize + 8 < 2000) pkg.SetSize(origSize + 8);
+                        int remaining;
+                        if (pkg.GetItemCount(1101) < 1) pkg.AddItem(1101, 1, 0, out remaining, false);
+                        bool ironReady = pkg.GetItemCount(1101) >= 1;
+                        var dep = AtelierWorkshopActions.DepositStarterReagents(comp);
+                        var inv = AlchemyInventory.FromSnapshot(comp.InventorySnapshot());
+                        bool depOk = dep.Ok && dep.Action == "depositbasic" && ironReady && inv.GetCount("reagent.vanilla.iron", 40, new string[0]) >= 1;
+                        AlchemyRecipe recipe;
+                        bool recipeOk = AlchemyRecipeCatalog.TryGet("voucher-a.combat-fire-dawn", out recipe) && recipe != null && recipe.OutputItemId == "key.combat.fire.dawn";
+                        bool craftOk = false; string craftError = "recipe-missing";
+                        if (recipeOk)
+                        {
+                            var req = new AlchemySynthesisRequest
+                            {
+                                RecipeKey = recipe.RecipeKey,
+                                ProductItemId = recipe.OutputItemId,
+                                Panel = recipe.Panel,
+                                BaseStackCap = recipe.BaseStackCap,
+                                BaseMaterialSlots = recipe.BaseMaterialSlots,
+                                Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "reagent.vanilla.iron", Quality = 40 } },
+                                Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = AlchemyPieceCatalog.PieceCodeForItem("reagent.vanilla.iron"), Row = 1, Col = 1 } },
+                            };
+                            var result = comp.ExecuteManual(req);
+                            craftOk = result != null && result.Success;
+                            craftError = result == null ? "null-result" : result.Error;
+                        }
+                        var wr = AtelierWorkshopActions.WithdrawFixedKeys(comp);
+                        int keyAdded = pkg.GetItemCount(keyId) - origKeyCount;
+                        craftWithdrawOk = depOk && recipeOk && craftOk && wr.Ok && wr.Moved >= 1 && keyAdded == 1;
+                        craftDetail = "deposit=[" + dep.ToCode() + "];depOk=" + depOk + ";craftRecipe=voucher-a.combat-fire-dawn;craftOk=" + craftOk + ";craftError=" + craftError + ";withdraw=[" + wr.ToCode() + "];keyAdded=" + keyAdded;
+                    }
+                    finally
+                    {
+                        foreach (int id in reagentVanillaIds) RestoreInventoryCount(pkg, id, origCounts[id]);
+                        RestoreInventoryCount(pkg, keyId, origKeyCount);
+                        if (pkg.size != origSize) pkg.SetSize(origSize);
+                        comp.SetInventorySnapshot(new List<AlchemyStack>());
                     }
                 }
-                bool crownsRestored = h.recipeUnlocked == null || crownRecipeIds.All(id => h.recipeUnlocked.Contains(id) == originalCrownUnlocked[id]);
-                bool prismRestored = h.recipeUnlocked == null || h.recipeUnlocked.Contains(prismRecipeId) == originalPrismUnlocked;
-                pass = schemaOk == AtelierRecipeCatalog.VoucherRecipeCount && gridOk == AtelierRecipeCatalog.VoucherRecipeCount && unlock1001 == 18 && unlock9219 == 9 && unlock9220 == 1 && codexElite == 1 && lockedBefore && lockedWhenIncomplete && unlockedAfterComplete && prismStaysLocked && crownsRestored && prismRestored && problems.Count == 0;
-                detail = "schemaOk=" + schemaOk + "/" + AtelierRecipeCatalog.VoucherRecipeCount + ";gridUniqueInTab=" + gridOk + ";unlock1001=" + unlock1001 + "(expect18);unlock9219=" + unlock9219 + "(expect9);unlock9220=" + unlock9220 + "(expect1);crownGateCount=" + crownIds + ";prismGateCount=" + prismGatedCount + ";codexEliteRealInputs=" + codexElite + ";crownLockedBefore=" + lockedBefore + ";crownLockedWhenIncomplete=" + lockedWhenIncomplete + ";crownUnlockedAfterTechComplete=" + unlockedAfterComplete + ";prismStaysLocked=" + prismStaysLocked + ";crownsRestoredToOriginal=" + crownsRestored + ";prismRestored=" + prismRestored + ";restoredCapCur=" + h.techStates[capId].curLevel + "/" + h.techStates[capId].maxLevel + ";nativeSyncUsed=true";
+                else problems.Add("keyCombatFireDawnRuntimeIdMissing");
             }
-            Logger.LogInfo("[Atelier-Icarus] [VoucherBRegistrationTest] " + (pass ? "PASS" : "FAIL") + " " + detail + ";problems=" + problems.Count + (problems.Count == 0 ? "" : "[" + string.Join(",", problems.Take(12)) + "]") + ";inventoryMutation=false;persistentRareMarker=none");
+
+            bool crownGateOk = false, prismGateOk = false, codexGateOk = false;
+            AlchemyRecipe crownRecipe = AlchemyRecipeCatalog.ByCategory(AlchemyRecipeCategory.Voucher).FirstOrDefault(r => r.RequiresQualityCap999);
+            AlchemyRecipe prismRecipe;
+            AlchemyRecipeCatalog.TryGetByOutput(CalibrationPrismResearchPolicy.PrismOutputItemKey, out prismRecipe);
+            AlchemyRecipe codexRecipe;
+            AlchemyRecipeCatalog.TryGetByOutput("key.alch.fusion_codex", out codexRecipe);
+            int capId = AtelierTalentTechRegistration.QualityCapTechRuntimeId;
+            int prismTechId = AtelierTalentTechRegistration.PrismResearchTechRuntimeId;
+            if (crownRecipe != null && capId > 0 && h.techStates.ContainsKey(capId))
+            {
+                var crownReq = new AlchemySynthesisRequest
+                {
+                    Panel = crownRecipe.Panel,
+                    Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80 } },
+                    Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1200000000", Row = 0, Col = 0 } },
+                };
+                TechState origCap = h.techStates[capId];
+                try
+                {
+                    var off = origCap; off.curLevel = 0; off.unlocked = false; off.maxLevel = Math.Max(1, origCap.maxLevel); off.hashUploaded = 0; h.techStates[capId] = off;
+                    string e1;
+                    bool before = !AlchemyRecipeCatalog.TryValidateUse(crownRecipe, crownReq, AtelierTalentTechRegistration.IsQualityCap999Completed(h), true, out e1) && e1 == "quality_cap_999_required";
+                    var on = off; on.curLevel = on.maxLevel; on.unlocked = false; h.techStates[capId] = on;
+                    string e2;
+                    bool after = AlchemyRecipeCatalog.TryValidateUse(crownRecipe, crownReq, AtelierTalentTechRegistration.IsQualityCap999Completed(h), true, out e2);
+                    crownGateOk = before && after;
+                }
+                finally { h.techStates[capId] = origCap; }
+            }
+            if (prismRecipe != null && prismTechId > 0 && h.techStates.ContainsKey(prismTechId))
+            {
+                var prismReq = new AlchemySynthesisRequest
+                {
+                    Panel = prismRecipe.Panel,
+                    Materials = new List<AlchemyMaterialUse> { new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80 } },
+                    Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "m0", PieceCode = "1200000000", Row = 0, Col = 0 } },
+                };
+                TechState origPrism = h.techStates[prismTechId];
+                try
+                {
+                    var off = origPrism; off.curLevel = 0; off.unlocked = false; off.maxLevel = Math.Max(1, origPrism.maxLevel); off.hashUploaded = 0; h.techStates[prismTechId] = off;
+                    string e1;
+                    bool before = !AlchemyRecipeCatalog.TryValidateUse(prismRecipe, prismReq, true, AtelierTalentTechRegistration.IsPrismResearchCompleted(h), out e1) && e1 == "prism_research_required";
+                    var on = off; on.curLevel = on.maxLevel; on.unlocked = false; h.techStates[prismTechId] = on;
+                    string e2;
+                    bool after = AlchemyRecipeCatalog.TryValidateUse(prismRecipe, prismReq, true, AtelierTalentTechRegistration.IsPrismResearchCompleted(h), out e2);
+                    prismGateOk = before && after;
+                }
+                finally { h.techStates[prismTechId] = origPrism; }
+            }
+            if (codexRecipe != null)
+            {
+                var bothReq = new AlchemySynthesisRequest
+                {
+                    Panel = codexRecipe.Panel,
+                    Materials = new List<AlchemyMaterialUse>
+                    {
+                        new AlchemyMaterialUse { Id = "e", ItemId = "carrier.elite.echo", Quality = 80 },
+                        new AlchemyMaterialUse { Id = "c", ItemId = "carrier.elite.crystal", Quality = 70 },
+                    },
+                    Placements = new List<AlchemyPlacement>
+                    {
+                        new AlchemyPlacement { MaterialId = "e", PieceCode = "1100000000", Row = 0, Col = 0 },
+                        new AlchemyPlacement { MaterialId = "c", PieceCode = "1100000000", Row = 0, Col = 1 },
+                    },
+                };
+                string e;
+                bool bothOk = AlchemyRecipeCatalog.TryValidateUse(codexRecipe, bothReq, true, true, out e);
+                var missingReq = new AlchemySynthesisRequest
+                {
+                    Panel = codexRecipe.Panel,
+                    Materials = bothReq.Materials,
+                    Placements = new List<AlchemyPlacement> { new AlchemyPlacement { MaterialId = "e", PieceCode = "1100000000", Row = 0, Col = 0 } },
+                };
+                bool missingOk = !AlchemyRecipeCatalog.TryValidateUse(codexRecipe, missingReq, true, true, out e) && e == "missing_fixed_input:carrier.elite.crystal";
+                codexGateOk = bothOk && missingOk;
+            }
+            bool gatesOk = crownGateOk && prismGateOk && codexGateOk;
+            if (!gatesOk) problems.Add("gates crown=" + crownGateOk + ",prism=" + prismGateOk + ",codex=" + codexGateOk);
+
+            bool migrated = bStageRecipes == 0;
+            bool pass = migrated && tabRecipes == 17 && pageDuplicates == 0 && allDuplicates == 0 && voucherItems == 28 && craftWithdrawOk && gatesOk && problems.Count == 0;
+            string summary = "migratedToAStage=" + migrated + ";bStageRecipes=" + bStageRecipes + ";tabRecipes=" + tabRecipes + ";voucherItems=" + voucherItems + "/28"
+                + ";craftWithdrawOk=" + craftWithdrawOk + ";gatesOk=" + gatesOk + ";pageDuplicates=" + pageDuplicates + ";allRecipeDuplicates=" + allDuplicates;
+            Logger.LogInfo("[Atelier-Icarus] [VoucherBRegistrationTest] " + (pass ? "PASS" : "FAIL") + " " + summary + ";" + craftDetail
+                + ";crownGateOk=" + crownGateOk + ";prismGateOk=" + prismGateOk + ";codexFixedCoreGateOk=" + codexGateOk
+                + ";voucherRuntimeIds=" + AtelierRecipeCatalog.VoucherRuntimeIds.Count
+                + ";problems=" + problems.Count + (problems.Count == 0 ? "" : "[" + string.Join(",", problems.Take(12)) + "]") + ";persistentRareMarker=none");
         }
         private void CleanupAlchemyWorkshopSelfTestEntity()
         {
@@ -2431,11 +2642,17 @@ namespace AtelierIcarus
             {
                 if (_awpEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awpEntityId, false);
                 if (_awpCauldronEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awpCauldronEntityId, false);
+                if (_awpTurbineEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awpTurbineEntityId, false);
             }
             catch (Exception ex) { Logger.LogWarning("[Atelier-Icarus] [AlchemyWorkshopUiPreview] cleanup failed: " + ex.Message); }
+            AtelierBuildingVfxManager.SetForcedVisible(_awpEntityId, false);
+            AtelierBuildingVfxManager.SetForcedVisible(_awpCauldronEntityId, false);
             RestoreAlchemyWorkshopUiPreviewPackage();
             _awpEntityId = 0;
             _awpCauldronEntityId = 0;
+            _awpTurbineEntityId = 0;
+            try { AtelierBuildingVfxManager.PruneDeadRigs(); }
+            catch (Exception ex) { LogBuildingVfxErrorOnce("preview prune failed " + ex); }
         }
         private bool RestoreAlchemyWorkshopUiPreviewPackage()
         {
@@ -2549,6 +2766,7 @@ namespace AtelierIcarus
                 Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] spot sunlit=" + sunlitPlaced + " sunDot=" + sunDot.ToString("0.###") + " pos=" + spot);
                 EntityData ed = default(EntityData); ed.protoId = (short)workshopId; ed.modelIndex = (short)item.ModelIndex; ed.pos = spot; ed.rot = spotRot; ed.alt = spot.magnitude; ed.localized = true;
                 _awpEntityId = factory.AddEntityDataWithComponents(ed, 0);
+                AtelierBuildingVfxManager.SetForcedVisible(_awpEntityId, true);
                 int cauldronId = AtelierCalibrationStationRegistration.BuildingItemId;
                 ItemProto cItem = cauldronId > 0 ? LDB.items.Select(cauldronId) : null;
                 if (cItem != null)
@@ -2562,7 +2780,9 @@ namespace AtelierIcarus
                     if (cFwd.sqrMagnitude < 0.01f) cFwd = Vector3.Cross(cDir, Vector3.right).normalized;
                     EntityData ced = default(EntityData); ced.protoId = (short)cauldronId; ced.modelIndex = (short)cItem.ModelIndex; ced.pos = cSpot; ced.rot = Quaternion.LookRotation(cFwd, cDir); ced.alt = cSpot.magnitude; ced.localized = true;
                     _awpCauldronEntityId = factory.AddEntityDataWithComponents(ced, 0);
+                    AtelierBuildingVfxManager.SetForcedVisible(_awpCauldronEntityId, true);
                 }
+                _awpTurbineEntityId = SpawnAlchemyWorkshopUiPreviewTurbine(factory, spot, spotRot);
                 _awpPhase = 1; return;
             }
             AlchemyWorkshopComponent comp;
@@ -2615,15 +2835,109 @@ namespace AtelierIcarus
                 AtelierWorkshopUi.EnsureInspectHook();
                 AtelierWorkshopUi.OnInspecteeChange(EObjectType.None, _awpEntityId);
                 _awpOpenTick = GameMain.gameTick; _awpPhase = 2;
-                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] opened entity=" + _awpEntityId + ";holdTicks=1800;stacks=4;keyOrig=" + _awpKeyOrigCount + ";glowSeed=" + glowAdded + ";legacySeed=1;scheme=1;cauldronEntity=" + _awpCauldronEntityId);
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] opened entity=" + _awpEntityId + ";holdTicks=3600;stacks=4;keyOrig=" + _awpKeyOrigCount + ";glowSeed=" + glowAdded + ";legacySeed=1;scheme=1;cauldronEntity=" + _awpCauldronEntityId + ";turbineEntity=" + _awpTurbineEntityId);
                 return;
             }
-            if (GameMain.gameTick - _awpOpenTick > 1800)
+            if (!_awpCalibrationSeeded && SeedAlchemyWorkshopUiPreviewCalibrationJob(factory)) _awpCalibrationSeeded = true;
+            if (!_awpVfxLogged && GameMain.gameTick >= _awpOpenTick + 10)
             {
+                _awpVfxLogged = true;
+                int calProgress = -1; bool calPowered = false, calBlocked = false;
+                CalibrationStationComponent cal;
+                if (CalibrationStationComponent.TryGetForEntity(factory, _awpCauldronEntityId, out cal))
+                { calProgress = cal.ProgressTicks; calPowered = cal.LastPowered; calBlocked = cal.OutputBlocked; }
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] vfxRigs=" + AtelierBuildingVfxManager.ActiveRigCount + ";vfxShader=" + AtelierBuildingVfxManager.ActiveShaderName
+                    + ";turbineEntity=" + _awpTurbineEntityId + ";calJobSeeded=" + _awpCalibrationSeeded + ";calProgress=" + calProgress + ";calPowered=" + calPowered + ";calBlocked=" + calBlocked
+                    + ";wsAuto=" + comp.HasAutoScheme + ";wsPowered=" + comp.LastPowered);
+            }
+            if (GameMain.gameTick - _awpOpenTick > 3600)
+            {
+                int entityBefore = _awpEntityId, cauldronBefore = _awpCauldronEntityId, turbineBefore = _awpTurbineEntityId;
                 AtelierWorkshopUi.CloseWindow(); CleanupAlchemyWorkshopUiPreviewEntity();
-                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] closed-clean entity=" + _awpEntityId + ";cauldronEntity=" + _awpCauldronEntityId + ";activeEnd=" + AlchemyWorkshopComponent.RegisteredWorkshopCount + ";keyRestoredOk=" + _awpKeyRestored + ";pkgRestoredOk=" + _awpPackageRestored + ";legacyRestoredOk=" + _awpLegacyRestored);
+                AtelierBuildingVfxManager.PruneDeadRigs();
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] closed-clean entity=" + entityBefore + ";cauldronEntity=" + cauldronBefore + ";turbineEntity=" + turbineBefore + ";activeEnd=" + AlchemyWorkshopComponent.RegisteredWorkshopCount + ";keyRestoredOk=" + _awpKeyRestored + ";pkgRestoredOk=" + _awpPackageRestored + ";legacyRestoredOk=" + _awpLegacyRestored);
+                Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] vfxRigsEnd=" + AtelierBuildingVfxManager.ActiveRigCount + ";vfxShader=" + AtelierBuildingVfxManager.ActiveShaderName);
                 _alchemyWorkshopUiPreviewDone = true;
             }
+        }
+        private int SpawnAlchemyWorkshopUiPreviewTurbine(PlanetFactory factory, Vector3 spot, Quaternion spotRot)
+        {
+            if (factory == null) return 0;
+            const int windTurbineProtoId = 2203;
+            ItemProto turbineItem = LDB.items.Select(windTurbineProtoId);
+            if (turbineItem == null) { Logger.LogWarning("[Atelier-Icarus] [AlchemyWorkshopUiPreview] wind turbine proto missing: " + windTurbineProtoId); return 0; }
+            float radius = GameMain.localPlanet.realRadius;
+            Vector3 up = spot.sqrMagnitude > 1e-6f ? spot.normalized : Vector3.up;
+            Vector3 fwd = Vector3.ProjectOnPlane(spotRot * Vector3.forward, up);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.Cross(up, Vector3.right);
+            fwd.Normalize();
+            // Search around the preview spot for a dry, unobstructed landing site ~7 m away so the turbine powers both
+            // the workshop and the cauldron; no player inventory or save data is touched by this temporary entity.
+            float[] distances = { 7f, 6.5f, 7.5f, 6f };
+            float[] yaws = { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 120f, -120f, 150f, -150f, 180f };
+            bool found = false;
+            Vector3 chosen = spot;
+            for (int di = 0; di < distances.Length && !found; di++)
+            {
+                for (int yi = 0; yi < yaws.Length; yi++)
+                {
+                    Vector3 dir = Quaternion.AngleAxis(yaws[yi], up) * fwd;
+                    Vector3 candidateDir = (up * radius + dir * distances[di]).normalized;
+                    float terrainHeight = GameMain.localPlanet.data == null ? radius : GameMain.localPlanet.data.QueryHeight(candidateDir);
+                    if (GameMain.localPlanet.data != null && terrainHeight < radius - 0.1f) continue;
+                    Vector3 candidate = candidateDir * (Math.Max(radius, terrainHeight) + 0.2f);
+                    bool clear = true;
+                    if (factory.entityPool != null)
+                    {
+                        for (int ei = 0; ei < factory.entityPool.Length; ei++)
+                        {
+                            EntityData other = factory.entityPool[ei];
+                            if (other.id <= 0) continue;
+                            if ((other.pos - candidate).sqrMagnitude < 25f) { clear = false; break; }
+                        }
+                    }
+                    if (!clear) continue;
+                    chosen = candidate;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                Logger.LogWarning("[Atelier-Icarus] [AlchemyWorkshopUiPreview] turbine placement failed: no dry clear spot near " + spot);
+                return 0;
+            }
+            Vector3 turbineUp = chosen.normalized;
+            Vector3 turbineFwd = Vector3.ProjectOnPlane(fwd, turbineUp);
+            if (turbineFwd.sqrMagnitude < 1e-6f) turbineFwd = Vector3.Cross(turbineUp, Vector3.right);
+            turbineFwd.Normalize();
+            EntityData ed = default(EntityData);
+            ed.protoId = (short)windTurbineProtoId; ed.modelIndex = (short)turbineItem.ModelIndex; ed.pos = chosen;
+            ed.rot = Quaternion.LookRotation(turbineFwd, turbineUp); ed.alt = chosen.magnitude; ed.localized = true;
+            int id = factory.AddEntityDataWithComponents(ed, 0);
+            Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] turbine id=" + id + ";proto=" + windTurbineProtoId + ";pos=" + chosen + ";dist=" + Vector3.Distance(spot, chosen).ToString("0.###"));
+            return id;
+        }
+        private bool SeedAlchemyWorkshopUiPreviewCalibrationJob(PlanetFactory factory)
+        {
+            if (factory == null || _awpCauldronEntityId <= 0 || !CalibrationRuntimeConfig.Resolved) return false;
+            CalibrationStationComponent station;
+            if (!CalibrationStationComponent.TryGetForEntity(factory, _awpCauldronEntityId, out station) || station == null) return false;
+            if (station.ProgressTicks > 0 || station.CompletedCount > 0) return true;
+            StorageComponent storage = station.GetStorageComponent();
+            if (storage == null || storage.grids == null) return false;
+            int moduleId = 0, dataId = 0, remain;
+            foreach (GearBaseDef baseDef in GearCatalog.Bases)
+            {
+                if (CalibrationRuntimeConfig.ModuleIds.TryGetValue(baseDef.Id, out moduleId) && moduleId > 0) break;
+            }
+            if (moduleId <= 0 || !CalibrationRuntimeConfig.DataIds.TryGetValue(CalibrationTier.T1, out dataId) || dataId <= 0) return false;
+            // Only the temporary cauldron's own storage is seeded (never the player package or legacy save state).
+            if (storage.GetItemCount(moduleId) < 1) storage.AddItem(moduleId, 1, 0, out remain, false);
+            if (storage.GetItemCount(dataId) < 1) storage.AddItem(dataId, 1, 0, out remain, false);
+            storage.NotifyStorageChange();
+            Logger.LogInfo("[Atelier-Icarus] [AlchemyWorkshopUiPreview] cauldron job seed entity=" + _awpCauldronEntityId + ";module=" + moduleId + ";data=" + dataId + ";moduleCount=" + storage.GetItemCount(moduleId) + ";dataCount=" + storage.GetItemCount(dataId));
+            return true;
         }
         private void CleanupWorkshopStressSelfTestEntity()
         {
@@ -2867,7 +3181,361 @@ namespace AtelierIcarus
                 _wstSecondDetail = "secondOk=" + bOk + ";twoBuildingIndependentOk=" + (bOk && aStill) + ";interopAggOk=" + aggOk + ";bCompleted=" + cB.AutoCompletedCount + ";bProgress=" + cB.CycleProgressTicks + ";bTw04=" + cB.BatchProgress + ";bStatus=" + cB.AutoLastStatus + ";bProduct=" + bProduct + ";bEcho=" + bEcho + ";bCrystal=" + bCrystal + ";aProduct=" + aProduct + ";aBatch=" + cA.BatchProgress + ";aCycle=" + cA.CycleProgressTicks + ";multiLegacyCmdOk=" + multiLegacyCmdOk + ";multiLegacyCmd=[" + multiLegacyCmd + "];multiLegacyExplicitCmd=[" + multiLegacyExplicitCmd + "]";
                 FinishWorkshopStressCleanupAndLog(true);
             }
-        }        private void CleanupWorkshopAutoSelfTestEntity()
+        }
+        private static Vector3 MpfSurface(Vector3 centerDir, Vector3 fwd, Vector3 right, float radius, float alongFwd, float alongRight)
+        {
+            // centerDir is a unit vector while alongFwd/alongRight are metres: scale the unit vector by the planet
+            // radius before adding the tangent-plane offsets, otherwise buildings scatter far beyond power range.
+            Vector3 dir = (centerDir * radius + fwd * alongFwd + right * alongRight).normalized;
+            return dir * (radius + 0.2f);
+        }
+        private static PlanetData MpfPickRemotePlanet(PlanetData local)
+        {
+            // Prefer a solid planet with usable wind in the same system, then one anywhere in the galaxy; a zero-wind
+            // planet (e.g. Vocano) yields no wind-turbine capacity and no live power on the remote factory. Only when
+            // no wind planet exists anywhere do we fall back to the highest-wind fresh-world candidate.
+            PlanetData bestLocal = null; float bestLocalWind = -1f;
+            if (GameMain.localStar != null && GameMain.localStar.planets != null)
+            {
+                for (int i = 0; i < GameMain.localStar.planets.Length; i++)
+                {
+                    PlanetData pl = GameMain.localStar.planets[i];
+                    if (pl == null || local == null || pl.id == local.id || pl.type == EPlanetType.Gas) continue;
+                    if (pl.windStrength > bestLocalWind) { bestLocalWind = pl.windStrength; bestLocal = pl; }
+                }
+            }
+            if (bestLocal != null && bestLocalWind > 0.2f) return bestLocal;
+            PlanetData bestWindPlanet = null; float bestWind = 0.2f;
+            PlanetData best = null; float anyWind = -1f;
+            if (GameMain.galaxy != null && GameMain.galaxy.stars != null)
+            {
+                for (int s = 0; s < GameMain.galaxy.stars.Length; s++)
+                {
+                    StarData st = GameMain.galaxy.stars[s];
+                    if (st == null || st.planets == null) continue;
+                    for (int i = 0; i < st.planets.Length; i++)
+                    {
+                        PlanetData pl = st.planets[i];
+                        if (pl == null || local == null || pl.id == local.id || pl.type == EPlanetType.Gas) continue;
+                        if (pl.windStrength > bestWind) { bestWind = pl.windStrength; bestWindPlanet = pl; }
+                        if (pl.windStrength > anyWind) { anyWind = pl.windStrength; best = pl; }
+                    }
+                }
+            }
+            if (bestWindPlanet != null) return bestWindPlanet;
+            if (bestLocal != null) return bestLocal;
+            return best;
+        }
+        private static string MpfPowerDiag(PlanetFactory factory, int turbineId, int consumerEntityId)
+        {
+            if (factory == null || factory.powerSystem == null || factory.entityPool == null) return "rGenNet=-1;rGenCap=0;rWsANet=-1;rWsAServe=0";
+            PowerSystem ps = factory.powerSystem;
+            int genId = turbineId > 0 && turbineId < factory.entityPool.Length ? factory.entityPool[turbineId].powerGenId : 0;
+            int conId = consumerEntityId > 0 && consumerEntityId < factory.entityPool.Length ? factory.entityPool[consumerEntityId].powerConId : 0;
+            int genNet = -1; long genCap = 0L;
+            if (genId > 0 && genId < ps.genPool.Length) { genNet = ps.genPool[genId].networkId; genCap = ps.genPool[genId].capacityCurrentTick; }
+            int wsNet = -1; float wsServe = 0f;
+            if (conId > 0 && conId < ps.consumerPool.Length) wsNet = ps.consumerPool[conId].networkId;
+            if (wsNet >= 0 && ps.networkServes != null && wsNet < ps.networkServes.Length) wsServe = ps.networkServes[wsNet];
+            return "rGenNet=" + genNet + ";rGenCap=" + genCap + ";rWsANet=" + wsNet + ";rWsAServe=" + wsServe;
+        }
+        private static int MpfSpawn(PlanetFactory factory, int itemId, Vector3 pos, Vector3 up, Vector3 fwd)
+        {
+            ItemProto proto = LDB.items.Select(itemId);
+            if (factory == null || proto == null) return 0;
+            EntityData ed = default(EntityData);
+            ed.protoId = (short)itemId; ed.modelIndex = (short)proto.ModelIndex; ed.pos = pos;
+            ed.rot = Quaternion.LookRotation(fwd, up); ed.alt = pos.magnitude; ed.localized = true;
+            return factory.AddEntityDataWithComponents(ed, 0);
+        }
+        private void ArmMpfWorkshop(AlchemyWorkshopComponent comp, string productId, string recipeKey, int echo, int crystal, int baseTicks)
+        {
+            var seed = new AlchemyInventory(); int rem;
+            seed.Add(new AlchemyStack("carrier.elite.echo", echo, 80, new[] { "mist_echo" }), 100, out rem);
+            seed.Add(new AlchemyStack("carrier.elite.crystal", crystal, 70, new[] { "mist_crystal" }), 100, out rem);
+            comp.SetInventorySnapshot(seed.ExportSnapshot());
+            comp.DisarmAutoScheme();
+            var req = new AlchemySynthesisRequest
+            {
+                RecipeKey = recipeKey, ProductItemId = productId, Panel = PanelTemplate.Standard(3),
+                Materials = new List<AlchemyMaterialUse>
+                {
+                    new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                    new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                },
+                Placements = new List<AlchemyPlacement>
+                {
+                    new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                    new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 1 },
+                    new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+                },
+                BaseStackCap = 100, QualityCap = 100, Talents = new AlchemyTalentRanks(),
+            };
+            comp.ArmAutoScheme(AlchemyScheme.Capture(req, true, baseTicks, 500));
+        }
+        private void MultiPlanetStressSelfTestUpdate()
+        {
+            if (_mpfPhase == 0)
+            {
+                _mpfTotalWorkshopsBefore = AlchemyWorkshopComponent.RegisteredWorkshopCount;
+                _mpfTotalStationsBefore = CalibrationStationComponent.RegisteredStationCount;
+                _mpfStartTick = GameMain.gameTick;
+                _mpfWatch = System.Diagnostics.Stopwatch.StartNew();
+                _mpfLocalFactory = GameMain.localPlanet.factory;
+                PlanetData remote = MpfPickRemotePlanet(GameMain.localPlanet);
+                if (remote == null) { FinishMultiPlanetStressCleanupAndLog(false, "no-remote-solid-planet"); return; }
+                _mpfRemotePlanet = remote;
+                _mpfRemotePlanetName = remote.name + "#" + remote.id;
+                _mpfRemoteFactory = remote.factory;
+                if (_mpfRemoteFactory == null)
+                {
+                    _mpfRemoteFactory = GameMain.data.GetOrCreateFactory(remote);
+                    _mpfRemoteFactoryCreated = _mpfRemoteFactory != null;
+                }
+                if (_mpfRemoteFactory == null || _mpfRemoteFactory.powerSystem == null || _mpfRemoteFactory.factoryStorage == null || _mpfRemoteFactory.factorySystem == null || _mpfRemoteFactory.entityPool == null)
+                { FinishMultiPlanetStressCleanupAndLog(false, "remote-factory-unavailable"); return; }
+
+                ItemProto windItem = LDB.items.Select(2203); ItemProto towerItem = LDB.items.Select(2201);
+                ItemProto workshopItem = LDB.items.Select(AtelierAlchemyWorkshopRegistration.BuildingItemId);
+                int calibItemId = AtelierCalibrationStationRegistration.BuildingItemId;
+                ItemProto stationItem = LDB.items.Select(calibItemId);
+                if (windItem == null || towerItem == null || workshopItem == null || stationItem == null)
+                { FinishMultiPlanetStressCleanupAndLog(false, "item-proto-missing;wind=" + (windItem != null) + ";tower=" + (towerItem != null) + ";workshop=" + (workshopItem != null) + ";station=" + (stationItem != null)); return; }
+                if (!CalibrationRuntimeConfig.ModuleIds.TryGetValue("photon_lance", out _mpfModuleItemId) || !CalibrationRuntimeConfig.DataIds.TryGetValue(CalibrationTier.T1, out _mpfDataItemId))
+                { FinishMultiPlanetStressCleanupAndLog(false, "calibration-item-ids-missing"); return; }
+
+                var twk01 = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == "TWK01");
+                var tw04 = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == "TW04");
+                _mpfTwk01Id = twk01.PreferredId; _mpfTwk04Id = tw04.PreferredId;
+                _mpfOrigTwk01 = GameMain.history.TechState(_mpfTwk01Id); _mpfOrigTwk04 = GameMain.history.TechState(_mpfTwk04Id); _mpfTechSaved = true;
+                var s1 = _mpfOrigTwk01; s1.unlocked = true; s1.maxLevel = Math.Max(1, s1.maxLevel); s1.curLevel = 1; GameMain.history.techStates[_mpfTwk01Id] = s1;
+                var s4 = _mpfOrigTwk04; s4.unlocked = true; s4.maxLevel = Math.Max(2, s4.maxLevel); s4.curLevel = 2; GameMain.history.techStates[_mpfTwk04Id] = s4;
+                AtelierNativeTalentSnapshot.Refresh(GameMain.history);
+
+                Vector3 lp = GameMain.mainPlayer.position; Vector3 lup = lp.normalized;
+                Vector3 lfwd = Vector3.ProjectOnPlane(GameMain.mainPlayer.forward, lup).normalized; if (lfwd.sqrMagnitude < 0.01f) lfwd = Vector3.Cross(lup, Vector3.right).normalized;
+                _mpfLocalUp = lup; _mpfLocalFwd = lfwd; _mpfLocalRight = Vector3.Cross(lup, lfwd).normalized; _mpfLocalRadius = GameMain.localPlanet.realRadius;
+                Vector3 rup = Vector3.forward; Vector3 rfwd = Vector3.up; Vector3 rright = Vector3.right; float rradius = remote.realRadius;
+
+                int workshopId = AtelierAlchemyWorkshopRegistration.BuildingItemId;
+                int sorterItemId = LDB.items.Select(2013) != null ? 2013 : 2011;
+                _mpfSorterItemId = sorterItemId;
+                // Power first (turbine + tower); consumers attach to the tower network when spawned.
+                _mpfLocalTurbineId = MpfSpawn(_mpfLocalFactory, 2203, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 7.5f, 0f), lup, lfwd);
+                _mpfLocalTowerId = MpfSpawn(_mpfLocalFactory, 2201, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 5.5f, 0f), lup, lfwd);
+                _mpfRemoteTurbineId = MpfSpawn(_mpfRemoteFactory, 2203, MpfSurface(rup, rfwd, rright, rradius, 7.5f, 0f), rup, rfwd);
+                _mpfRemoteTowerId = MpfSpawn(_mpfRemoteFactory, 2201, MpfSurface(rup, rfwd, rright, rradius, 5.5f, 0f), rup, rfwd);
+                _mpfLocalWsAId = MpfSpawn(_mpfLocalFactory, workshopId, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 0f, 4.2f), lup, lfwd);
+                _mpfLocalWsBId = MpfSpawn(_mpfLocalFactory, workshopId, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 0f, 6.4f), lup, lfwd);
+                _mpfRemoteWsAId = MpfSpawn(_mpfRemoteFactory, workshopId, MpfSurface(rup, rfwd, rright, rradius, 0f, 4.2f), rup, rfwd);
+                _mpfRemoteWsBId = MpfSpawn(_mpfRemoteFactory, workshopId, MpfSurface(rup, rfwd, rright, rradius, 0f, 6.4f), rup, rfwd);
+                _mpfLocalCalibId = MpfSpawn(_mpfLocalFactory, calibItemId, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 0f, 0f), lup, lfwd);
+                _mpfRemoteCalibId = MpfSpawn(_mpfRemoteFactory, calibItemId, MpfSurface(rup, rfwd, rright, rradius, 0f, 0f), rup, rfwd);
+                _mpfSrcBoxId = MpfSpawn(_mpfLocalFactory, 2101, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, -3f, 0f), lup, lfwd);
+                _mpfDstBoxId = MpfSpawn(_mpfLocalFactory, 2101, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, 3f, 0f), lup, lfwd);
+                _mpfSorterInId = MpfSpawn(_mpfLocalFactory, sorterItemId, MpfSurface(lup, lfwd, _mpfLocalRight, _mpfLocalRadius, -1.5f, 0f), lup, lfwd);
+                if (_mpfLocalTurbineId <= 0 || _mpfLocalTowerId <= 0 || _mpfRemoteTurbineId <= 0 || _mpfRemoteTowerId <= 0 || _mpfLocalWsAId <= 0 || _mpfLocalWsBId <= 0 || _mpfRemoteWsAId <= 0 || _mpfRemoteWsBId <= 0 || _mpfLocalCalibId <= 0 || _mpfRemoteCalibId <= 0 || _mpfSrcBoxId <= 0 || _mpfDstBoxId <= 0 || _mpfSorterInId <= 0)
+                { FinishMultiPlanetStressCleanupAndLog(false, "spawn-failed"); return; }
+
+                int sorterInId = _mpfLocalFactory.entityPool[_mpfSorterInId].inserterId;
+                _mpfLocalFactory.WriteObjectConn(_mpfSorterInId, 1, false, _mpfSrcBoxId, -1);
+                _mpfLocalFactory.WriteObjectConn(_mpfSorterInId, 0, true, _mpfLocalCalibId, -1);
+                _mpfLocalFactory.factorySystem.SetInserterPickTarget(sorterInId, _mpfSrcBoxId, 0);
+                _mpfLocalFactory.factorySystem.SetInserterInsertTarget(sorterInId, _mpfLocalCalibId, 0);
+
+                int rem;
+                StorageComponent srcStorage = _mpfLocalFactory.factoryStorage.storagePool[_mpfLocalFactory.entityPool[_mpfSrcBoxId].storageId];
+                srcStorage.AddItem(_mpfModuleItemId, 3, 0, out rem, false);
+                srcStorage.AddItem(_mpfDataItemId, 3, 0, out rem, false);
+                StorageComponent remoteCalStorage = _mpfRemoteFactory.factoryStorage.storagePool[_mpfRemoteFactory.entityPool[_mpfRemoteCalibId].storageId];
+                remoteCalStorage.AddItem(_mpfModuleItemId, 2, 0, out rem, false);
+                remoteCalStorage.AddItem(_mpfDataItemId, 2, 0, out rem, false);
+
+                _mpfArmTick = GameMain.gameTick; _mpfPhase = 1;
+                Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] SETUP localTurbine=" + _mpfLocalTurbineId + ";localTower=" + _mpfLocalTowerId + ";remoteTurbine=" + _mpfRemoteTurbineId + ";remoteTower=" + _mpfRemoteTowerId
+                    + ";localWsA=" + _mpfLocalWsAId + ";localWsB=" + _mpfLocalWsBId + ";localCalib=" + _mpfLocalCalibId + ";remoteWsA=" + _mpfRemoteWsAId + ";remoteWsB=" + _mpfRemoteWsBId + ";remoteCalib=" + _mpfRemoteCalibId
+                    + ";srcBox=" + _mpfSrcBoxId + ";dstBox=" + _mpfDstBoxId + ";sorterIn=" + _mpfSorterInId + ";sorterInComponent=" + sorterInId + ";sorterItem=" + sorterItemId
+                    + ";remotePlanet=" + _mpfRemotePlanetName + ";remoteFactoryCreated=" + _mpfRemoteFactoryCreated + ";module=" + _mpfModuleItemId + ";data=" + _mpfDataItemId
+                    + ";rWind=" + remote.windStrength + ";" + MpfPowerDiag(_mpfRemoteFactory, _mpfRemoteTurbineId, _mpfRemoteWsAId));
+                return;
+            }
+            if (_mpfPhase == 1)
+            {
+                AlchemyWorkshopComponent la = null, lb = null, ra = null, rb = null; CalibrationStationComponent lc = null, rc = null;
+                bool all = AlchemyWorkshopComponent.TryGetForEntity(_mpfLocalFactory, _mpfLocalWsAId, out la) && la != null
+                    && AlchemyWorkshopComponent.TryGetForEntity(_mpfLocalFactory, _mpfLocalWsBId, out lb) && lb != null
+                    && AlchemyWorkshopComponent.TryGetForEntity(_mpfRemoteFactory, _mpfRemoteWsAId, out ra) && ra != null
+                    && AlchemyWorkshopComponent.TryGetForEntity(_mpfRemoteFactory, _mpfRemoteWsBId, out rb) && rb != null
+                    && CalibrationStationComponent.TryGetForEntity(_mpfLocalFactory, _mpfLocalCalibId, out lc) && lc != null
+                    && CalibrationStationComponent.TryGetForEntity(_mpfRemoteFactory, _mpfRemoteCalibId, out rc) && rc != null;
+                if (!all)
+                {
+                    if (GameMain.gameTick - _mpfArmTick > 120) FinishMultiPlanetStressCleanupAndLog(false, "component-not-attached");
+                    return;
+                }
+                _mpfLocalWsAComp = la; _mpfLocalWsBComp = lb; _mpfRemoteWsAComp = ra; _mpfRemoteWsBComp = rb; _mpfLocalCalibComp = lc; _mpfRemoteCalibComp = rc;
+                ArmMpfWorkshop(la, "workshop.mpf.local.a", "ws.mpf.local.a", 6, 4, 10);
+                ArmMpfWorkshop(lb, "workshop.mpf.local.b", "ws.mpf.local.b", 5, 5, 15);
+                ArmMpfWorkshop(ra, "workshop.mpf.remote.a", "ws.mpf.remote.a", 7, 3, 12);
+                ArmMpfWorkshop(rb, "workshop.mpf.remote.b", "ws.mpf.remote.b", 4, 6, 18);
+                _mpfStageStartTick = GameMain.gameTick; _mpfPhase = 2;
+                Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] ARMED localA=" + _mpfLocalWsAId + ";localB=" + _mpfLocalWsBId + ";remoteA=" + _mpfRemoteWsAId + ";remoteB=" + _mpfRemoteWsBId
+                    + ";baseTicks=10,15,12,18;basePower=500;twk01=" + AtelierNativeTalentSnapshot.Alchemy.TWK01 + ";tw04=" + AtelierNativeTalentSnapshot.Alchemy.TW04
+                    + ";localPoweredA=" + la.LastPowered + ";remotePoweredA=" + ra.LastPowered + ";localServeA=" + la.LastGridServe + ";remoteServeA=" + ra.LastGridServe
+                    + ";rWind=" + (_mpfRemotePlanet != null ? _mpfRemotePlanet.windStrength : 0f) + ";" + MpfPowerDiag(_mpfRemoteFactory, _mpfRemoteTurbineId, _mpfRemoteWsAId));
+                return;
+            }
+            if (_mpfPhase == 2)
+            {
+                AlchemyWorkshopComponent la = _mpfLocalWsAComp, lb = _mpfLocalWsBComp, ra = _mpfRemoteWsAComp, rb = _mpfRemoteWsBComp;
+                CalibrationStationComponent lc = _mpfLocalCalibComp, rc = _mpfRemoteCalibComp;
+                if (la == null || lb == null || ra == null || rb == null || lc == null || rc == null) { FinishMultiPlanetStressCleanupAndLog(false, "component-null"); return; }
+
+                StorageComponent localCalStorage = lc.GetStorageComponent();
+                if (localCalStorage != null)
+                {
+                    if (localCalStorage.GetItemCount(_mpfModuleItemId) > 0) _mpfSawModuleInCal = true;
+                    if (localCalStorage.GetItemCount(_mpfDataItemId) > 0) _mpfSawDataInCal = true;
+                }
+                if (!_mpfSorterOutSpawned && lc.CompletedCount >= 1 && _mpfVariantId <= 0 && localCalStorage != null)
+                {
+                    foreach (int vid in CalibrationRuntimeConfig.VariantIds.Values) { if (localCalStorage.GetItemCount(vid) > 0) { _mpfVariantId = vid; break; } }
+                    if (_mpfVariantId > 0)
+                    {
+                        _mpfSorterOutId = MpfSpawn(_mpfLocalFactory, _mpfSorterItemId, MpfSurface(_mpfLocalUp, _mpfLocalFwd, _mpfLocalRight, _mpfLocalRadius, 1.5f, 0f), _mpfLocalUp, _mpfLocalFwd);
+                        if (_mpfSorterOutId > 0)
+                        {
+                            int so = _mpfLocalFactory.entityPool[_mpfSorterOutId].inserterId;
+                            _mpfLocalFactory.factorySystem.inserterPool[so].filter = _mpfVariantId;
+                            _mpfLocalFactory.WriteObjectConn(_mpfSorterOutId, 1, false, _mpfLocalCalibId, -1);
+                            _mpfLocalFactory.WriteObjectConn(_mpfSorterOutId, 0, true, _mpfDstBoxId, -1);
+                            _mpfLocalFactory.factorySystem.SetInserterPickTarget(so, _mpfLocalCalibId, 0);
+                            _mpfLocalFactory.factorySystem.SetInserterInsertTarget(so, _mpfDstBoxId, 0);
+                            _mpfSorterOutSpawned = true;
+                            Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] sorterOutSpawned entity=" + _mpfSorterOutId + ";inserter=" + so + ";filter=" + _mpfVariantId);
+                        }
+                    }
+                }
+
+                int localWsDone = la.AutoCompletedCount + lb.AutoCompletedCount;
+                int remoteWsDone = ra.AutoCompletedCount + rb.AutoCompletedCount;
+                int localCalibDone = lc.CompletedCount;
+                int remoteCalibDone = rc.CompletedCount;
+                AlchemyWorkshopComponent[] allWs = AlchemyWorkshopComponent.AllActiveSnapshot();
+                int globalWs = allWs.Length;
+                var gfac = new HashSet<PlanetFactory>();
+                for (int i = 0; i < allWs.Length; i++) { if (allWs[i] != null && allWs[i].Factory != null) gfac.Add(allWs[i].Factory); }
+                int globalFac = gfac.Count;
+                bool inserterInOk = _mpfSawModuleInCal && _mpfSawDataInCal && localCalibDone >= 1;
+                bool inserterCalibOk = localCalibDone >= 1;
+                bool inserterOutOk = false;
+                StorageComponent dstStorage = _mpfLocalFactory.factoryStorage.storagePool[_mpfLocalFactory.entityPool[_mpfDstBoxId].storageId];
+                if (dstStorage != null) { foreach (int vid in CalibrationRuntimeConfig.VariantIds.Values) { if (dstStorage.GetItemCount(vid) > 0) { inserterOutOk = true; break; } } }
+
+                long elapsed = GameMain.gameTick - _mpfStartTick;
+                if (elapsed > 0 && elapsed % 120 == 0 && elapsed != _mpfLastProgressLogTick)
+                {
+                    _mpfLastProgressLogTick = elapsed;
+                    Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] progress elapsedTicks=" + elapsed + ";localWsDone=" + localWsDone + ";remoteWsDone=" + remoteWsDone
+                        + ";localCalibDone=" + localCalibDone + ";remoteCalibDone=" + remoteCalibDone + ";sawModule=" + _mpfSawModuleInCal + ";sawData=" + _mpfSawDataInCal
+                        + ";sorterOut=" + _mpfSorterOutSpawned + ";dstVariant=" + inserterOutOk + ";localPowered=" + la.LastPowered + "/" + lb.LastPowered
+                        + ";remotePowered=" + ra.LastPowered + "/" + rb.LastPowered + ";localServe=" + la.LastGridServe + ";remoteServe=" + ra.LastGridServe
+                        + ";rWind=" + (_mpfRemotePlanet != null ? _mpfRemotePlanet.windStrength : 0f) + ";" + MpfPowerDiag(_mpfRemoteFactory, _mpfRemoteTurbineId, _mpfRemoteWsAId)
+                        + ";elapsedMs=" + _mpfWatch.ElapsedMilliseconds);
+                }
+
+                bool remoteServeOk = ra.LastGridServe >= 0.999f && rb.LastGridServe >= 0.999f;
+                bool pass = globalWs >= 4 && globalFac >= 2 && la.AutoCompletedCount >= 1 && lb.AutoCompletedCount >= 1 && ra.AutoCompletedCount >= 1 && rb.AutoCompletedCount >= 1
+                    && localCalibDone >= 1 && remoteCalibDone >= 1 && inserterInOk && inserterCalibOk && inserterOutOk && remoteServeOk;
+                bool timeout = elapsed > 900;
+                if (!pass && !timeout) return;
+                _mpfLocalWsDone = localWsDone; _mpfRemoteWsDone = remoteWsDone; _mpfLocalCalibDone = localCalibDone; _mpfRemoteCalibDone = remoteCalibDone;
+                _mpfGlobalWorkshops = globalWs; _mpfGlobalFactories = globalFac;
+                _mpfInserterInOk = inserterInOk; _mpfInserterCalibOk = inserterCalibOk; _mpfInserterOutOk = inserterOutOk; _mpfRemoteServeOk = remoteServeOk;
+                StorageComponent srcStorage2 = _mpfLocalFactory.factoryStorage.storagePool[_mpfLocalFactory.entityPool[_mpfSrcBoxId].storageId];
+                int dstModule = dstStorage == null ? -1 : dstStorage.GetItemCount(_mpfModuleItemId);
+                int dstData = dstStorage == null ? -1 : dstStorage.GetItemCount(_mpfDataItemId);
+                int srcModuleLeft = srcStorage2 == null ? -1 : srcStorage2.GetItemCount(_mpfModuleItemId);
+                int srcDataLeft = srcStorage2 == null ? -1 : srcStorage2.GetItemCount(_mpfDataItemId);
+                _mpfDetail = "localWsA=" + la.AutoCompletedCount + ";localWsB=" + lb.AutoCompletedCount + ";remoteWsA=" + ra.AutoCompletedCount + ";remoteWsB=" + rb.AutoCompletedCount
+                    + ";localCalibCompleted=" + localCalibDone + ";remoteCalibCompleted=" + remoteCalibDone
+                    + ";srcModuleLeft=" + srcModuleLeft + ";srcDataLeft=" + srcDataLeft + ";dstModule=" + dstModule + ";dstData=" + dstData
+                    + ";variantId=" + _mpfVariantId + ";sorterOut=" + _mpfSorterOutId + ";localPowered=" + la.LastPowered + "/" + lb.LastPowered
+                    + ";remotePowered=" + ra.LastPowered + "/" + rb.LastPowered + ";localServe=" + la.LastGridServe + ";remoteServe=" + ra.LastGridServe
+                    + ";remoteServeOk=" + remoteServeOk + ";rWind=" + (_mpfRemotePlanet != null ? _mpfRemotePlanet.windStrength : 0f) + ";" + MpfPowerDiag(_mpfRemoteFactory, _mpfRemoteTurbineId, _mpfRemoteWsAId)
+                    + ";remoteFactoryCreated=" + _mpfRemoteFactoryCreated + ";remoteFactoryLoaded=" + _mpfRemotePlanet.factoryLoaded + ";remoteFactoryCount=" + GameMain.data.factoryCount;
+                Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] RESULT " + (pass ? "PASS" : "FAIL") + " ticks=" + elapsed + " " + _mpfDetail);
+                FinishMultiPlanetStressCleanupAndLog(pass, null);
+                return;
+            }
+        }
+        private void CleanupMultiPlanetStressEntities()
+        {
+            try
+            {
+                PlanetFactory lf = _mpfLocalFactory != null ? _mpfLocalFactory : (GameMain.localPlanet == null ? null : GameMain.localPlanet.factory);
+                if (lf != null)
+                {
+                    int[] ids = { _mpfSorterOutId, _mpfSorterInId, _mpfDstBoxId, _mpfSrcBoxId, _mpfLocalCalibId, _mpfLocalWsBId, _mpfLocalWsAId, _mpfLocalTowerId, _mpfLocalTurbineId };
+                    for (int i = 0; i < ids.Length; i++) { if (ids[i] > 0) { try { lf.RemoveEntityWithComponents(ids[i], false); } catch { } } }
+                }
+                PlanetFactory rf = _mpfRemoteFactory;
+                if (rf != null)
+                {
+                    int[] ids = { _mpfRemoteCalibId, _mpfRemoteWsBId, _mpfRemoteWsAId, _mpfRemoteTowerId, _mpfRemoteTurbineId };
+                    for (int i = 0; i < ids.Length; i++) { if (ids[i] > 0) { try { rf.RemoveEntityWithComponents(ids[i], false); } catch { } } }
+                }
+            }
+            catch (Exception ex) { Logger.LogWarning("[Atelier-Icarus] [MultiPlanetStressTest] cleanup failed: " + ex.Message); }
+            _mpfLocalWsAId = 0; _mpfLocalWsBId = 0; _mpfLocalCalibId = 0; _mpfSrcBoxId = 0; _mpfDstBoxId = 0; _mpfSorterInId = 0; _mpfSorterOutId = 0; _mpfLocalTurbineId = 0; _mpfLocalTowerId = 0;
+            _mpfRemoteWsAId = 0; _mpfRemoteWsBId = 0; _mpfRemoteCalibId = 0; _mpfRemoteTurbineId = 0; _mpfRemoteTowerId = 0;
+            _mpfLocalWsAComp = null; _mpfLocalWsBComp = null; _mpfRemoteWsAComp = null; _mpfRemoteWsBComp = null;
+            _mpfLocalCalibComp = null; _mpfRemoteCalibComp = null;
+        }
+        private void RestoreMultiPlanetStressTech()
+        {
+            if (_mpfTechSaved && GameMain.history != null)
+            {
+                if (_mpfTwk01Id > 0) GameMain.history.techStates[_mpfTwk01Id] = _mpfOrigTwk01;
+                if (_mpfTwk04Id > 0) GameMain.history.techStates[_mpfTwk04Id] = _mpfOrigTwk04;
+                AtelierNativeTalentSnapshot.Refresh(GameMain.history);
+            }
+            _mpfTechSaved = false;
+        }
+        private void FinishMultiPlanetStressCleanupAndLog(bool evaluated, string failure)
+        {
+            AlchemyWorkshopComponent la = _mpfLocalWsAComp, lb = _mpfLocalWsBComp, ra = _mpfRemoteWsAComp, rb = _mpfRemoteWsBComp;
+            CalibrationStationComponent lc = _mpfLocalCalibComp, rc = _mpfRemoteCalibComp;
+            try { if (la != null) la.DisarmAutoScheme(); } catch { }
+            try { if (lb != null) lb.DisarmAutoScheme(); } catch { }
+            try { if (ra != null) ra.DisarmAutoScheme(); } catch { }
+            try { if (rb != null) rb.DisarmAutoScheme(); } catch { }
+            if (evaluated)
+            {
+                if (lc != null) _mpfLocalCalibDone = lc.CompletedCount;
+                if (rc != null) _mpfRemoteCalibDone = rc.CompletedCount;
+                if (_mpfLocalWsAComp == null && la != null) _mpfLocalWsDone = la.AutoCompletedCount;
+            }
+            CleanupMultiPlanetStressEntities();
+            RestoreMultiPlanetStressTech();
+            int activeWsEnd = AlchemyWorkshopComponent.RegisteredWorkshopCount;
+            int activeStEnd = CalibrationStationComponent.RegisteredStationCount;
+            bool cleanupOk = activeWsEnd == _mpfTotalWorkshopsBefore && activeStEnd == _mpfTotalStationsBefore;
+            bool pass = evaluated && failure == null && cleanupOk && _mpfGlobalWorkshops >= 4 && _mpfGlobalFactories >= 2 && _mpfLocalWsDone >= 2 && _mpfRemoteWsDone >= 2
+                && _mpfLocalCalibDone >= 1 && _mpfRemoteCalibDone >= 1 && _mpfInserterInOk && _mpfInserterCalibOk && _mpfInserterOutOk && _mpfRemoteServeOk;
+            long elapsedTicks = _mpfStartTick > 0 ? GameMain.gameTick - _mpfStartTick : 0;
+            long elapsedMs = _mpfWatch != null ? _mpfWatch.ElapsedMilliseconds : 0;
+            string detail = _mpfDetail;
+            if (!string.IsNullOrEmpty(failure)) detail = (detail.Length > 0 ? detail + ";" : "") + failure;
+            Logger.LogInfo("[Atelier-Icarus] [MultiPlanetStressTest] " + (pass ? "PASS" : "FAIL")
+                + " globalWorkshops=" + _mpfGlobalWorkshops + ";globalFactories=" + _mpfGlobalFactories + ";localWsDone=" + _mpfLocalWsDone + ";remoteWsDone=" + _mpfRemoteWsDone
+                + ";localCalibDone=" + _mpfLocalCalibDone + ";remoteCalibDone=" + _mpfRemoteCalibDone + ";inserterInOk=" + _mpfInserterInOk + ";inserterCalibOk=" + _mpfInserterCalibOk
+                + ";inserterOutOk=" + _mpfInserterOutOk + ";remoteServeOk=" + _mpfRemoteServeOk + ";elapsedMs=" + elapsedMs + ";elapsedTicks=" + elapsedTicks + ";remotePlanet=" + _mpfRemotePlanetName
+                + ";cleanupOk=" + cleanupOk + ";activeWsBefore=" + _mpfTotalWorkshopsBefore + ";activeWsEnd=" + activeWsEnd + ";activeStBefore=" + _mpfTotalStationsBefore + ";activeStEnd=" + activeStEnd
+                + ";" + detail);
+            _multiPlanetStressSelfTestDone = true;
+        }
+        private void CleanupWorkshopAutoSelfTestEntity()
         {
             try { if (_awaEntityId > 0 && GameMain.localPlanet != null && GameMain.localPlanet.factory != null) GameMain.localPlanet.factory.RemoveEntityWithComponents(_awaEntityId, false); }
             catch (Exception ex) { Logger.LogWarning("[Atelier-Icarus] [AlchemyWorkshopAutoTest] cleanup failed: " + ex.Message); }
@@ -3710,7 +4378,7 @@ namespace AtelierIcarus
             else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha4)) nodeId = "CK-survival-25-0";
             else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha5)) nodeId = "CK-mobility-5-0";
             if (nodeId == null) return;
-            CombatKeyRuntime.TryActivateSkill(nodeId);
+            CombatKeyRuntime.TryActivateSkillWithTip(nodeId);
         }
 
         private static Dictionary<int, int> SnapshotPackageItemCounts(StorageComponent package)
@@ -3940,6 +4608,380 @@ namespace AtelierIcarus
             Logger.LogInfo("[Atelier-Icarus] [DarkFogCombatTest] " + ((pass && restoredOk) ? "PASS" : "FAIL") + " skills4Ok=" + skills4Ok + ";cooldownOk=" + cooldownOk + ";bulwarkImmuneOk=" + bulwarkImmuneOk + ";killsAccepted=" + killsAccepted + ";eliteBossTableOk=" + eliteBossTableOk + ";delivered=" + delivered + ";duplicateBlocked=" + duplicateBlocked + ";milestoneOk=" + milestoneOk + ";wheelOk=" + wheelOk + detail);
         }
 
+        private void RealDarkFogCombatSelfTestUpdate()
+        {
+            long tick = GameMain.gameTick;
+            if (_realDarkFogCombatPhase == 0)
+            {
+                RealDarkFogCombatTestBegin();
+                return;
+            }
+            RealDarkFogCombatTestCtx ctx = _realDarkFogCombatCtx;
+            if (ctx == null)
+            {
+                _realDarkFogCombatTestDone = true; _realDarkFogCombatPhase = 4;
+                Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] FAIL CTX_MISSING");
+                return;
+            }
+            if (GameMain.localPlanet == null || GameMain.localPlanet.factory == null || GameMain.mainPlayer == null || GameMain.mainPlayer.mecha == null)
+            {
+                RealDarkFogCombatSelfTestAbort();
+                return;
+            }
+            if (_realDarkFogCombatPhase == 1)
+            {
+                long elapsed = tick - _realDarkFogCombatPhaseTick;
+                // Fire skills already run so the shield takes real hits before Eternal Bulwark grants immunity.
+                if (!ctx.BulwarkActivated && (CombatPatches.RealShieldResistHits > 0 || elapsed >= 120))
+                {
+                    ctx.BulwarkActivated = true;
+                    if (CombatKeyRuntime.TryActivateSkill("CK-survival-25-0").Activated) ctx.SkillsActivated++;
+                    if (CombatKeyRuntime.TryActivateSkill("CK-mobility-5-0").Activated) ctx.SkillsActivated++;
+                    Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] progress elapsedTicks=" + elapsed + ";realShieldHits=" + CombatPatches.RealShieldResistHits + ";realTakeDamageHits=" + CombatPatches.RealTakeDamageHits + ";skillsActivated=" + ctx.SkillsActivated);
+                }
+                if (elapsed < 300) return;
+                BuildRealDarkFogKillTargets(ctx);
+                if (ctx.KillIds.Count < 2)
+                {
+                    RealDarkFogCombatSelfTestFinish(false, "not_enough_live_enemies_at_base");
+                    return;
+                }
+                _realDarkFogCombatPhase = 2; ctx.KillIndex = 0; ctx.NextKillTick = tick;
+                return;
+            }
+            if (_realDarkFogCombatPhase == 2)
+            {
+                if (tick < ctx.NextKillTick) return;
+                if (ctx.KillIndex < ctx.KillIds.Count)
+                {
+                    int enemyId = ctx.KillIds[ctx.KillIndex];
+                    DamageRealDarkFogEnemy(ctx.Factory, enemyId);
+                    ctx.KillIndex++;
+                    ctx.NextKillTick = tick + 3;
+                    Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] kill-applied targetId=" + enemyId + ";index=" + ctx.KillIndex + "/" + ctx.KillIds.Count + ";tick=" + tick);
+                    return;
+                }
+                _realDarkFogCombatPhase = 3; _realDarkFogCombatPhaseTick = tick;
+                return;
+            }
+            if (_realDarkFogCombatPhase == 3)
+            {
+                if (tick - _realDarkFogCombatPhaseTick < 40) return;
+                RealDarkFogCombatSelfTestFinish(false, null);
+            }
+        }
+
+        private void RealDarkFogCombatSelfTestAbort()
+        {
+            RealDarkFogCombatTestCtx ctx = _realDarkFogCombatCtx;
+            _realDarkFogCombatTestDone = true;
+            _realDarkFogCombatPhase = 4;
+            bool restoredOk = RestoreRealDarkFogCombatState(ctx);
+            _realDarkFogCombatCtx = null;
+            Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] FAIL exception;restoredOk=" + restoredOk);
+        }
+
+        private bool RealDarkFogCombatTestBegin()
+        {
+            PlanetFactory factory; int baseId; int baseEnemyId;
+            if (!TryFindLiveDarkFogBase(out factory, out baseId, out baseEnemyId))
+            {
+                _realDarkFogCombatTestDone = true; _realDarkFogCombatPhase = 4;
+                Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] FAIL NO_LIVE_DARK_FOG_BASES");
+                return false;
+            }
+            Player player = GameMain.mainPlayer;
+            Mecha mecha = player.mecha;
+            GameHistoryData history = GameMain.history;
+            PluginSaveState state = AtelierIcarusPlugin.RuntimeTalentState;
+            StorageComponent pkg = player.package;
+            var ctx = new RealDarkFogCombatTestCtx();
+            ctx.Factory = factory; ctx.BaseId = baseId; ctx.BaseEnemyId = baseEnemyId;
+            ctx.EnemyCountAtBase = CountRealDarkFogBaseEnemies(factory, baseId, baseEnemyId);
+            ctx.PlanetName = factory.planet == null || string.IsNullOrEmpty(factory.planet.name) ? "unknown" : factory.planet.name;
+            ctx.OrigPos = player.position;
+            ctx.OrigRot = player.transform.rotation;
+            ctx.OrigURot = player.uRotation;
+            ctx.OrigHp = mecha.hp; ctx.OrigShield = mecha.energyShieldEnergy; ctx.OrigCoreEnergy = mecha.coreEnergy;
+            ctx.Loadout = state.loadout == null ? new string[5] : (string[])state.loadout.Clone();
+            ctx.GearBonuses = state.gearBonuses == null ? new Dictionary<string, int>(StringComparer.Ordinal) : new Dictionary<string, int>(state.gearBonuses, StringComparer.Ordinal);
+            ctx.Package = SnapshotPackageItemCounts(pkg);
+            ctx.OrigXp = state.talentExperience; ctx.OrigLevel = state.talentItemLevel;
+            ctx.OrigWheel = state.bossCoreWheelIndex; ctx.OrigAccepted = state.acceptedLootEvents;
+            ctx.OrigRecent = state.recentLootEventIds == null ? new List<string>() : new List<string>(state.recentLootEventIds);
+            ctx.OrigPending = state.pendingLootItems == null ? new List<PendingLootItem>() : new List<PendingLootItem>(state.pendingLootItems);
+            ctx.OrigMilestoneKeys = state.completedMilestoneKeys == null ? new List<string>() : new List<string>(state.completedMilestoneKeys);
+            ctx.OrigMilestoneGranted = state.milestonePointsGranted; ctx.OrigTalentPoints = state.talentPoints; ctx.OrigTalentPending = state.talentPointItemsPending;
+            ctx.StateFields = typeof(CombatKeyRuntimeState).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            ctx.StateValues = new object[ctx.StateFields.Length];
+            for (int i = 0; i < ctx.StateFields.Length; i++) ctx.StateValues[i] = ctx.StateFields[i].GetValue(CombatKeyRuntime.State);
+
+            string[] skillNodes = { "CK-fire-5-0", "CK-fire-20-1", "CK-survival-5-0", "CK-survival-15-0", "CK-survival-20-0", "CK-survival-25-0", "CK-mobility-5-0" };
+            foreach (string node in skillNodes)
+            {
+                var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == node);
+                TechState original; bool had = history.techStates.TryGetValue(spec.PreferredId, out original);
+                ctx.TechExisted[spec.PreferredId] = had;
+                if (had) ctx.TechOriginals[spec.PreferredId] = original;
+            }
+
+            _realDarkFogCombatCtx = ctx;
+            CombatPatches.ResetTelemetry();
+            DarkFogLootBridge.ResetTelemetry();
+            TalentExperienceRuntime.ClearKillFacts();
+            ctx.SkillsActivated = 0; ctx.BulwarkActivated = false;
+
+            foreach (string node in skillNodes)
+            {
+                var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == node);
+                TechState modified;
+                if (!history.techStates.TryGetValue(spec.PreferredId, out modified)) modified = default(TechState);
+                modified.maxLevel = Math.Max(1, spec.MaxLevel);
+                modified.curLevel = modified.maxLevel;
+                modified.unlocked = true;
+                history.techStates[spec.PreferredId] = modified;
+            }
+            AtelierNativeTalentSnapshot.Refresh(history);
+
+            if (state.loadout == null || state.loadout.Length != 5) state.loadout = new string[5];
+            for (int i = 0; i < 5; i++) state.loadout[i] = null;
+            for (int slot = 0; slot < 5; slot++)
+            {
+                GearVariant best = null;
+                for (int i = 0; i < GearCatalog.Variants.Count; i++)
+                {
+                    GearVariant v = GearCatalog.Variants[i];
+                    if ((int)v.Slot != slot || v.Mark < 2) continue;
+                    if (best == null || v.Mark > best.Mark) best = v;
+                }
+                if (best == null)
+                {
+                    for (int i = 0; i < GearCatalog.Variants.Count; i++)
+                    {
+                        GearVariant v = GearCatalog.Variants[i];
+                        if ((int)v.Slot != slot) continue;
+                        if (best == null || v.Mark > best.Mark) best = v;
+                    }
+                }
+                if (best != null) Host.EquipGear(best.StableKey);
+            }
+            if (Host != null) Host.SyncGearBonuses();
+            AtelierNativeTalentSnapshot.Refresh(history);
+            MechaStatBridge.ApplyCurrent(mecha);
+
+            if (baseEnemyId <= 0 || baseEnemyId >= factory.enemyPool.Length) throw new InvalidOperationException("Dark Fog base core enemy index invalid");
+            EnemyData core = factory.enemyPool[baseEnemyId];
+            if (core.id != baseEnemyId) throw new InvalidOperationException("Dark Fog base core enemy disappeared");
+            Vector3 center = new Vector3((float)core.pos.x, (float)core.pos.y, (float)core.pos.z);
+            Vector3 up = center.normalized;
+            Vector3 tangent = Vector3.ProjectOnPlane(player.position - center, up);
+            if (tangent.sqrMagnitude < 1f) tangent = Vector3.Cross(up, Vector3.right);
+            tangent.Normalize();
+            Vector3 testPos = center + tangent * 45f + up * 2f;
+            player.position = testPos;
+            Quaternion facing = Quaternion.LookRotation(center - testPos, up);
+            player.transform.rotation = facing;
+            player.uRotation = facing;
+
+            CombatKeyRuntime.Reset();
+            if (CombatKeyRuntime.TryActivateSkill("CK-fire-5-0").Activated) ctx.SkillsActivated++;
+            if (CombatKeyRuntime.TryActivateSkill("CK-fire-20-1").Activated) ctx.SkillsActivated++;
+
+            _realDarkFogCombatPhase = 1; _realDarkFogCombatPhaseTick = GameMain.gameTick;
+            Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] SETUP basePlanet=" + ctx.PlanetName + ";baseId=" + baseId + ";enemyCountAtBase=" + ctx.EnemyCountAtBase + ";skillsActivated=" + ctx.SkillsActivated + ";loadout=" + string.Join(",", state.loadout.Select(x => x ?? "empty")));
+            return true;
+        }
+
+        private void RealDarkFogCombatSelfTestFinish(bool forceFail, string failDetail)
+        {
+            RealDarkFogCombatTestCtx ctx = _realDarkFogCombatCtx;
+            PluginSaveState state = AtelierIcarusPlugin.RuntimeTalentState;
+            long shieldHits = CombatPatches.RealShieldResistHits;
+            long absorbed = CombatPatches.RealShieldAbsorbedTotal;
+            long takeHits = CombatPatches.RealTakeDamageHits;
+            long reduced = CombatPatches.RealDamageReducedTotal;
+            long virtualAmmo = CombatPatches.RealVirtualAmmoSuppressed;
+            long kills = DarkFogLootBridge.RealKillsProcessed;
+            long normalKills = DarkFogLootBridge.RealNormalKills;
+            long eliteKills = DarkFogLootBridge.RealEliteKills;
+            long bossKills = DarkFogLootBridge.RealBossKills;
+            long delivered = DarkFogLootBridge.RealItemsDelivered;
+            int xpDelta = state == null || ctx == null ? 0 : state.talentExperience - ctx.OrigXp;
+            int levelDelta = state == null || ctx == null ? 0 : state.talentItemLevel - ctx.OrigLevel;
+            int skills = ctx == null ? 0 : ctx.SkillsActivated;
+            string basePlanet = ctx == null ? "none" : ctx.PlanetName;
+            int baseId = ctx == null ? 0 : ctx.BaseId;
+            int enemyCount = ctx == null ? 0 : ctx.EnemyCountAtBase;
+
+            bool pass = !forceFail && ctx != null && shieldHits > 0 && kills >= 2 && skills >= 4 && (xpDelta > 0 || levelDelta > 0) && delivered > 0;
+            bool restoredOk = RestoreRealDarkFogCombatState(ctx);
+            _realDarkFogCombatTestDone = true; _realDarkFogCombatPhase = 4; _realDarkFogCombatCtx = null;
+            Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] " + ((pass && restoredOk) ? "PASS" : "FAIL")
+                + " realShieldHits=" + shieldHits + ";realAbsorbed=" + absorbed + ";realTakeDamageHits=" + takeHits
+                + ";realDamageReduced=" + reduced + ";realVirtualAmmo=" + virtualAmmo
+                + ";realKills=" + kills + ";normalKills=" + normalKills + ";eliteKills=" + eliteKills + ";bossKills=" + bossKills
+                + ";xpDelta=" + xpDelta + ";lootDelivered=" + delivered + ";skillsActivated=" + skills
+                + ";basePlanet=" + basePlanet + ";baseId=" + baseId + ";enemyCountAtBase=" + enemyCount
+                + (restoredOk ? "" : ";restoredOk=False")
+                + (string.IsNullOrEmpty(failDetail) ? "" : ";detail=" + failDetail));
+        }
+
+        private bool RestoreRealDarkFogCombatState(RealDarkFogCombatTestCtx ctx)
+        {
+            if (ctx == null) return false;
+            bool ok = false;
+            try
+            {
+                GameHistoryData history = GameMain.history;
+                PluginSaveState state = AtelierIcarusPlugin.RuntimeTalentState;
+                Player player = GameMain.mainPlayer;
+                Mecha mecha = player == null ? null : player.mecha;
+                StorageComponent pkg = player == null ? null : player.package;
+                if (history != null)
+                {
+                    foreach (var kv in ctx.TechOriginals) history.techStates[kv.Key] = kv.Value;
+                    foreach (var kv in ctx.TechExisted) if (!kv.Value) history.techStates.Remove(kv.Key);
+                    AtelierNativeTalentSnapshot.Refresh(history);
+                }
+                if (state != null)
+                {
+                    state.talentExperience = ctx.OrigXp;
+                    state.talentItemLevel = ctx.OrigLevel;
+                    state.bossCoreWheelIndex = ctx.OrigWheel;
+                    state.acceptedLootEvents = ctx.OrigAccepted;
+                    state.recentLootEventIds = ctx.OrigRecent;
+                    state.pendingLootItems = ctx.OrigPending;
+                    state.completedMilestoneKeys = ctx.OrigMilestoneKeys;
+                    state.milestonePointsGranted = ctx.OrigMilestoneGranted;
+                    state.talentPoints = ctx.OrigTalentPoints;
+                    state.talentPointItemsPending = ctx.OrigTalentPending;
+                    state.loadout = ctx.Loadout;
+                    state.gearBonuses = ctx.GearBonuses;
+                    if (Host != null) { Host.SyncLootRuntime(); Host.SyncGearBonuses(); }
+                }
+                if (player != null)
+                {
+                    player.position = ctx.OrigPos;
+                    player.transform.rotation = ctx.OrigRot;
+                    player.uRotation = ctx.OrigURot;
+                }
+                if (mecha != null)
+                {
+                    mecha.hp = ctx.OrigHp;
+                    mecha.energyShieldEnergy = ctx.OrigShield;
+                    mecha.coreEnergy = ctx.OrigCoreEnergy;
+                }
+                CombatKeyRuntime.Reset();
+                for (int i = 0; i < ctx.StateFields.Length; i++) ctx.StateFields[i].SetValue(CombatKeyRuntime.State, ctx.StateValues[i]);
+                if (history != null) AtelierNativeTalentSnapshot.Refresh(history);
+                if (mecha != null) MechaStatBridge.ApplyCurrent(mecha);
+                TalentExperienceRuntime.ClearKillFacts();
+                ok = pkg != null && RestorePackageItemCounts(pkg, ctx.Package);
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                Logger.LogError("[Atelier-Icarus] [RealDarkFogCombatTest] RESTORE-EXCEPTION " + ex);
+            }
+            return ok;
+        }
+
+        private static bool TryFindLiveDarkFogBase(out PlanetFactory factory, out int baseId, out int baseEnemyId)
+        {
+            factory = null; baseId = 0; baseEnemyId = 0;
+            int bestCount = -1;
+            PlanetFactory localFactory = GameMain.localPlanet == null ? null : GameMain.localPlanet.factory;
+            ScanRealDarkFogBases(localFactory, ref factory, ref baseId, ref baseEnemyId, ref bestCount);
+            GameData data = GameMain.data;
+            if (data != null && data.factories != null)
+            {
+                int count = Math.Min(data.factoryCount, data.factories.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    PlanetFactory f = data.factories[i];
+                    if (f == null || ReferenceEquals(f, localFactory)) continue;
+                    ScanRealDarkFogBases(f, ref factory, ref baseId, ref baseEnemyId, ref bestCount);
+                }
+            }
+            return baseEnemyId > 0;
+        }
+
+        private static void ScanRealDarkFogBases(PlanetFactory f, ref PlanetFactory bestFactory, ref int bestBaseId, ref int bestEnemyId, ref int bestCount)
+        {
+            if (f == null || f.enemySystem == null || f.enemyPool == null) return;
+            var bases = f.enemySystem.bases;
+            if (bases == null) return;
+            int cursor = bases.cursor;
+            DFGBaseComponent[] buffer = bases.buffer;
+            if (buffer == null) return;
+            int limit = Math.Min(cursor, buffer.Length);
+            for (int i = 1; i < limit; i++)
+            {
+                DFGBaseComponent b = buffer[i];
+                if (b == null || b.id != i || b.enemyId <= 0) continue;
+                if (b.enemyId >= f.enemyPool.Length) continue;
+                EnemyData core = f.enemyPool[b.enemyId];
+                if (core.id != b.enemyId || core.isInvincible) continue;
+                int enemies = CountRealDarkFogBaseEnemies(f, i, b.enemyId);
+                if (enemies > bestCount)
+                {
+                    bestCount = enemies; bestFactory = f; bestBaseId = i; bestEnemyId = b.enemyId;
+                }
+            }
+        }
+
+        private static int CountRealDarkFogBaseEnemies(PlanetFactory f, int baseId, int baseEnemyId)
+        {
+            int count = 0;
+            if (f == null || f.enemyPool == null) return 0;
+            int limit = Math.Min(f.enemyCursor, f.enemyPool.Length);
+            for (int i = 1; i < limit; i++)
+            {
+                EnemyData e = f.enemyPool[i];
+                if (e.id != i) continue;
+                if (e.id == baseEnemyId || e.owner == baseId || e.dfGBaseId == baseId) count++;
+            }
+            return count;
+        }
+
+        private static void BuildRealDarkFogKillTargets(RealDarkFogCombatTestCtx ctx)
+        {
+            ctx.KillIds.Clear();
+            PlanetFactory f = ctx.Factory;
+            if (f == null || f.enemyPool == null) return;
+            var normals = new List<int>(); var elites = new List<int>(); var bosses = new List<int>(); var others = new List<int>();
+            int limit = Math.Min(f.enemyCursor, f.enemyPool.Length);
+            for (int i = 1; i < limit; i++)
+            {
+                EnemyData e = f.enemyPool[i];
+                if (e.id != i) continue;
+                bool inBase = e.id == ctx.BaseEnemyId || e.owner == ctx.BaseId || e.dfGBaseId == ctx.BaseId;
+                if (!inBase || e.isInvincible) continue;
+                if (i == ctx.BaseEnemyId) bosses.Add(i);
+                else if (e.protoId == 8130) elites.Add(i);
+                else if (e.protoId == 8128 || e.protoId == 8129 || e.dynamic) normals.Add(i);
+                else others.Add(i);
+            }
+            if (normals.Count > 0) ctx.KillIds.Add(normals[0]);
+            if (elites.Count > 0 && !ctx.KillIds.Contains(elites[0])) ctx.KillIds.Add(elites[0]);
+            else if (bosses.Count > 0 && !ctx.KillIds.Contains(bosses[0])) ctx.KillIds.Add(bosses[0]);
+            for (int i = 0; i < normals.Count && ctx.KillIds.Count < 2; i++) if (!ctx.KillIds.Contains(normals[i])) ctx.KillIds.Add(normals[i]);
+            for (int i = 0; i < elites.Count && ctx.KillIds.Count < 2; i++) if (!ctx.KillIds.Contains(elites[i])) ctx.KillIds.Add(elites[i]);
+            for (int i = 0; i < others.Count && ctx.KillIds.Count < 2; i++) if (!ctx.KillIds.Contains(others[i])) ctx.KillIds.Add(others[i]);
+            for (int i = 0; i < bosses.Count && ctx.KillIds.Count < 2; i++) if (!ctx.KillIds.Contains(bosses[i])) ctx.KillIds.Add(bosses[i]);
+        }
+
+        private static void DamageRealDarkFogEnemy(PlanetFactory f, int enemyId)
+        {
+            if (f == null || f.skillSystem == null || f.enemyPool == null) return;
+            if (enemyId <= 0 || enemyId >= f.enemyPool.Length || f.enemyPool[enemyId].id != enemyId) return;
+            SkillTarget target = default(SkillTarget);
+            target.type = ETargetType.Enemy; target.id = enemyId; target.astroId = f.planetId;
+            SkillTarget caster = default(SkillTarget);
+            caster.type = ETargetType.Player; caster.id = 1; caster.astroId = f.planetId;
+            f.skillSystem.DamageObject(1000000000, 1, ref target, ref caster);
+        }
+
         private void LootBackendSelfTestUpdate()
         {
             _lootTestDone = true; PluginSaveState s = AtelierIcarusPlugin.RuntimeTalentState; var pkg = GameMain.mainPlayer.package;
@@ -4053,6 +5095,7 @@ namespace AtelierIcarus
                 _combatKeySelfTest = Config.Bind("Debug", "CombatKeySelfTest", false, "Developer only: live Mecha self-test for shield absorption/prism/emergency break and low-HP DR/lethal prevention, restoring all state.").Value;
                 _enableSkillHotkeys = Config.Bind("Combat", "EnableSkillHotkeys", true, "Enable Alt+1..Alt+5 active combat skill hotkeys: 1 Overload Core, 2 Barrage Storm, 3 Swarm Tide, 4 Eternal Bulwark, 5 Dash.").Value;
                 _darkFogCombatLiveSelfTest = Config.Bind("Debug", "DarkFogCombatLiveSelfTest", false, "Developer only: live end-to-end active-skill, Dark Fog loot and milestone self-test, restoring all state and inventory.").Value;
+                _realDarkFogCombatSelfTest = Config.Bind("Debug", "RealDarkFogCombatSelfTest", false, "Developer only: fight a live Dark Fog ground base with real skills/gear, real damage, real kills, real XP and real loot; restores all player/save state and exits without saving.").Value;
                 _talentTechSpikeSeed = Config.Bind("Debug", "TalentTechSpikeSeed", false, "Developer only: insert one real talent.point item into player inventory for native MechaLab manual-research spike; does not modify TechState.").Value;
                 _talentTechSpikeGrantCount = Config.Bind("Debug", "TalentTechSpikeGrantCount", 1, "Developer test-only count of talent.point items inserted by TalentTechSpikeSeed.").Value;
         _talentItemLevelSelfTest = Config.Bind("Debug", "TalentItemLevelSelfTest", false, "Developer only: exercise real inventory item grants for level1->5->50, idempotence/pending accounting, then remove test items and restore ledger.").Value;
@@ -4070,14 +5113,16 @@ namespace AtelierIcarus
                 _nativeKeyResearchSelfTest = Config.Bind("Debug", "NativeKeyResearchSelfTest", false, "Developer only: temporary minimum ranks for TWK02, real voucher in package, native EnqueueTech key, observe voucher1/talent0 consumption, then restore all.").Value;
                 _nativeTalentEffectBridgeSelfTest = Config.Bind("Debug", "NativeTalentEffectBridgeSelfTest", false, "Developer only: read real native alchemy TechState into Core QualityEngine, vary TW05 0/1/2, verify +2 quality per level, restore state.").Value;
                 _qualityCap999SelfTest = Config.Bind("Debug", "QualityCap999TechSelfTest", false, "Developer only: in-memory verify the independent 220th quality-cap-999 tech registration, snapshot cap 100->999, QualityEngine clamp, XP exclusion and save audit, then restore TechState.").Value;
-                _calibrationPrismResearchSelfTest = Config.Bind("Debug", "CalibrationPrismResearchSelfTest", false, "Developer only: verify the prism-research native tech consumes ONE real Rare gear variant via native EnqueueTech/MechaLab, unlocks the transitional prism recipe only on completion, then restores TechState/queue/inventory.").Value;
-                _voucherBRegistrationSelfTest = Config.Bind("Debug", "VoucherBRegistrationSelfTest", false, "Developer only: verify all 28 B voucher recipes are registered with unique cells, correct inputs/outputs and tech unlock routing (18/9/1); exercise crown lock/unlock via native quality-cap tech completion sync and restore.").Value;
+                _calibrationPrismResearchSelfTest = Config.Bind("Debug", "CalibrationPrismResearchSelfTest", false, "Developer only: verify the prism-research native tech consumes ONE real Rare gear variant via native EnqueueTech/MechaLab, completes natively, unlocks the A-stage calibration prism recipe gate, then restores TechState/queue/inventory.").Value;
+                _voucherBRegistrationSelfTest = Config.Bind("Debug", "VoucherBRegistrationSelfTest", false, "Developer only: A-stage migration audit: 0 B-stage voucher recipes, 17/17 tab recipes, 28 voucher items, real workshop craft/withdraw of voucher-a.combat-fire-dawn, crown/prism/TAK02 gates, then restore package/techStates.").Value;
                 _workshopCoreSelfTest = Config.Bind("Debug", "WorkshopCoreSelfTest", false, "Developer only: exercise self-managed workshop inventory, deterministic manual synthesis via formal native snapshot talents (TW05/TW03), product merge, transactional failure and AIC2 codec roundtrip, then restore state.").Value;
                 _alchemyWorkshopBuildingSelfTest = Config.Bind("Debug", "AlchemyWorkshopBuildingSelfTest", false, "Developer only: spawn the real cloned alchemy-workshop building, verify its component attaches, runs manual synthesis into per-building self-managed inventory, roundtrips component Export/Import, then removes the test entity.").Value;
                 _alchemyWorkshopUiSelfTest = Config.Bind("Debug", "AlchemyWorkshopUiSelfTest", false, "Developer only: spawn a workshop entity, seed its component inventory, invoke the inspect handler to open the DSPCore UiWindow, verify summary/list binding and close-on-deselect, then clean up.").Value;
                 _alchemyWorkshopUiPreview = Config.Bind("Debug", "AlchemyWorkshopUiPreview", false, "Developer only: keep the seeded workshop window visible for 1800 ticks for a screenshot, then close and remove the preview entity.").Value;
+                _enableBuildingVfx = Config.Bind("Visuals", "EnableBuildingVfx", true, "Enable lightweight 3D building animations and VFX for the Atelier calibration cauldron and alchemy workshop (spinning astrolabe/halo rings, rising orbs and sparks, crystal glows). Local planet only with a 180 m draw range; disable to remove all 3D VFX.").Value;
             _workshopAutoSelfTest = Config.Bind("Debug", "WorkshopAutoSelfTest", false, "Developer only: temporarily set native TWK01/TW04 ranks, spawn a workshop, arm an explicit auto scheme (base 5 ticks), verify 2 automatic completions with one TW04 extra output, held-on-insufficient state, scheme Export/Import roundtrip, then restore and clean up.").Value;                _nativeWorkshopPolicyBridgeSelfTest = Config.Bind("Debug", "NativeWorkshopPolicyBridgeSelfTest", false, "Developer only: temporary native ranks TW01..TW05, snapshot to WorkshopTalentPolicy pure outputs (example min percentages), restore; no inventory/workshop mutation.").Value;
-            _workshopAutoStressSelfTest = Config.Bind("Debug", "WorkshopAutoStressSelfTest", false, "Developer only: real-component auto stress test: detach power and verify outage holds without ticking; reattach real grid power and verify auto resumes; then use product stack cap 1 to verify TW04 storage-full retention and output_storage_full cycle hold.").Value;                _nativeAlchemyAllNodesSelfTest = Config.Bind("Debug", "NativeAlchemySnapshotAllNodesSelfTest", false, "Developer only: temporary all 17 alchemy normal levels and 7 completed keys, verify all 24 AlchemyTalentRanks fields through shared snapshot then restore; no items/workshop.").Value;
+            _workshopAutoStressSelfTest = Config.Bind("Debug", "WorkshopAutoStressSelfTest", false, "Developer only: real-component auto stress test: detach power and verify outage holds without ticking; reattach real grid power and verify auto resumes; then use product stack cap 1 to verify TW04 storage-full retention and output_storage_full cycle hold.").Value;
+            _multiPlanetStressSelfTest = Config.Bind("Debug", "MultiPlanetStressSelfTest", false, "Developer only: real-component multi-planet stress test: spawn workshops and a calibration station on the local factory and on a second solid planet factory, with temporary wind power, and feed a real sorter chain (storage -> sorter -> calibration station -> sorter -> storage); verify completions on both planets, restore tech and remove all spawned entities.").Value;                _nativeAlchemyAllNodesSelfTest = Config.Bind("Debug", "NativeAlchemySnapshotAllNodesSelfTest", false, "Developer only: temporary all 17 alchemy normal levels and 7 completed keys, verify all 24 AlchemyTalentRanks fields through shared snapshot then restore; no items/workshop.").Value;
                 _nativeCombatSnapshotGearSelfTest = Config.Bind("Debug", "NativeCombatSnapshotGearSelfTest", false, "Developer only: temporarily equip real GearCatalog variants into memory loadout and set one combat native base, verify snapshot effective rank, then restore loadout/native state.").Value;
                 _nativeCombatModifiersSnapshotSelfTest = Config.Bind("Debug", "NativeCombatModifiersSnapshotSelfTest", false, "Developer only: temporary native levels on 3 common combat nodes, verify nonzero cached CombatModifiers totals, then restore; no Mecha/items.").Value;
                 _workshopLedgerPersistenceSelfTest = Config.Bind("Debug", "WorkshopLedgerPersistenceSelfTest", false, "Developer only: in-memory AIC2 codec roundtrip of workshopBatchProgress then WorkshopBatchLedger FromSnapshot, restore dictionary; no disk/building.").Value;
@@ -4118,6 +5163,7 @@ namespace AtelierIcarus
                             }
                         }
                         ResetCombatRuntime("load");
+                        IntoOtherSave();
                         Logger.LogInfo("[Atelier-Icarus] [PluginStateCodec] IMPORT-DONE initialized=" + liveState.progressionInitialized + " points=" + liveState.talentPoints + " level=" + liveState.mechaLevel);
                     },
                     writer =>
@@ -4218,7 +5264,7 @@ namespace AtelierIcarus
                     DarkFogLootBridge.InitializeVerifiedPrototypes();
                 });
                 Logger.LogInfo("[Atelier-Icarus] BepInEx5 + DSPCore bound guid=" + PluginGuid + " version=" + Version + "; " + Host.Status());
-                Logger.LogInfo("[Atelier-Icarus] Content: registered items=" + AtelierContentCatalog.RegisteredItemCount + " plusMachines=2 pages=" + AtelierContentCatalog.RegisteredPageCount + " tabs=" + AtelierContentCatalog.RegisteredTabs + " recipes=15+28voucher+1station+1workshop recipeTab=" + AtelierRecipeCatalog.RegisteredRecipeTab + " finalArtItems=" + AtelierContentCatalog.RegisteredFinalIconCount + "/" + AtelierContentCatalog.RegisteredItemCount + " embeddedFiles=" + AtelierContentCatalog.EmbeddedIconCount + " talentArt=" + AtelierTalentArtRegistry.RegisteredIconCount + "/" + AtelierTalentArtRegistry.AvailableResourceCount + " boundNodes=" + AtelierTalentArtRegistry.BoundNodeCount + "; stage=PROTOTYPE-ALPHA.");
+                Logger.LogInfo("[Atelier-Icarus] Content: registered items=" + AtelierContentCatalog.RegisteredItemCount + " plusMachines=2 pages=" + AtelierContentCatalog.RegisteredPageCount + " tabs=" + AtelierContentCatalog.RegisteredTabs + " recipes=15equipment+1station+1workshop recipeTab=" + AtelierRecipeCatalog.RegisteredRecipeTab + " finalArtItems=" + AtelierContentCatalog.RegisteredFinalIconCount + "/" + AtelierContentCatalog.RegisteredItemCount + " embeddedFiles=" + AtelierContentCatalog.EmbeddedIconCount + " talentArt=" + AtelierTalentArtRegistry.RegisteredIconCount + "/" + AtelierTalentArtRegistry.AvailableResourceCount + " boundNodes=" + AtelierTalentArtRegistry.BoundNodeCount + "; stage=PROTOTYPE-ALPHA.");
                 Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA v0.7.0 (DSPCore 0.3.0; 241 items + 2 custom 3D buildings [calibration_cauldron, alchemy_workshop]; 219 native talent techs + qualityCap999 + prismResearch; 99 hidden / 101 retained upgrade-page relayout incl. Drive Engine 2901..2906; 39 combat key effects; 7 verified Dark Fog elite/boss prototype mappings; real tuning-catalyst consumption; verified on DSP 0.10.35.29642). Authoritative status: PROGRESS.md and docs/伊卡洛斯的炼金工房-完整开发文档.md.");
             }
             catch (Exception ex)
@@ -4244,9 +5290,23 @@ namespace AtelierIcarus
             catch (Exception ex) { Logger.LogError("[Atelier-Icarus] [TalentMilestone] " + reason + " reset failed " + ex); }
         }
 
+        /// <summary>DSPCore save/new-game boundary (and plugin unload): drop every transient VFX rig so no visual state
+        /// from a previous planet/save can survive. Mirrors the component-level IntoOtherSave reset.</summary>
+        private void IntoOtherSave()
+        {
+            try { AtelierBuildingVfxManager.ClearAll(); }
+            catch (Exception ex) { LogBuildingVfxErrorOnce("IntoOtherSave clear failed " + ex); }
+        }
+        private void LogBuildingVfxErrorOnce(string message)
+        {
+            if (_buildingVfxErrorLogged) return;
+            _buildingVfxErrorLogged = true;
+            Logger.LogError("[Atelier-Icarus] [BuildingVfx] " + message);
+        }
         private void OnDestroy()
         {
             ResetCombatRuntime("destroy");
+            IntoOtherSave();
         }
     }
 

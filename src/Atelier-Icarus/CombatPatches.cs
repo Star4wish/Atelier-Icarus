@@ -20,6 +20,25 @@ namespace AtelierIcarus
 
         public static bool Installed { get { return _installed; } }
 
+        // Live-combat telemetry for the RealDarkFogCombatSelfTest. These only count real Mecha hook invocations
+        // (never self-test injections): reset before a live window and read afterwards.
+        public static long RealShieldResistHits;
+        public static long RealShieldAbsorbedTotal;
+        public static long RealTakeDamageHits;
+        public static long RealDamageReducedTotal;
+        public static long RealLethalPreventions;
+        public static long RealVirtualAmmoSuppressed;
+
+        public static void ResetTelemetry()
+        {
+            System.Threading.Interlocked.Exchange(ref RealShieldResistHits, 0L);
+            System.Threading.Interlocked.Exchange(ref RealShieldAbsorbedTotal, 0L);
+            System.Threading.Interlocked.Exchange(ref RealTakeDamageHits, 0L);
+            System.Threading.Interlocked.Exchange(ref RealDamageReducedTotal, 0L);
+            System.Threading.Interlocked.Exchange(ref RealLethalPreventions, 0L);
+            System.Threading.Interlocked.Exchange(ref RealVirtualAmmoSuppressed, 0L);
+        }
+
         /// <summary>Installs with a dedicated Harmony instance owned by the combat patch layer.</summary>
         public static void Install()
         {
@@ -138,6 +157,9 @@ namespace AtelierIcarus
         public static bool EnergyShieldResistPrefix(Mecha __instance, ref int damage, ref bool __result)
         {
             if (__instance == null || __instance.player == null) return true;
+            // Enemy attacks can run before Mecha.GameTick in the same frame; sync the tick first so the
+            // immunity/buff windows and shield-break checks never see last frame's tick.
+            CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
             if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
             {
                 damage = 0;
@@ -163,6 +185,8 @@ namespace AtelierIcarus
         public static bool EnergyShieldResistOutPrefix(Mecha __instance, ref int damage, ref int resist, ref bool __result)
         {
             if (__instance == null || __instance.player == null) return true;
+            // See EnergyShieldResistPrefix: enemy damage may tick before Mecha.GameTick in the same frame.
+            CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
             if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
             {
                 damage = 0;
@@ -188,6 +212,7 @@ namespace AtelierIcarus
 
         private static long ApplyShieldAbsorption(Mecha mecha, ref int damage, double absorption, bool playAudio, CombatStatSheet stats)
         {
+            System.Threading.Interlocked.Increment(ref RealShieldResistHits);
             long rate = mecha.energyShieldEnergyRate;
             if (rate < 0L) rate = 0L;
             double wanted = Math.Floor(damage * absorption);
@@ -199,6 +224,7 @@ namespace AtelierIcarus
             if (absorbed < 0L) absorbed = 0L;
 
             if (absorbed > 0L && rate > 0L) mecha.energyShieldEnergy -= absorbed * rate;
+            if (absorbed > 0L) System.Threading.Interlocked.Add(ref RealShieldAbsorbedTotal, absorbed);
             mecha.MarkShieldResist(damage);
             damage -= (int)absorbed;
 
@@ -284,10 +310,12 @@ namespace AtelierIcarus
         {
             if (__instance == null || damage <= 0) return;
 
+            System.Threading.Interlocked.Increment(ref RealTakeDamageHits);
             CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
             CombatKeyRuntime.State.LastHitTick = GameMain.gameTick;
             if (CombatKeyRuntime.IsDamageImmune(GameMain.gameTick))
             {
+                System.Threading.Interlocked.Add(ref RealDamageReducedTotal, damage);
                 damage = 0;
                 return;
             }
@@ -302,8 +330,10 @@ namespace AtelierIcarus
             int drPct = keyBonuses.EffectiveDamageReductionPct(stats);
             if (drPct > 0)
             {
+                int before = damage;
                 int reduced = (int)(damage * (1.0 - drPct / 100.0));
                 if (reduced < 1) reduced = 1;
+                if (reduced < before) System.Threading.Interlocked.Add(ref RealDamageReducedTotal, before - reduced);
                 damage = reduced;
             }
 
@@ -313,6 +343,8 @@ namespace AtelierIcarus
                     stats, CombatKeyRuntime.State, __instance.hp, __instance.hpMax, damage);
                 if (prevention.Prevented)
                 {
+                    System.Threading.Interlocked.Increment(ref RealLethalPreventions);
+                    System.Threading.Interlocked.Add(ref RealDamageReducedTotal, damage);
                     __instance.hp = Math.Max(1, prevention.HealToHp);
                     damage = 0;
                     AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatKeys] lethal prevented trigger="
@@ -338,6 +370,7 @@ namespace AtelierIcarus
         {
             if (__instance == null) return true;
             if (!MechaStatBridge.ShouldSuppressNativeAmmoReload) return true;
+            System.Threading.Interlocked.Increment(ref RealVirtualAmmoSuppressed);
             MechaStatBridge.EnsureVirtualAmmoForActive(__instance);
             return false;
         }

@@ -24,6 +24,9 @@ namespace AtelierIcarus
         private int cycleProgressTicks;
         private long lastAutoSnapshotTime = long.MinValue;
         private string lastLoggedAutoStatus = string.Empty;
+        // Test-only outage latch: DetachPowerConsumerForTest sets it so RefreshPowerStatus does not auto-heal the
+        // consumer back onto a live grid during the outage window. AttachPowerConsumer clears it; production never sets it.
+        private bool detachedForTest;
         private const long IdleEnergyPerTick = 80L;
         private const long DefaultWorkEnergyPerTick = 500L;
         private static readonly List<AlchemyWorkshopComponent> ActiveWorkshops = new List<AlchemyWorkshopComponent>();
@@ -63,6 +66,7 @@ namespace AtelierIcarus
         }
         public bool AttachPowerConsumer()
         {
+            detachedForTest = false;
             try
             {
                 PlanetFactory factory = Factory;
@@ -73,10 +77,64 @@ namespace AtelierIcarus
                 long work = autoScheme != null && effectivePower > 0 ? effectivePower : DefaultWorkEnergyPerTick;
                 if (existing > 0 && existing < ps.consumerPool.Length && ps.consumerPool[existing].id == existing && ps.consumerPool[existing].entityId == EntityId) powerConsumerId = existing;
                 else powerConsumerId = ps.NewConsumerComponent(EntityId, work, IdleEnergyPerTick);
+                if (powerConsumerId > 0)
+                {
+                    // The clone (2101 small storage) is not a power consumer by default; keeping the factory's render/consumer
+                    // cache in sync is required for the new consumer to be picked up (and for saves loaded later to reconnect).
+                    try
+                    {
+                        if (factory.planet != null && factory.planet.factoryLoaded && factory.planet.factoryModel != null)
+                            factory.planet.factoryModel.RefreshPowerConsumers();
+                    }
+                    catch (Exception refreshEx) { AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [AlchemyWorkshop] RefreshPowerConsumers failed: " + refreshEx.Message); }
+                }
                 AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [AlchemyWorkshop] power consumer attached: entity=" + EntityId + " pcId=" + powerConsumerId + " work=" + work + " idle=" + IdleEnergyPerTick);
                 return powerConsumerId > 0;
             }
             catch (Exception ex) { AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [AlchemyWorkshop] power consumer attach failed: " + ex.Message); return false; }
+        }
+        /// <summary>Validates/attaches the native power consumer and refreshes LastGridServe/LastPowered from the live grid.
+        /// Safe to call while the factory is paused (e.g. from the workshop window) and never mutates inventory/gameplay state.</summary>
+        public void RefreshPowerStatus()
+        {
+            if (detachedForTest) { LastGridServe = 0f; LastPowered = false; return; }
+            try
+            {
+                PlanetFactory factory = Factory;
+                PowerSystem ps = factory == null ? null : factory.powerSystem;
+                if (ps == null || factory.entityPool == null || EntityId <= 0 || EntityId >= factory.entityPool.Length || ps.consumerPool == null)
+                {
+                    LastGridServe = 0f; LastPowered = false; return;
+                }
+                bool valid = powerConsumerId > 0 && powerConsumerId < ps.consumerPool.Length
+                    && ps.consumerPool[powerConsumerId].id == powerConsumerId && ps.consumerPool[powerConsumerId].entityId == EntityId;
+                if (!valid)
+                {
+                    int existing = factory.entityPool[EntityId].powerConId;
+                    if (existing > 0 && existing < ps.consumerPool.Length && ps.consumerPool[existing].id == existing && ps.consumerPool[existing].entityId == EntityId)
+                    {
+                        powerConsumerId = existing;
+                        valid = true;
+                    }
+                }
+                if (!valid)
+                {
+                    AttachPowerConsumer();
+                    valid = powerConsumerId > 0 && powerConsumerId < ps.consumerPool.Length
+                        && ps.consumerPool[powerConsumerId].id == powerConsumerId && ps.consumerPool[powerConsumerId].entityId == EntityId;
+                }
+                if (!valid) { LastGridServe = 0f; LastPowered = false; return; }
+                PowerConsumerComponent pc = ps.consumerPool[powerConsumerId];
+                int networkId = pc.networkId;
+                float serve = networkId > 0 && ps.networkServes != null && networkId < ps.networkServes.Length ? ps.networkServes[networkId] : 0f;
+                LastGridServe = serve;
+                LastPowered = serve >= 0.999f;
+            }
+            catch (Exception ex)
+            {
+                LastGridServe = 0f; LastPowered = false;
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [AlchemyWorkshop] power refresh failed: " + ex.Message);
+            }
         }
         /// <summary>Developer stress-test helper: really remove this building's power consumer so outage handling can be exercised in-game.</summary>
         public bool DetachPowerConsumerForTest()
@@ -87,7 +145,7 @@ namespace AtelierIcarus
                 if (ps != null && powerConsumerId > 0 && powerConsumerId < ps.consumerPool.Length && ps.consumerPool[powerConsumerId].id == powerConsumerId && ps.consumerPool[powerConsumerId].entityId == EntityId)
                     ps.RemoveConsumerComponent(powerConsumerId);
                 if (factory != null && factory.entityPool != null && EntityId > 0 && EntityId < factory.entityPool.Length) factory.entityPool[EntityId].powerConId = 0;
-                powerConsumerId = 0; LastPowered = false; LastGridServe = 0f;
+                powerConsumerId = 0; LastPowered = false; LastGridServe = 0f; detachedForTest = true;
                 return true;
             }
             catch (Exception ex) { AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [AlchemyWorkshop] power consumer detach failed: " + ex.Message); return false; }
@@ -176,6 +234,7 @@ namespace AtelierIcarus
                 AtelierNativeTalentSnapshot.Refresh(GameMain.history);
                 lastAutoSnapshotTime = time;
             }
+            RefreshPowerStatus();
             int requiredTicks = EffectiveCycleRequiredTicks;
             bool attemptNow = cycleProgressTicks + 1 >= requiredTicks;
             long need = EffectiveCyclePower;
@@ -270,6 +329,16 @@ namespace AtelierIcarus
                 return list.ToArray();
             }
         }
+        /// <summary>Thread-safe snapshot of every active workshop component across all loaded factories.</summary>
+        public static AlchemyWorkshopComponent[] AllActiveSnapshot()
+        {
+            lock (ActiveWorkshops)
+            {
+                var list = new List<AlchemyWorkshopComponent>();
+                for (int i = 0; i < ActiveWorkshops.Count; i++) { var c = ActiveWorkshops[i]; if (c != null) list.Add(c); }
+                return list.ToArray();
+            }
+        }
         private static ManualLogSource RuntimeLog { get { return AtelierIcarusPlugin.RuntimeLog; } }
     }
 
@@ -291,14 +360,15 @@ namespace AtelierIcarus
         public static void RegisterText(ModContext mod)
         {
             mod.Localization.SetText(NameKey, "zh-CN", "炼金工坊"); mod.Localization.SetText(NameKey, "en-US", "Atelier");
-            mod.Localization.SetText(DescriptionKey, "zh-CN", "炼金工坊原型建筑：每建筑独立自管库存、自动方案与TW04进度随组件存档；真实供电与自动复放需原生TWK01。检查可打开双视图：库存存取/导入旧库存/停止自动；调合工作台可选A阶段草稿配方与材料，在3×3棋盘放置、旋转、镜像、撤销、清空，使用TK01/TK02/TK03、特性与触媒并实时预览，执行手动调合或保存自动方案。配方周期/功率/触媒与材料片形为工程草稿；B阶段原版制造台配方未改动。");
-            mod.Localization.SetText(DescriptionKey, "en-US", "Prototype Atelier building: per-building self-managed inventory, saved auto scheme and TW04 progress persist in the component; real power draw and per-tick explicit scheme replay require native TWK01. Inspect it for two switchable views: inventory/transfer/legacy import/stop auto, or the alchemy workbench with A-stage draft recipes and materials, a 3x3 placement board (rotate, mirror, undo, clear), TK01/TK02/TK03, trait and catalyst controls, live dry-run preview, manual synthesis and saved auto-scheme arming. Recipe cycle/power/catalyst values and material piece shapes are engineering drafts; B-stage native manufacturing recipes are unchanged.");
+            mod.Localization.SetText(DescriptionKey, "zh-CN", "炼金工坊：每建筑独立自管库存、自动方案与TW04进度随组件存档；真实供电与自动复放需原生TWK01。检查可打开双视图：库存存取（含存入基础矿材/雾核素材、导入旧库存、停止自动）；调合工作台可选定稿A阶段配方与材料，在3×3棋盘放置、旋转、镜像、撤销、清空，使用TK01/TK02/TK03、特性与触媒并实时预览，执行手动调合或保存自动方案。全部28种K类凭证与3种基础中间物/触媒仅在炼金工坊调合工作台制作，B阶段制造台过渡配方已全面下线。");
+            mod.Localization.SetText(DescriptionKey, "en-US", "Atelier building: per-building self-managed inventory, saved auto scheme and TW04 progress persist in the component; real power draw and per-tick explicit scheme replay require native TWK01. Inspect it for two switchable views: inventory/transfer (including basic-reagent and fog-core deposits, legacy import, stop auto), or the alchemy workbench with finalized A-stage recipes and materials, a 3x3 placement board (rotate, mirror, undo, clear), TK01/TK02/TK03, trait and catalyst controls, live dry-run preview, manual synthesis and saved auto-scheme arming. All 28 K-class vouchers and the 3 base intermediates/catalysts are crafted exclusively in the Atelier workbench; the B-stage assembler transitional recipes are fully retired.");
             mod.Localization.SetText(RecipeNameKey, "zh-CN", "制作炼金工坊"); mod.Localization.SetText(RecipeNameKey, "en-US", "Build Atelier");
             mod.Localization.SetText(RecipeDescriptionKey, "zh-CN", "制造台手搓/组装一座炼金工坊：钢材×6、电路板×6、玻璃×6、棱镜×4，耗时6秒。");
             mod.Localization.SetText(RecipeDescriptionKey, "en-US", "Assemble one Atelier from steel 6, circuit board 6, glass 6 and prism 4 in 6s.");
             mod.Localization.SetText("ateliericarus.ui.close", "zh-CN", "关闭"); mod.Localization.SetText("ateliericarus.ui.close", "en-US", "Close");
             mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "zh-CN", "存入雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.deposit", "en-US", "Deposit Fog Cores");
             mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "zh-CN", "取出雾核素材"); mod.Localization.SetText("ateliericarus.ui.workshop.withdraw", "en-US", "Withdraw Fog Cores");
+            mod.Localization.SetText("ateliericarus.ui.workshop.depositbasic", "zh-CN", "存入基础矿材"); mod.Localization.SetText("ateliericarus.ui.workshop.depositbasic", "en-US", "Deposit Basic Reagents");
             mod.Localization.SetText("ateliericarus.ui.workshop.refresh", "zh-CN", "刷新"); mod.Localization.SetText("ateliericarus.ui.workshop.refresh", "en-US", "Refresh");
             mod.Localization.SetText("ateliericarus.ui.workshop.disarm", "zh-CN", "停止自动"); mod.Localization.SetText("ateliericarus.ui.workshop.disarm", "en-US", "Stop Auto");
             mod.Localization.SetText("ateliericarus.ui.workshop.importlegacy", "zh-CN", "导入旧库存"); mod.Localization.SetText("ateliericarus.ui.workshop.importlegacy", "en-US", "Import Legacy");

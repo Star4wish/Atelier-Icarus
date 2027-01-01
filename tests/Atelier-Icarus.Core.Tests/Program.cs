@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using AtelierIcarus.Core;
+#pragma warning disable CS0618 // historical B-stage voucher catalog is kept for migration tests only
 
 internal static class Program
 {
@@ -25,7 +26,7 @@ internal static class Program
     {
         var t = new Action[]
         {
-            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, AlchemyPieceCatalogTests, IntegrationSmoke, CombatStatAggregatorTests, CombatKeyEffectsTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests
+            ComponentTests, BoardTests, QualityTests, TraitTests, EquipmentTests, GearAssemblyTests, TalentTests, LootTests, WorkshopTests, AlchemyWave4Tests, AlchemyPieceCatalogTests, StarterReagentsAndMigrationTests, IntegrationSmoke, CombatStatAggregatorTests, CombatKeyEffectsTests, DarkFogKillPolicyTests, TalentMilestoneLedgerTests, MultiWorkshopStressTests
         };
         foreach (var test in t)
         {
@@ -34,6 +35,137 @@ internal static class Program
         }
         Console.WriteLine("RESULT passed=" + passed + " failed=" + failed);
         return failed == 0 ? 0 : 1;
+    }
+
+    private static void MultiWorkshopStressTests()
+    {
+        const int count = 8; const int ticks = 500;
+        var invs = new AlchemyInventory[count];
+        var schemes = new AlchemyScheme[count];
+        var talents = new AlchemyTalentRanks[count];
+        var productIds = new string[count];
+        var caps = new int[count];
+        var progress = new int[count];
+        var expectedProgress = new int[count];
+        var completions = new int[count];
+        var grants = new int[count];
+        var outageTicks = new int[count];
+        var poweredTicks = new int[count];
+        var keys = new string[count];
+        var ledger = new WorkshopBatchLedger();
+        Func<AlchemyInventory, string, int> countItem = (inv, id) =>
+        {
+            int total = 0;
+            for (int s = 0; s < inv.Stacks.Count; s++) { if (inv.Stacks[s].ItemId == id) total += inv.Stacks[s].Count; }
+            return total;
+        };
+        for (int i = 0; i < count; i++)
+        {
+            keys[i] = "multi-ws-" + i;
+            productIds[i] = "workshop.multi.product." + i;
+            caps[i] = 12 + i * 3;
+            talents[i] = new AlchemyTalentRanks { TW01 = i % 5, TW02 = (i * 2 + 1) % 6, TW04 = i % 6 };
+            var req = new AlchemySynthesisRequest
+            {
+                RecipeKey = "multi.ws.recipe." + i, ProductItemId = productIds[i], Panel = PanelTemplate.Standard(3),
+                Materials = new List<AlchemyMaterialUse>
+                {
+                    new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+                    new AlchemyMaterialUse { Id = "m1", ItemId = "carrier.elite.crystal", Quality = 70, Traits = new List<string> { "mist_crystal" } },
+                },
+                Placements = new List<AlchemyPlacement>
+                {
+                    new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 0 },
+                    new AlchemyPlacement { MaterialId = "m0", PieceCode = "5200000000", Row = 0, Col = 1 },
+                    new AlchemyPlacement { MaterialId = "m1", PieceCode = "1100000000", Row = 1, Col = 0 },
+                },
+                BaseStackCap = caps[i], QualityCap = 100, Talents = new AlchemyTalentRanks(),
+            };
+            schemes[i] = AlchemyScheme.Capture(req, true, 8 + (i % 4), 500);
+            var inv = new AlchemyInventory(); int rem;
+            inv.Add(new AlchemyStack("carrier.elite.echo", 200, 80, new[] { "mist_echo" }), 300, out rem);
+            inv.Add(new AlchemyStack("carrier.elite.crystal", 100, 70, new[] { "mist_crystal" }), 300, out rem);
+            invs[i] = inv;
+        }
+
+        bool outageFreezeOk = true, outageNoConsumeOk = true, progressBoundsOk = true, requiredTicksOk = true, powerPolicyOk = true;
+        bool perCompletionCountsOk = true, ledgerRuleOk = true, crossProductIsolationOk = true, allRanksActive = true;
+        for (int tick = 0; tick < ticks; tick++)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                bool powered = ((tick + i * 53) % 137) >= 17;
+                if (powered) poweredTicks[i]++; else outageTicks[i]++;
+                int beforeEcho = countItem(invs[i], "carrier.elite.echo");
+                int beforeCrystal = countItem(invs[i], "carrier.elite.crystal");
+                int beforeProgress = progress[i];
+                var outcome = AlchemyAutoCycleEngine.Advance(invs[i], schemes[i], talents[i], 100, true, powered, 0, beforeProgress, 0);
+                progress[i] = outcome.ProgressTicks;
+                if (!powered)
+                {
+                    if (outcome.Success || outcome.Error != "no_power" || outcome.ProgressTicks != beforeProgress) outageFreezeOk = false;
+                    if (countItem(invs[i], "carrier.elite.echo") != beforeEcho || countItem(invs[i], "carrier.elite.crystal") != beforeCrystal) outageNoConsumeOk = false;
+                }
+                else
+                {
+                    int expectedTicks = WorkshopTalentPolicy.AutoCycleTicks(8 + (i % 4), talents[i].TW01);
+                    if (outcome.RequiredTicks != expectedTicks) requiredTicksOk = false;
+                    if (outcome.ProgressTicks < 0 || outcome.ProgressTicks > outcome.RequiredTicks) progressBoundsOk = false;
+                    int expectedPower = 500 * Math.Max(25, 100 - 5 * talents[i].TW02) / 100;
+                    if (WorkshopTalentPolicy.AutoPower(500, talents[i].TW02) != expectedPower) powerPolicyOk = false;
+                }
+                if (outcome.Success)
+                {
+                    completions[i]++;
+                    int prodBefore = countItem(invs[i], productIds[i]);
+                    var outcomeSynthesis = outcome.Synthesis;
+                    var lr = ledger.OnAutomaticCompletion(keys[i], talents[i].TW04, () =>
+                    {
+                        int rr2;
+                        return invs[i].Add(new AlchemyStack(productIds[i], 1, outcomeSynthesis.Quality, outcomeSynthesis.FinalTraits), caps[i], out rr2) == 1;
+                    });
+                    int avail = expectedProgress[i] + talents[i].TW04;
+                    int expectedGrant = 0; int trialProd = prodBefore;
+                    while (avail >= 10 && trialProd < caps[i]) { avail -= 10; trialProd++; expectedGrant++; }
+                    if (lr.GrantedExtraOutputs != expectedGrant || lr.Progress != avail || lr.HasUngrantedThreshold != (avail >= 10)) ledgerRuleOk = false;
+                    grants[i] += expectedGrant;
+                    expectedProgress[i] = avail;
+                    int prodAfter = countItem(invs[i], productIds[i]);
+                    if (prodAfter != prodBefore + expectedGrant || prodAfter != completions[i] + grants[i] || prodAfter > caps[i]) perCompletionCountsOk = false;
+                }
+                if (countItem(invs[i], "carrier.elite.echo") != 200 - 2 * completions[i]
+                    || countItem(invs[i], "carrier.elite.crystal") != 100 - completions[i]) perCompletionCountsOk = false;
+                for (int j = 0; j < count; j++)
+                {
+                    if (j != i && countItem(invs[i], productIds[j]) != 0) crossProductIsolationOk = false;
+                }
+            }
+        }
+
+        bool storageFilledOk = true;
+        for (int i = 0; i < count; i++)
+        {
+            if (countItem(invs[i], productIds[i]) != caps[i]) storageFilledOk = false;
+            if (countItem(invs[i], productIds[i]) > caps[i]) perCompletionCountsOk = false;
+            if (outageTicks[i] <= 0 || poweredTicks[i] <= 0) allRanksActive = false;
+            // Distinct ranks/schemes were actually exercised on every building.
+            if (talents[i].TW04 != i % 6 || talents[i].TW01 != i % 5) allRanksActive = false;
+        }
+        int totalCompletions = 0, totalGrants = 0;
+        for (int i = 0; i < count; i++) { totalCompletions += completions[i]; totalGrants += grants[i]; }
+        Check(outageFreezeOk && outageNoConsumeOk && allRanksActive, "v1.8 multi-workshop stress: 8 independent buildings over 500 ticks stagger power outages; no_power freezes cycle progress without consuming inputs");
+        Check(progressBoundsOk && requiredTicksOk && powerPolicyOk, "v1.8 multi-workshop stress: per-building TW01/TW02 ranks resolve distinct required ticks and power; progress stays within [0..RequiredTicks]");
+        Check(perCompletionCountsOk && ledgerRuleOk, "v1.8 multi-workshop stress: each completion consumes exactly 2 echo + 1 crystal and adds exactly one normal product; TW04 ledger grants obey the >=10 rule and product cap");
+        Check(crossProductIsolationOk && storageFilledOk && totalGrants > 0 && totalCompletions >= count, "v1.8 multi-workshop stress: zero cross-building state leakage; every building reaches its own distinct product stack cap and TW04 ledger grants occur");
+        var snap = ledger.ExportSnapshot();
+        var reloaded = WorkshopBatchLedger.FromSnapshot(snap);
+        bool ledgerIsolationOk = snap.Count == count;
+        for (int i = 0; i < count; i++)
+        {
+            int p = -1; if (!snap.TryGetValue(keys[i], out p) || p != expectedProgress[i]) ledgerIsolationOk = false;
+            if (reloaded.GetOrCreate(keys[i]).Progress != expectedProgress[i]) ledgerIsolationOk = false;
+        }
+        Check(ledgerIsolationOk && snap.Count == count, "v1.8 multi-workshop stress: TW04 ledger keeps 8 isolated building keys and round-trips exact per-building progress");
     }
 
     private static void ComponentTests()
@@ -1973,6 +2105,76 @@ internal static class Program
         foreach (var p in typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance))
             if (p.PropertyType == typeof(bool) && (bool)p.GetValue(flags)) count++;
         return count;
+    }
+
+    private static void StarterReagentsAndMigrationTests()
+    {
+        var starters = AlchemyPieceCatalog.VanillaStarterReagents;
+        Check(starters != null && starters.Count == 5, "starter reagents: exactly 5 vanilla elemental reagents");
+        int[] expectedVanilla = { 1101, 1110, 1104, 1105, 1111 };
+        string[] expectedIds = { "reagent.vanilla.iron", "reagent.vanilla.glass", "reagent.vanilla.copper", "reagent.vanilla.silicon", "reagent.vanilla.prism" };
+        ElementCode[] expectedElements = { ElementCode.Fire, ElementCode.Ice, ElementCode.Lightning, ElementCode.Wind, ElementCode.Light };
+        int[] expectedQuality = { 40, 40, 40, 45, 50 };
+        bool startersOk = starters != null && starters.Count == 5;
+        if (startersOk)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                VanillaStarterReagentDef d = starters[i];
+                ComponentPiece piece = default(ComponentPiece);
+                bool parsed = true;
+                try { piece = ComponentPiece.Parse(d.PieceCode); }
+                catch { parsed = false; }
+                startersOk &= d != null && d.ItemId == expectedIds[i] && d.VanillaItemId == expectedVanilla[i] && d.Element == expectedElements[i]
+                    && d.BaseQuality == expectedQuality[i] && !string.IsNullOrEmpty(d.NameZh) && !string.IsNullOrEmpty(d.ShapeNameZh)
+                    && AlchemyPieceCatalog.PieceCodeForItem(d.ItemId) == d.PieceCode && AlchemyPieceCatalog.ShapeNameZhForItem(d.ItemId) == d.ShapeNameZh
+                    && AlchemyPieceCatalog.TryGetStarterReagent(d.ItemId, out _) && parsed && piece.CellCount == 1;
+            }
+        }
+        Check(startersOk, "starter reagents: all 5 map to valid 1x1 component pieces with fixed quality and Chinese names");
+        bool starterElementsOk = starters != null && starters.Count == 5 && starters.All(r =>
+        {
+            if (r == null) return false;
+            try
+            {
+                ComponentPiece piece = ComponentPiece.Parse(r.PieceCode);
+                return piece.Element == r.Element && piece.CellCount == 1;
+            }
+            catch { return false; }
+        });
+        Check(starterElementsOk, "starter reagents: every PieceCode leading digit matches its declared Element and encodes exactly one cell");
+        VanillaStarterReagentDef missingStarter;
+        Check(!AlchemyPieceCatalog.TryGetStarterReagent("reagent.vanilla.unknown", out missingStarter)
+            && AlchemyPieceCatalog.PieceCodeForItem("reagent.vanilla.unknown") == AlchemyPieceCatalog.FallbackPieceCode,
+            "starter reagents: unknown reagent falls back cleanly");
+
+        var aStageVouchers = AlchemyRecipeCatalog.ByCategory(AlchemyRecipeCategory.Voucher);
+        Check(aStageVouchers.Count == 28 && aStageVouchers.Select(r => r.OutputItemId).Distinct(StringComparer.Ordinal).Count() == 28
+            && aStageVouchers.All(r => r.IsVoucher), "A-stage migration: 28 unique voucher outputs in the alchemy catalog");
+
+        var transition = VoucherTransitionCatalog.All;
+        var transitionOutputs = new HashSet<string>(transition.Select(r => r.OutputItemId), StringComparer.Ordinal);
+        var aStageOutputs = new HashSet<string>(aStageVouchers.Select(r => r.OutputItemId), StringComparer.Ordinal);
+        Check(transition.Count == 28 && transitionOutputs.SetEquals(aStageOutputs), "A-stage migration: all 28 historical voucher outputs match the retired B catalog");
+
+        Check(AlchemyRecipeCatalog.All.All(r => !r.NoteZh.StartsWith("B阶段", StringComparison.Ordinal) && r.NoteZh.Contains("A阶段正式配方"))
+            && AlchemyRecipeCatalog.FinalizedCatalogNoteZh.Contains("仅在炼金工坊调合工作台") && AlchemyRecipeCatalog.FinalizedCatalogNoteZh.Contains("迁移下线"),
+            "A-stage migration: finalized note states A-stage-only crafting and B-stage retirement");
+
+        AlchemyRecipe codex = aStageVouchers.Single(r => r.OutputItemId == "key.alch.fusion_codex");
+        Check(codex.RequiredFixedInputs.Count == 2
+            && codex.RequiredFixedInputs.Any(f => f.ItemId == "carrier.elite.echo" && f.Count == 1)
+            && codex.RequiredFixedInputs.Any(f => f.ItemId == "carrier.elite.crystal" && f.Count == 1)
+            && codex.RequiredFixedInputs.All(f => f.ItemId != "reagent.vanilla.iron"),
+            "A-stage migration: TAK02 still requires both fixed elite fog cores");
+
+        AlchemyRecipe prism;
+        Check(AlchemyRecipeCatalog.TryGet("voucher-a.alch.calibration_prism", out prism) && prism.RequiresPrismResearch
+            && prism.OutputItemId == "key.alch.calibration_prism", "A-stage migration: prism research unlocks voucher-a.alch.calibration_prism");
+
+        var crown = aStageVouchers.Where(r => r.RequiresQualityCap999).ToList();
+        Check(crown.Count == 9 && crown.All(r => r.OutputItemId.EndsWith(".crown", StringComparison.Ordinal)),
+            "A-stage migration: exactly 9 crowns require the quality-cap-999 tech");
     }
 
     private static bool HasAnyHint(PanelTemplate panel)

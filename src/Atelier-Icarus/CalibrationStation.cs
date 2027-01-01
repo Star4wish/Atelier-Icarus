@@ -224,6 +224,17 @@ namespace AtelierIcarus
             return false;
         }
 
+        /// <summary>Thread-safe snapshot of every active calibration station component across all loaded factories.</summary>
+        public static CalibrationStationComponent[] AllActiveSnapshot()
+        {
+            lock (ActiveStations)
+            {
+                var list = new List<CalibrationStationComponent>();
+                for (int i = 0; i < ActiveStations.Count; i++) { var c = ActiveStations[i]; if (c != null) list.Add(c); }
+                return list.ToArray();
+            }
+        }
+
         private static ulong Next(ref ulong x)
         {
             do

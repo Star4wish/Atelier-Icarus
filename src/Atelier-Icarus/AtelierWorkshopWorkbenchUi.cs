@@ -220,7 +220,7 @@ namespace AtelierIcarus
         private LayoutGrid BuildInventoryViewLayout()
         {
             return GridDsl.Grid(
-                rows: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Px(44f) },
+                rows: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Px(82f) },
                 cols: new LayoutTrack[] { GridDsl.Fr(1f) },
                 rowGap: 8f,
                 children: new LayoutNode[]
@@ -245,17 +245,19 @@ namespace AtelierIcarus
                             }).At(1, 0).Name("workshop-inventory-list")
                         }).At(0, 0),
                     GridDsl.Grid(
-                        rows: new LayoutTrack[] { GridDsl.Px(40f) },
-                        cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) },
+                        rows: new LayoutTrack[] { GridDsl.Px(38f), GridDsl.Px(38f) },
+                        cols: new LayoutTrack[] { GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f), GridDsl.Fr(1f) },
+                        rowGap: 6f,
                         columnGap: 8f,
                         children: new LayoutNode[]
                         {
                             GridDsl.ButtonNode("ateliericarus.ui.workshop.deposit", OnDeposit).At(0, 0),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdraw", OnWithdraw).At(0, 1),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.refresh", OnRefresh).At(0, 2),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.disarm", OnDisarm).At(0, 3),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.importlegacy", OnImportLegacy).At(0, 4),
-                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdrawkeys", OnWithdrawKeys).At(0, 5)
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.depositbasic", OnDepositBasic).At(0, 1),
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdraw", OnWithdraw).At(0, 2),
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.refresh", OnRefresh).At(0, 3),
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.disarm", OnDisarm).At(1, 0),
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.importlegacy", OnImportLegacy).At(1, 1),
+                            GridDsl.ButtonNode("ateliericarus.ui.workshop.withdrawkeys", OnWithdrawKeys).At(1, 2)
                         }).At(1, 0)
                 });
         }
@@ -1248,6 +1250,8 @@ namespace AtelierIcarus
         private static string ItemDisplayName(string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return "（空）";
+            VanillaStarterReagentDef starter;
+            if (AlchemyPieceCatalog.TryGetStarterReagent(itemId, out starter)) return starter.NameZh;
             AtelierItemSpec spec;
             if (AtelierContentCatalog.TryGet(itemId, out spec) && spec != null && !string.IsNullOrEmpty(spec.NameZh)) return spec.NameZh;
             AlchemyRecipe recipe;
