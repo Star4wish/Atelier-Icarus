@@ -247,7 +247,7 @@ namespace AtelierIcarus.Core
     /// through the finalized 25% floor policy; base values remain visible for UI/backward compatibility.</summary>
     public static class AlchemyAutoCycleEngine
     {
-        /// <summary>Finalized automatic cycle duration: TW01 reduces base ticks by 4% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
+        /// <summary>Finalized automatic cycle duration: TW01 reduces base ticks by 10% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
         public static int EffectiveCycleTicks(AlchemyScheme scheme, AlchemyTalentRanks talents)
         {
             if (scheme == null) return 0;
@@ -255,7 +255,7 @@ namespace AtelierIcarus.Core
             return WorkshopTalentPolicy.AutoCycleTicks(scheme.BaseCycleTicks, t.TW01);
         }
 
-        /// <summary>Finalized automatic cycle power: TW02 reduces base power by 5% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
+        /// <summary>Finalized automatic cycle power: TW02 reduces base power by 12% per effective rank, clamps at the configured 25% floor, then floors (positive base >= 1).</summary>
         public static int EffectiveCyclePower(AlchemyScheme scheme, AlchemyTalentRanks talents)
         {
             if (scheme == null) return 0;
@@ -287,7 +287,7 @@ namespace AtelierIcarus.Core
             {
                 int remainder; int added = trial.Add(new AlchemyStack(req.ProductItemId, 1, syn.Quality, syn.FinalTraits), productCap, out remainder);
                 return added >= 1;
-            });
+            }, t.INF_A1);
             inventory.ReplaceWith(trial);
             o.Tw04Progress = tw.Progress; o.Tw04Granted = tw.GrantedExtraOutputs; o.Tw04HasUngrantedThreshold = tw.HasUngrantedThreshold;
             o.ProgressTicks = 0; o.CycleCompleted = true; o.Success = true; o.Error = "ok"; o.Synthesis = syn;

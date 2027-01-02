@@ -111,7 +111,7 @@ internal static class Program
                     int expectedTicks = WorkshopTalentPolicy.AutoCycleTicks(8 + (i % 4), talents[i].TW01);
                     if (outcome.RequiredTicks != expectedTicks) requiredTicksOk = false;
                     if (outcome.ProgressTicks < 0 || outcome.ProgressTicks > outcome.RequiredTicks) progressBoundsOk = false;
-                    int expectedPower = 500 * Math.Max(25, 100 - 5 * talents[i].TW02) / 100;
+                    int expectedPower = 500 * Math.Max(25, 100 - 12 * talents[i].TW02) / 100;
                     if (WorkshopTalentPolicy.AutoPower(500, talents[i].TW02) != expectedPower) powerPolicyOk = false;
                 }
                 if (outcome.Success)
@@ -271,8 +271,8 @@ internal static class Program
         Check(r.QPre == 82 && r.Q1 == 82 && r.Q2 == 82 && r.QOut == 82 && r.ExtraOutputTotal == 0, "base quality no traits -> 82; 2 tokens no extra");
         var ts = SampleQualityRequest(); ts.Talents = new AlchemyTalentRanks { TS01=3,TS02=3,TS03=3,TS04=3,TS05=3,TS06=3,TA01=3,TA02=3,TA03=3,TA04=3,TA05=3,TW05=3 }; ts.CatalystActive = true; ts.DarkFogIngredientUsed = true; ts.FusionCount = 1; ts.FinalTraits = new List<string> { "quality" }; ts.QualityCap = 999;
         var x = QualityEngine.Evaluate(ts);
-        Check(x.QBase == 75 && x.BBoard == 20 && x.BCatalyst == 6 && x.BFog == 6, "talented pre-board terms 75/20/+6/+6");
-        Check(x.QPre == 107 && x.QF3 == 113 && x.PEffective == 14 && x.Q1 == 113 && x.Q2 == 128 && x.Q3 == 131 && x.QOut == 137, "full talent formula stage ordering");
+        Check(x.QBase == 79 && x.BBoard == 31 && x.BCatalyst == 12 && x.BFog == 12, "talented pre-board terms 79/31/+12/+12");
+        Check(x.QPre == 134 && x.QF3 == 150 && x.PEffective == 20 && x.Q1 == 150 && x.Q2 == 180 && x.Q3 == 189 && x.QOut == 204, "full talent formula stage ordering");
         Check(x.ExtraOutputNormal == 1 && x.ExtraOutputTrait == 0 && x.ExtraOutputTotal == 1, "TS06 extra token gives one extra output");
         ts.QualityCap = 100;
         var cap = QualityEngine.Evaluate(ts);
@@ -286,9 +286,9 @@ internal static class Program
         Check(QualityEngine.Evaluate(nq).PRaw == 0 && QualityEngine.Evaluate(nq).PEffective == 0, "TA02 only applies when P_raw > 0");
         // TA06 requires >=3 distinct final and at least one quality%-trait.
         var three = SampleQualityRequest(); three.Talents = new AlchemyTalentRanks { TA02 = 3, TA06 = 3 }; three.FinalTraits = new List<string> { "quality", "well-made", "boss_requiem" };
-        Check(QualityEngine.Evaluate(three).PRaw == 50 && QualityEngine.Evaluate(three).PEffective == 62, "TA02 + TA06 with three distinct traits");
+        Check(QualityEngine.Evaluate(three).PRaw == 50 && QualityEngine.Evaluate(three).PEffective == 71, "TA02 + TA06 with three distinct traits");
         var two = SampleQualityRequest(); two.Talents = new AlchemyTalentRanks { TA02 = 3, TA06 = 3 }; two.FinalTraits = new List<string> { "quality", "boss_requiem" };
-        Check(QualityEngine.Evaluate(two).PRaw == 35 && QualityEngine.Evaluate(two).PEffective == 44, "TA06 inactive with only two traits: 35 raw + 9 from TA02 = 44");
+        Check(QualityEngine.Evaluate(two).PRaw == 35 && QualityEngine.Evaluate(two).PEffective == 50, "TA06 inactive with only two traits: 35 raw + 15 from TA02 = 50");
         Throws<ArgumentException>(() => QualityEngine.Evaluate(new QualityRequest { Materials = new List<MaterialPortion>(), Board = SampleQualityRequest().Board }), "empty ingredient list rejected");
     }
 
@@ -373,32 +373,57 @@ internal static class Program
 
     private static void TalentTests()
     {
-        Check(AlchemyTalentCatalog.NormalCount == 17 && AlchemyTalentCatalog.KeyCount == 7 && AlchemyTalentCatalog.NormalRankCapacity == 51, "alchemy branch 17 normal ranks51 + 7 key");
-        Check(CombatTalentCatalog.NormalNodesPerTree == 52 && CombatTalentCatalog.NormalNodeCount == 156 && CombatTalentCatalog.NormalRankCapacity == 468 && CombatTalentCatalog.Keys.Count == 39 && CombatTalentCatalog.KeysPerTree == 13, "combat 3 trees: 156 normal/468 ranks +39 key");
-        Check(CombatTalentCatalog.Keys.Count(k => k.Row == 5) == 3 && CombatTalentCatalog.Keys.Count(k => k.Symbol == "★" && k.Row == 10) == 9 && CombatTalentCatalog.Keys.Count(k => k.Symbol == "★★") == 18 && CombatTalentCatalog.Keys.Count(k => k.Symbol == "◆") == 9, "key mapping counts 3 dawn /9 star row10 /18 double-star /9 crown");
-        Check(CombatTalentCatalog.Keys.Where(k => k.Row == 10).All(k => CombatTalentCatalog.Keys.Any(k2 => k2.Row == 15 && k2.Branch == k.Branch && k2.ItemId == k.ItemId)) && CombatTalentCatalog.Keys.Where(k => k.Row == 25).All(k => k.ItemName.StartsWith("冠冕结晶")) && !CombatTalentCatalog.Keys.Any(k => k.ItemId.Contains("boss") || k.ItemId.Contains("carrier") || k.ItemId.Contains("calib")), "same star token reused at 10/15/20; crowns independent of boss drops");
-        Check(CombatTalentCatalog.Keys.Where(k => k.Row == 5).Select(k => k.ItemId).Distinct().Count() == 3 && CombatTalentCatalog.Keys.Where(k => k.Row == 10).Select(k => k.ItemId).Distinct().Count() == 9 && CombatTalentCatalog.Keys.Where(k => k.Row == 25).Select(k => k.ItemId).Distinct().Count() == 9, "21 distinct combat vouchers");
-        Check(AlchemyTalentCatalog.All.Select(n => n.KeyItemId).Where(x => !string.IsNullOrEmpty(x)).Concat(CombatTalentCatalog.Keys.Select(k => k.ItemId)).Distinct().Count() == 28, "total 28 key items");
-        Check(AlchemyTalentCatalog.All.Where(n => n.IsKey).All(n => !string.IsNullOrEmpty(n.KeyItemId) && n.MaxRank == 1) && AlchemyTalentCatalog.All.Where(n => !n.IsKey).All(n => n.MaxRank == 3), "normal max3, key one-step");
+        // ---- v2 roster counts ----
+        Check(AlchemyTalentCatalog.NormalCount == 17 && AlchemyTalentCatalog.KeyCount == 7 && AlchemyTalentCatalog.InfiniteCount == 1 && AlchemyTalentCatalog.NormalRankCapacity == 51, "alchemy catalog: 17 normal + 7 key + 1 infinite; normal ranks 51");
+        Check(AlchemyTalentCatalog.All.Count == 25, "alchemy catalog: 25 total nodes");
+        Check(CombatTalentCatalog.NormalNodesPerTree == 27 && CombatTalentCatalog.NormalNodeCount == 81 && CombatTalentCatalog.NormalRankCapacity == 243 && CombatTalentCatalog.Keys.Count == 30 && CombatTalentCatalog.KeysPerTree == 10, "combat catalog: 81 normal/243 ranks + 30 key (10 per tree)");
+        Check(CombatTalentCatalog.InfiniteNodeCount == 7, "combat catalog: 7 infinite nodes");
+        Check(AlchemyTalentCatalog.All.Count + CombatTalentCatalog.NormalNodeCount + CombatTalentCatalog.Keys.Count + CombatTalentCatalog.InfiniteNodeCount == 143, "grand total = 143 talents (25 + 81 + 30 + 7)");
+        Check(TalentTechPolicy.CanonicalNodeCount == 143, "CanonicalNodeCount = 143 (145 with the 2 independent techs #9219/#9220)");
 
+        // ---- key mapping: dawn/star-I/star-II/crown rows + symbols ----
+        Check(CombatTalentCatalog.Keys.Count(k => k.Row == 4 && k.BranchIndex == -1 && k.Symbol == "★") == 3, "3 dawn keys (row4, common branch, ★)");
+        Check(CombatTalentCatalog.Keys.Count(k => k.Row == 8 && k.Symbol == "★") == 9, "9 star-I keys (row8, ★)");
+        Check(CombatTalentCatalog.Keys.Count(k => k.Row == 12 && k.Symbol == "★★") == 9, "9 star-II keys (row12, ★★)");
+        Check(CombatTalentCatalog.Keys.Count(k => k.Row == 15 && k.Symbol == "◆") == 9, "9 crown keys (row15, ◆)");
+        Check(CombatTalentCatalog.Keys.Where(k => k.Row == 12).All(k => CombatTalentCatalog.Keys.Any(k2 => k2.Row == 8 && k2.BranchIndex == k.BranchIndex && k2.ItemId == k.ItemId)), "star token reused between row8 and row12 (same branch ItemId)");
+        Check(CombatTalentCatalog.Keys.Where(k => k.Row == 15).All(k => k.ItemName.StartsWith("冠冕结晶")) && !CombatTalentCatalog.Keys.Any(k => k.ItemId.Contains("boss") || k.ItemId.Contains("carrier") || k.ItemId.Contains("calib")), "crown item names use 冠冕结晶 prefix; vouchers independent of boss drops");
+
+        // ---- voucher ItemId preservation: 28 distinct ----
+        Check(CombatTalentCatalog.Keys.Select(k => k.ItemId).Distinct(StringComparer.Ordinal).Count() == 21, "21 distinct combat vouchers (3 dawn + 9 star + 9 crown)");
+        Check(AlchemyTalentCatalog.All.Where(n => n.IsKey).Select(n => n.KeyItemId).Distinct(StringComparer.Ordinal).Count() == 7, "7 distinct alchemy key vouchers");
+        Check(AlchemyTalentCatalog.All.Where(n => n.IsKey).Select(n => n.KeyItemId).Concat(CombatTalentCatalog.Keys.Select(k => k.ItemId)).Distinct(StringComparer.Ordinal).Count() == 28, "total 28 key voucher ItemIds");
+        Check(AlchemyTalentCatalog.All.Where(n => n.IsKey).All(n => !string.IsNullOrEmpty(n.KeyItemId) && n.MaxRank == 1) && AlchemyTalentCatalog.All.Where(n => !n.IsKey && !n.IsInfinite).All(n => n.MaxRank == 3), "alchemy normal max3, key one-step");
+        Check(AlchemyTalentCatalog.All.Single(n => n.IsInfinite).Id == "INF-A1" && AlchemyTalentCatalog.All.Single(n => n.IsInfinite).MaxRank == 10000, "INF-A1 infinite max 10000");
+
+        // ---- infinite catalog ----
+        Check(CombatTalentCatalog.InfiniteNodes.Count(i => i.MaxLevel == 10000 && i.RequiresAnyR15) == 6, "6 combat infinite nodes max10000 require any R15");
+        var infM3 = CombatTalentCatalog.InfiniteNodes.Single(i => i.NodeId == "combat.mobility.inf.c2");
+        Check(infM3.MaxLevel == 40 && !infM3.RequiresAnyR15 && infM3.MinTreeSpent == 12, "INF-M3 max40, no R15 req, mobility spent >= 12");
+
+        // ---- point economy (no 50-level cap) ----
         var s = new TalentState();
         Check(LevelPointLedger.InitializeNewSaveAtLevelOne(s) == 1 && s.TalentPoints == 1 && s.MechaLevel == 1, "new save initial level1 grants1 point");
         Check(LevelPointLedger.InitializeNewSaveAtLevelOne(s) == 0 && s.TalentPoints == 1, "initial grant idempotent");
         s = new TalentState(); s.MechaLevel = 4; s.TalentPoints = 0;
-        Check(LevelPointLedger.AdvanceToLevel(s, 5) == 3 && s.TalentPoints == 3, "crossing level5 grants base1 + bonus2 =3");
+        Check(LevelPointLedger.AdvanceToLevel(s, 5) == 3 && s.TalentPoints == 3, "crossing level5 grants base1 + bonus2 = 3");
         Check(LevelPointLedger.AdvanceToLevel(s, 5) == 0 && s.TalentPoints == 3, "reapplying same level grants zero");
         s = new TalentState(); s.MechaLevel = 0; s.TalentPoints = 0;
-        Check(LevelPointLedger.AdvanceToLevel(s, 50) == 70 && s.TalentPoints == 70, "levels1..50 total = base50 + extra20 =70");
-        Check(LevelPointLedger.LegacyTechConversionPoints == 0 && !typeof(TalentState).GetProperties().Any(p => p.Name.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0), "no legacy technology conversion points or state in runtime");
+        Check(LevelPointLedger.AdvanceToLevel(s, 50) == 70 && s.TalentPoints == 70, "levels1..50 total = 70 (level1 + 10 fives x3 + 39 x1)");
+        Check(LevelPointLedger.MaxLevel == 100000, "unlimited mecha level cap 100000");
+        Check(TalentTechPolicy.ItemsForLevelTransition(1, 50) == 69 && TalentTechPolicy.ItemsForLevelTransition(1, 100) == 129 && TalentTechPolicy.ItemsForLevelTransition(50, 100) == 60, "point economy: 1->50=69, 1->100=129, levels 51..100 grant 60 (5 tens x3 + 45 x1)");
+        Check(TalentTechPolicy.TalentPointStack == 1000 && TalentTechPolicy.ManualItemCostPerLevel() == 1, "TalentPointStack 1000, ManualItemCostPerLevel 1");
+        Check(LevelPointLedger.LegacyTechConversionPoints == 0 && !typeof(TalentState).GetProperties().Any(p => p.Name.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0), "no legacy technology conversion points or state");
         s.AddMilestonePoints(10); s.AddMilestonePoints(10);
-        Check(s.TalentPoints == 80 && s.MilestonePointsGranted == 10, "milestone points capped at10 and idempotent; design budget reaches80");
+        Check(s.TalentPoints == 80 && s.MilestonePointsGranted == 10, "milestone points capped at10 and idempotent");
         s.AddMilestonePoints(12); Check(s.TalentPoints == 80, "milestone over-cap ignored");
+
         var resetState = new TalentState { TalentPoints = 10 }; resetState.AllocateAlchemyNormal("TW04", 2); resetState.AllocateAlchemyNormal("TW05", 1); resetState.AllocateCombatNormal("combat.fire.r06.c0", 1);
         resetState.Specialization[0] = 1; resetState.UnlockedKeys.Add("TWK02"); resetState.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 2 });
         int refunded = resetState.ResetNormalTalents();
         Check(refunded == 4 && resetState.TalentPoints == 10 && resetState.NormalRanks.Count == 0 && resetState.Specialization.All(x => x == -1), "reset refunds ordinary allocations and clears specializations");
         Check(resetState.IsAlchemyKeyUnlocked("TWK02") && resetState.GearBonuses.Count == 1 && resetState.EffectiveRank("TWK02") == 1 && resetState.EffectiveRank("combat.fire.r06.c0") == 0, "reset preserves unlocked keys/gear but gear cannot activate unallocated nodes");
-        Check(resetState.ResetNormalTalents() == 0 && resetState.TalentPoints == 10, "second reset refunds zero (no duplicate refund)");
+        Check(resetState.ResetNormalTalents() == 0 && resetState.TalentPoints == 10, "second reset refunds zero");
 
         s = new TalentState { TalentPoints = 10 };
         Check(s.AllocateAlchemyNormal("TS01", 2) && s.AllocateAlchemyNormal("TS03", 1) && s.TalentPoints == 7, "allocate alchemy normals deducts point per rank");
@@ -419,34 +444,55 @@ internal static class Program
         Check(s.EffectiveRank("TS01") == 2 && s.EffectiveRank("TK01") == 1, "alchemy ranks/keys readable");
         var ranks = s.GetAlchemyTalentRanks(); Check(ranks.TS01 == 2 && ranks.TA02 == 2 && ranks.TA05 == 2 && ranks.TAK01 == 1, "alchemy talent ranks projection");
 
-        // Combat key gating + star token reusable three times, equipment never affects key.
+        // ---- combat key gating: spent 6/12/21/27 + spec lock ----
         s = new TalentState { TalentPoints = 100 };
-        Check(s.AllocateCombatNormal("combat.fire.r01.common", 3) && s.AllocateCombatNormal("combat.fire.r02.common", 1) && s.CombatPointsSpent(CombatTree.Fire) == 4, "combat normal allocation tracked by tree");
-        var inv2 = new Dictionary<string, int> { ["key.combat.fire.dawn"] = 1 };
-        Check(!s.TryUnlockCombatKey("CK-fire-10-0", id => 1, id => { }), "row10 gated until spent>=9");
-        Check(s.TryUnlockCombatKey("CK-fire-5-0", id => inv2.ContainsKey(id) ? inv2[id] : 0, id => inv2[id]--), "row5 unlock spends dawn token not points");
-        Check(s.TalentPoints == 96 && s.EffectiveRank("CK-fire-5-0") == 1, "key has zero point cost; effective=1 when unlocked");
-        s.AllocateCombatNormal("combat.fire.r03.common", 3); s.AllocateCombatNormal("combat.fire.r04.common", 2);
-        Check(s.CombatPointsSpent(CombatTree.Fire) == 9, "spent9 unlocks row10 prerequisite");
-        var stars = new Dictionary<string, int> { ["key.combat.lance.star"] = 3 }; int consumedStars = 0;
-        Check(s.TryUnlockCombatKey("CK-fire-10-0", id => stars.ContainsKey(id) ? stars[id] : 0, id => { stars[id]--; consumedStars++; }) && consumedStars == 1, "branch row10 consumes one star token");
-        s.NormalRanks["combat.fire.r05.common"] = 3; s.NormalRanks["combat.fire.r06.lance"] = 2; // spent14
-        Check(s.TryUnlockCombatKey("CK-fire-15-0", id => stars[id], id => { stars[id]--; consumedStars++; }) && consumedStars == 2 && s.Specialization[(int)CombatTree.Fire] == 0, "row15 consumes same branch star token and sets specialization");
-        Check(!s.TryUnlockCombatKey("CK-fire-15-1", id => 1, id => { consumedStars++; }) && consumedStars == 2, "other branch specialization locked after row15 choice");
-        s.NormalRanks["combat.fire.r07.lance"] = 3; s.NormalRanks["combat.fire.r08.lance"] = 2; // spent19
-        Check(s.TryUnlockCombatKey("CK-fire-20-0", id => stars[id], id => { stars[id]--; consumedStars++; }) && consumedStars == 3 && stars["key.combat.lance.star"] == 0, "row20 consumes third star token of same branch");
-        Check(!s.TryUnlockCombatKey("CK-fire-25-0", id => 0, id => { }), "row25 needs crown token");
-        s.NormalRanks["combat.fire.r09.lance"] = 3; s.NormalRanks["combat.fire.r10.lance"] = 2; // spent24
-        var crowns = new Dictionary<string, int> { ["key.combat.lance.crown"] = 1 };
-        Check(s.TryUnlockCombatKey("CK-fire-25-0", id => crowns.ContainsKey(id) ? crowns[id] : 0, id => crowns[id]--), "row25 ultimate consumes only crown token, zero points");
-        s.NormalRanks["combat.fire.r11.lance"] = 3; s.NormalRanks["combat.fire.r12.lance"] = 3; s.NormalRanks["combat.fire.r13.lance"] = 3; s.NormalRanks["combat.fire.r14.lance"] = 3;
-        int before = s.TalentPoints; s.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r11.lance"] = 5, ["TS01"] = 3, ["CK-fire-25-0"] = 2, ["TAK01"] = 3 });
-        Check(s.EffectiveRank("combat.fire.r11.lance") == 6 && s.EffectiveRank("TS01") == s.AllocatedRank("TS01") && s.EffectiveRank("TAK01") == 0 && s.EffectiveRank("CK-fire-25-0") == 1, "gear capped +3 on allocated combat normals only; never boosts alchemy nodes or key nodes");
-        Check(s.TalentPoints == before, "equipping/tuning gear does not grant or consume talent points");
-        s = new TalentState(); s.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 3 });
-        Check(s.EffectiveRank("combat.fire.r06.c0") == 0, "gear bonus inactive on unallocated node");
-        s.TalentPoints = 1; s.AllocateCombatNormal("combat.fire.r06.c0", 1);
-        Check(s.EffectiveRank("combat.fire.r06.c0") == 4, "gear +3 activates once one point allocated");
+        var dawn = new Dictionary<string, int> { ["key.combat.fire.dawn"] = 1 };
+        Check(!s.TryUnlockCombatKey("CK-fire-4-0", id => dawn.ContainsKey(id) ? dawn[id] : 0, id => dawn[id]--), "dawn key gated until fire spent >= 6");
+        s.AllocateCombatNormal("combat.fire.r01.common", 3); s.AllocateCombatNormal("combat.fire.r02.common", 3);
+        Check(s.CombatPointsSpent(CombatTree.Fire) == 6 && s.TryUnlockCombatKey("CK-fire-4-0", id => dawn.ContainsKey(id) ? dawn[id] : 0, id => dawn[id]--), "dawn unlocks at fire spent 6 with dawn token");
+        Check(s.EffectiveRank("CK-fire-4-0") == 1 && s.TalentPoints == 94, "key zero point cost, effective 1");
+        Check(!s.TryUnlockCombatKey("CK-fire-8-0", id => 1, id => { }), "star-I gated until fire spent >= 12");
+        s.AllocateCombatNormal("combat.fire.r03.common", 3); s.AllocateCombatNormal("combat.fire.r05.c0", 3);
+        var star = new Dictionary<string, int> { ["key.combat.lance.star"] = 3 }; int consumedStars = 0;
+        Check(s.CombatPointsSpent(CombatTree.Fire) == 12 && s.TryUnlockCombatKey("CK-fire-8-0", id => star.ContainsKey(id) ? star[id] : 0, id => { star[id]--; consumedStars++; }), "star-I unlocks at spent 12 with star token");
+        Check(consumedStars == 1 && s.Specialization[(int)CombatTree.Fire] == -1, "star-I does not set specialization");
+        Check(!s.TryUnlockCombatKey("CK-fire-12-0", id => star[id], id => { }), "star-II gated until spent >= 21");
+        s.AllocateCombatNormal("combat.fire.r06.c0", 3); s.AllocateCombatNormal("combat.fire.r07.c0", 3); s.AllocateCombatNormal("combat.fire.r09.c0", 3);
+        Check(s.CombatPointsSpent(CombatTree.Fire) == 21 && s.TryUnlockCombatKey("CK-fire-12-0", id => star[id], id => { star[id]--; consumedStars++; }), "star-II unlocks at spent 21 and sets specialization");
+        Check(consumedStars == 2 && s.Specialization[(int)CombatTree.Fire] == 0, "star-II sets specialization to branch 0");
+        Check(!s.TryUnlockCombatKey("CK-fire-12-1", id => 1, id => { consumedStars++; }), "other branch locked after specialization");
+        var crown = new Dictionary<string, int> { ["key.combat.lance.crown"] = 1 };
+        Check(!s.TryUnlockCombatKey("CK-fire-15-0", id => crown.ContainsKey(id) ? crown[id] : 0, id => crown[id]--), "crown gated until spent >= 27");
+        s.AllocateCombatNormal("combat.fire.r10.c0", 3); s.AllocateCombatNormal("combat.fire.r11.c0", 3);
+        Check(s.CombatPointsSpent(CombatTree.Fire) == 27 && s.TryUnlockCombatKey("CK-fire-15-0", id => crown.ContainsKey(id) ? crown[id] : 0, id => crown[id]--), "crown unlocks at spent 27 with matching spec");
+        Check(s.EffectiveRank("CK-fire-15-0") == 1, "crown key effective 1");
+
+        // ---- gear: normal cap 3 + gear +3 = 6; zero gear on key/infinite/alchemy ----
+        var gearState = new TalentState { TalentPoints = 10 };
+        gearState.AllocateCombatNormal("combat.fire.r06.c0", 3);
+        gearState.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 3, ["TS01"] = 3, ["CK-fire-4-0"] = 2, ["combat.mobility.inf.c2"] = 5 });
+        Check(gearState.EffectiveRank("combat.fire.r06.c0") == 6, "normal cap3 + gear3 = effective 6");
+        Check(gearState.EffectiveRank("TS01") == 0 && gearState.EffectiveRank("CK-fire-4-0") == 0 && gearState.EffectiveRank("combat.mobility.inf.c2") == 0, "gear never boosts alchemy/key/infinite nodes");
+        var gearCap = new TalentState { TalentPoints = 10 };
+        gearCap.AllocateCombatNormal("combat.fire.r06.c0", 1);
+        gearCap.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 5 });
+        Check(gearCap.EffectiveRank("combat.fire.r06.c0") == 4, "gear contribution clamps +3 (base1 + gear3 = 4)");
+        var unstudied = new TalentState();
+        unstudied.SetGearBonuses(new Dictionary<string, int> { ["combat.fire.r06.c0"] = 3 });
+        Check(unstudied.EffectiveRank("combat.fire.r06.c0") == 0, "unstudied node stays 0 despite gear");
+
+        // ---- infinite allocation: INF-A1 (quality-cap-999) + combat infinite (R15) + INF-M3 (mobility 12) ----
+        var infA = new TalentState { TalentPoints = 100 };
+        Check(!infA.AllocateInfinite("INF-A1", 1, false), "INF-A1 refuses without quality-cap-999");
+        Check(infA.AllocateInfinite("INF-A1", 1, true) && infA.EffectiveRank("INF-A1") == 1 && infA.TalentPoints == 99, "INF-A1 allocates with qualityCap999, costs 1 point");
+        var infC = new TalentState { TalentPoints = 100 };
+        Check(!infC.AllocateInfinite("combat.fire.inf.c0", 1), "combat infinite refuses without R15");
+        infC.UnlockedKeys.Add("CK-fire-15-0");
+        Check(infC.AllocateInfinite("combat.fire.inf.c0", 1) && infC.EffectiveRank("combat.fire.inf.c0") == 1, "combat infinite allocates after R15");
+        var infM = new TalentState { TalentPoints = 100 };
+        infM.AllocateCombatNormal("combat.mobility.r01.common", 3); infM.AllocateCombatNormal("combat.mobility.r02.common", 3);
+        infM.AllocateCombatNormal("combat.mobility.r03.common", 3); infM.AllocateCombatNormal("combat.mobility.r05.c0", 3);
+        Check(infM.CombatPointsSpent(CombatTree.Mobility) == 12 && infM.AllocateInfinite("combat.mobility.inf.c2", 1) && infM.EffectiveRank("combat.mobility.inf.c2") == 1, "INF-M3 allocates at mobility spent 12 with no R15");
     }
 
     private static void GearAssemblyTests()
@@ -550,29 +596,39 @@ internal static class Program
         Check(TalentTechPolicy.ItemsForLevelTransition(5, 5) == 0 && TalentTechPolicy.ItemsForLevelTransition(5, 4) == 0 && TalentTechPolicy.ItemsForLevelTransition(5, 10) == 7, "v1.2 level item grants are idempotent/non-revoking and reward each crossed 5-multiple (5->10 = 4 normal + 1 base at 10 + 2 bonus = 7)");
         Func<string, int> gLevel = id => id == "TS01" ? 2 : id == "TS03" ? 1 : id == "TW04" ? 2 : id == "TW05" ? 1 : id == "TA05" ? 2 : id == "TAK01" ? 1 : 0;
         Func<string, bool> gKey = id => id == "TAK01";
-        Check(NativeTalentGate.Check("TK01", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v1.2 gate: alchemy key accepts exact rank thresholds");
-        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v1.2 gate: TWK02 requires TW04>=2 & TW05>=1");
-        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, id => id == "TW04" ? 1 : 1, gKey).StartsWith("locked=alchemy-rank;need=TW04>=2"), "v1.2 gate: TWK02 rejects rank1 TW04");
-        Check(NativeTalentGate.Check("TAK02", "alchemy", 0, 0, true, 0, -1, gLevel, id => false).StartsWith("locked=key-prerequisite;need=TAK01"), "v1.2 gate: TAK02 requires unlocked TAK01");
-        Check(NativeTalentGate.Check("combat.fire.r05", "fire", 5, 1, true, 3, -1, gLevel, gKey).StartsWith("locked=tree-points;need=4;spent=3"), "v1.2 gate: row5 key rejects only 3 spent normal levels");
-        Check(NativeTalentGate.Check("combat.fire.r05", "fire", 5, 1, true, 4, -1, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v1.2 gate: row5 key accepts 4 spent normal levels");
-        Check(NativeTalentGate.Check("CK-fire-15-0", "fire", 15, 0, true, 14, -1, gLevel, gKey).StartsWith("ok=combat-key-specialization"), "v1.2 gate: row15 key selects first unselected branch at spent14");
-        Check(NativeTalentGate.Check("combat.fire.r16.c1", "fire", 16, 1, true, 15, -1, gLevel, gKey).StartsWith("locked=branch-not-specialized"), "v1.2 gate: rows >15 reject before specialization");
-        Check(NativeTalentGate.Check("CK-fire-20-1", "fire", 20, 2, true, 19, 0, gLevel, gKey).StartsWith("locked=other-branch-selected"), "v1.2 gate: row20 other branch locked after specialization");
-        Check(NativeTalentGate.Check("CK-fire-25-1", "fire", 25, 2, true, 24, 2, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v1.2 gate: matching specialized branch row25 accepts spent24");
+        Check(NativeTalentGate.Check("TK01", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v2 gate: alchemy key accepts exact rank thresholds");
+        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, gLevel, gKey).StartsWith("ok=alchemy-key"), "v2 gate: TWK02 requires TW04>=2 & TW05>=1");
+        Check(NativeTalentGate.Check("TWK02", "alchemy", 0, 0, true, 0, -1, id => 1, gKey).StartsWith("locked=alchemy-rank;need=TW04>=2"), "v2 gate: TWK02 rejects rank1 TW04");
+        Check(NativeTalentGate.Check("TAK02", "alchemy", 0, 0, true, 0, -1, gLevel, id => false).StartsWith("locked=key-prerequisite;need=TAK01"), "v2 gate: TAK02 requires unlocked TAK01");
+        Check(NativeTalentGate.Check("INF-A1", "alchemy", 0, 0, false, 0, -1, gLevel, gKey).StartsWith("locked=quality-cap-999"), "v2 gate: INF-A1 requires QUALITY_CAP_999");
+        Check(NativeTalentGate.Check("INF-A1", "alchemy", 0, 0, false, 0, -1, gLevel, id => id == "QUALITY_CAP_999").StartsWith("ok=alchemy-infinite"), "v2 gate: INF-A1 accepts quality-cap-999 key");
+        Check(NativeTalentGate.Check("combat.fire.r01.common", "fire", 1, 0, false, 0, -1, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v2 gate: r01 normal needs spent 0");
+        Check(NativeTalentGate.Check("combat.fire.r03.common", "fire", 3, 0, false, 3, -1, gLevel, gKey).StartsWith("locked=tree-points;need=4"), "v2 gate: r03 normal needs spent 4");
+        Check(NativeTalentGate.Check("CK-fire-4-0", "fire", 4, -1, true, 6, -1, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v2 gate: dawn key accepts spent 6");
+        Check(NativeTalentGate.Check("CK-fire-8-0", "fire", 8, 0, true, 12, -1, gLevel, gKey).StartsWith("ok=combat-row-gate"), "v2 gate: star-I accepts spent 12 (no spec lock)");
+        Check(NativeTalentGate.Check("CK-fire-12-0", "fire", 12, 0, true, 21, -1, gLevel, gKey).StartsWith("ok=combat-key-specialization"), "v2 gate: star-II accepts spent 21 and sets spec");
+        Check(NativeTalentGate.Check("CK-fire-12-1", "fire", 12, 1, true, 21, 0, gLevel, gKey).StartsWith("locked=other-branch-selected"), "v2 gate: star-II other branch locked after spec 0");
+        Check(NativeTalentGate.Check("combat.fire.r13.c1", "fire", 13, 1, false, 21, 0, gLevel, gKey).StartsWith("locked=other-branch-selected"), "v2 gate: r13 normal other branch locked");
+        Check(NativeTalentGate.Check("CK-fire-15-0", "fire", 15, 0, true, 27, 0, gLevel, gKey).StartsWith("ok=combat-key-specialization"), "v2 gate: crown accepts spent 27 + matching spec");
+        Check(NativeTalentGate.Check("CK-fire-15-1", "fire", 15, 1, true, 27, 0, gLevel, gKey).StartsWith("locked=other-branch-selected"), "v2 gate: crown other branch locked");
+        Check(NativeTalentGate.Check("combat.fire.inf.c0", "fire", 0, 0, false, 0, -1, gLevel, id => id == "CK-fire-15-0").StartsWith("ok=combat-infinite-r15"), "v2 gate: fire infinite requires any R15");
+        Check(NativeTalentGate.Check("combat.fire.inf.c0", "fire", 0, 0, false, 0, -1, gLevel, id => false).StartsWith("locked=combat-infinite-r15"), "v2 gate: fire infinite locked without R15");
+        Check(NativeTalentGate.Check("combat.mobility.inf.c2", "mobility", 0, 0, false, 12, -1, gLevel, id => false).StartsWith("ok=combat-infinite-m3"), "v2 gate: INF-M3 needs mobility spent 12, no R15");
+        Check(NativeTalentGate.Check("combat.mobility.inf.c2", "mobility", 0, 0, false, 11, -1, gLevel, id => false).StartsWith("locked=infinite-tree-points;need=12"), "v2 gate: INF-M3 locked below mobility 12");
+        Check(NativeTalentGate.CheckQualityCap999(id => id == "TW05" ? 1 : 0) && !NativeTalentGate.CheckQualityCap999(id => 0), "v2 gate: #9219 quality-cap-999 requires TW05 >= 1");
         var nativeAlchemy = AlchemyTalentRanks.FromNativeProgress(id => id == "TW05" ? 2 : id == "TS01" ? 5 : 0, id => id == "TWK02");
         Check(nativeAlchemy.TW05 == 2 && nativeAlchemy.TS01 == 5 && nativeAlchemy.TWK02 == 1 && nativeAlchemy.TW04 == 0, "v1.2 native progress adapter maps ordinary completed levels and effective key flags without legacy wallet");
-        Check(WorkshopTalentPolicy.ManagedBufferStackCap(64, 0) == 64 && WorkshopTalentPolicy.ManagedBufferStackCap(64, 5) == 104, "v1.2 TW03: managed buffer stack cap adds +8 per native rank (base64: rank0=64, rank5=104; at old cap3=88)");
+        Check(WorkshopTalentPolicy.ManagedBufferStackCap(64, 0) == 64 && WorkshopTalentPolicy.ManagedBufferStackCap(64, 5) == 164, "v2 TW03: managed buffer stack cap adds +20 per native rank (base64: rank0=64, rank5=164)");
         int bp = 0, extra = 0; for (int i = 0; i < 9; i++) WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 1, true, out extra); Check(bp == 9 && extra == 0, "v1.2 TW04: rank1 auto completions 1..9 accumulate 9 points with no extra output yet");
         WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 1, true, out extra); Check(bp == 0 && extra == 1, "v1.2 TW04: rank1 tenth automatic completion requests one extra output and deducts 10 points");
         bp = 9; WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 2, true, out extra); Check(bp == 1 && extra == 1, "v1.2 TW04: rank2 at progress9 -> 11 requests one extra, keeps 1");
         WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 5, false, out extra); Check(bp == 1 && extra == 0, "v1.2 TW04: manual completion neither adds nor clears automatic batch progress");
         bp = 9; WorkshopTalentPolicy.ApplyBatchCompletion(ref bp, 15, true, out extra); Check(bp == 4 && extra == 2, "v1.2 TW04: outstanding accumulated rank points may pay multiple extras in one automatic completion (9+15 -> +2, remainder4; ranks capped externally)");
-        Check(WorkshopTalentPolicy.AutoCycleTicks(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoCycleTicks(100, 1, 40) == 96 && WorkshopTalentPolicy.AutoCycleTicks(100, 5, 40) == 80, "v1.2 TW01: automatic cycle time reduces 4%/rank then floors; example minPct40 gives 100->96..80 at ranks0/1/5");
-        Check(WorkshopTalentPolicy.AutoCycleTicks(7, 3, 40) == 6 && WorkshopTalentPolicy.AutoCycleTicks(1000, 99, 60) == 600, "v1.2 TW01: fractional result floors (7*88%=6) and configured minimum percentage clamps high ranks (min60 ->60%)");
-        Check(WorkshopTalentPolicy.AutoPower(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoPower(100, 1, 40) == 95 && WorkshopTalentPolicy.AutoPower(100, 5, 40) == 75, "v1.2 TW02: automatic power reduces 5%/rank then floors; example minPct40 gives 100->95..75 at ranks0/1/5");
-        Check(WorkshopTalentPolicy.AutoPower(39, 2, 40) == 35 && WorkshopTalentPolicy.AutoPower(1000, 99, 50) == 500, "v1.2 TW02: fractional result floors (39*90%=35) and configured minimum percentage clamps high ranks (min50 ->50%)");
-        Check(WorkshopTalentPolicy.AutoCycleTicks(1000, 99) == 250 && WorkshopTalentPolicy.AutoPower(1000, 99) == 250 && WorkshopTalentPolicy.AutoCycleTicks(1000, 5) == 800 && WorkshopTalentPolicy.AutoPower(1000, 5) == 750, "v1.2 final TW01/TW02 config: MinTimePct=25%, MinPowerPct=25%, clamp percent then floor; base1000 rank5 gives800/750, high rank floors at250");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoCycleTicks(100, 1, 40) == 90 && WorkshopTalentPolicy.AutoCycleTicks(100, 5, 40) == 50, "v2 TW01: automatic cycle time reduces 10%/rank then floors; minPct40 gives 100->90..50 at ranks0/1/5");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(7, 3, 40) == 4 && WorkshopTalentPolicy.AutoCycleTicks(1000, 99, 60) == 600, "v2 TW01: fractional result floors (7*70%=4) and configured minimum percentage clamps high ranks (min60 ->60%)");
+        Check(WorkshopTalentPolicy.AutoPower(100, 0, 40) == 100 && WorkshopTalentPolicy.AutoPower(100, 1, 40) == 88 && WorkshopTalentPolicy.AutoPower(100, 5, 40) == 40, "v2 TW02: automatic power reduces 12%/rank then floors; minPct40 gives 100->88..40 at ranks0/1/5");
+        Check(WorkshopTalentPolicy.AutoPower(39, 2, 40) == 29 && WorkshopTalentPolicy.AutoPower(1000, 99, 50) == 500, "v2 TW02: fractional result floors (39*76%=29) and configured minimum percentage clamps high ranks (min50 ->50%)");
+        Check(WorkshopTalentPolicy.AutoCycleTicks(1000, 99) == 250 && WorkshopTalentPolicy.AutoPower(1000, 99) == 250 && WorkshopTalentPolicy.AutoCycleTicks(1000, 5) == 500 && WorkshopTalentPolicy.AutoPower(1000, 5) == 400, "v2 final TW01/TW02 config: MinTimePct=25%, MinPowerPct=25%; base1000 rank5 gives500/400, high rank floors at250");
         Check(WorkshopTalentPolicy.AutoCycleTicks(1, 99) == 1 && WorkshopTalentPolicy.AutoPower(1, 99) == 1 && WorkshopTalentPolicy.AutoCycleTicks(0, 99) == 0 && WorkshopTalentPolicy.AutoPower(0, 99) == 0, "v1.2 final TW01/TW02: positive time/power always at least1 tick/1 kW even after clamp+floor; zero base stays0");
         int attempts = 0; var blocked = WorkshopTalentPolicy.ApplyBatchCompletionTransactional(9, 5, true, () => { attempts++; return false; });
         Check(blocked.Progress == 14 && blocked.GrantedExtraOutputs == 0 && blocked.HasUngrantedThreshold && attempts == 1, "v1.2 TW04 transactional: full output grants nothing, deducts no points, retains pending threshold14 for retry");
@@ -590,22 +646,28 @@ internal static class Program
         for (int i = 0; i < 4; i++) restoredA.OnAutomaticCompletion(2, () => true);
         var finalA = restoredA.OnAutomaticCompletion(2, () => true);
         Check(buildingA.ExportedProgress == 1 && restoredA.ExportedProgress == 1 && finalA.GrantedExtraOutputs == 1, "v1.2 TW04 per-building persistence DTO: restore A progress1 then five more rank2 completions -> 1,3,5,7,9,11 grants1 back to1; original snapshot untouched");
-        Check(NativeTalentEffectiveRanks.CombatNormal(5, 5, 2) == 7 && NativeTalentEffectiveRanks.CombatNormal(1, 5, 2) == 3, "v1.2 effective rank: combat base5+gear2 -> 7 (temporary over MaxLevel), base1+gear2 -> 3");
-        Check(NativeTalentEffectiveRanks.CombatNormal(5, 5, 5) == 8 && NativeTalentEffectiveRanks.CombatNormal(5, 5, -4) == 5 && NativeTalentEffectiveRanks.CombatNormal(9, 5, 3) == 8, "v1.2 effective rank: gear total clamps +3 (base5 -> max8), negative ignored, native base clamped to MaxLevel before gear");
-        Check(NativeTalentEffectiveRanks.CombatNormal(0, 5, 3) == 0 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(5, 5) == 5 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(99, 5) == 5, "v1.2 effective rank: unstudied combat node cannot be activated by gear; alchemy/no-gear ordinary ignores equipment and clamps to MaxLevel");
-        Check(NativeTalentEffectiveRanks.Key(true) == 1 && NativeTalentEffectiveRanks.Key(false) == 0, "v1.2 effective rank: key nodes binary effective unlock, never numeric gear bonus");
+        Check(NativeTalentEffectiveRanks.CombatNormal(3, 3, 3) == 6 && NativeTalentEffectiveRanks.CombatNormal(1, 3, 2) == 3, "v2 effective rank: combat base3+gear3 -> 6 (cap), base1+gear2 -> 3");
+        Check(NativeTalentEffectiveRanks.CombatNormal(3, 3, 5) == 6 && NativeTalentEffectiveRanks.CombatNormal(3, 3, -4) == 3 && NativeTalentEffectiveRanks.CombatNormal(9, 3, 3) == 6, "v2 effective rank: gear total clamps +3, negative ignored, native base clamped to max3");
+        Check(NativeTalentEffectiveRanks.CombatNormal(0, 3, 3) == 0 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(5, 3) == 3 && NativeTalentEffectiveRanks.OrdinaryWithoutGear(99, 3) == 3, "v2 effective rank: unstudied stays 0; alchemy ignores gear and clamps to max3");
+        Check(NativeTalentEffectiveRanks.Key(true) == 1 && NativeTalentEffectiveRanks.Key(false) == 0, "v2 effective rank: key nodes binary");
+        Check(NativeTalentEffectiveRanks.CombatInfinite(5, 40) == 5 && NativeTalentEffectiveRanks.CombatInfinite(99, 40) == 40, "v2 effective rank: infinite clamps to own max, zero gear");
         const string gearProbe = "combat.fire.r06.c0"; var loadout = new EquipLoadout(); var probes = GearCatalog.Variants.Where(v => v.Bonuses.Any(b => b.NodeId == gearProbe)).GroupBy(v => v.Slot).Select(g => g.First()).ToList();
         foreach (var pv in probes) loadout.Equip(pv);
         var gearSums = loadout.ComputeNodeBonuses(); int rawGear; gearSums.TryGetValue(gearProbe, out rawGear);
         int expectedEffective = rawGear > 0 ? 1 + Math.Min(3, rawGear) : 1;
-        var nativeMap = new Dictionary<string, int> { [gearProbe] = 1, ["combat.fire.r02.common"] = 0, ["combat.survival.r05.common"] = 5 }; var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(nativeMap.Keys, id => nativeMap[id], gearSums);
-        Check(probes.Count > 0 && rawGear > 0 && combatTable[gearProbe] == expectedEffective && combatTable["combat.fire.r02.common"] == 0 && combatTable["combat.survival.r05.common"] == 5, "v1.2 effective table: real GearCatalog probe has positive bonus; cap per-node applies only to studied combat normal; unstudied remains0");
+        var nativeMap = new Dictionary<string, int> { [gearProbe] = 1, ["combat.fire.r02.common"] = 0, ["combat.survival.r05.c1"] = 5 }; var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(nativeMap.Keys, id => nativeMap[id], gearSums);
+        Check(probes.Count > 0 && rawGear > 0 && combatTable[gearProbe] == expectedEffective && combatTable["combat.fire.r02.common"] == 0 && combatTable["combat.survival.r05.c1"] == 3, "v2 effective table: real GearCatalog probe has positive bonus; studied node cap applies; unstudied stays0; base5 clamps to max3");
         var stripped = new EquipLoadout(); var strippedSums = stripped.ComputeNodeBonuses();
-        Check(NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 5, gearSums) == 5 + Math.Min(3, rawGear) && NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 5, strippedSums) == 5, "v1.2 effective table: equip bonus raises studied base5, empty loadout restores base5 without changing base");
+        Check(NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 3, gearSums) == 3 + Math.Min(3, rawGear) && NativeTalentEffectiveRanks.ForCombatNode(gearProbe, 3, strippedSums) == 3, "v2 effective table: equip bonus raises studied base3, empty loadout restores base3");
         Check(TalentExperienceLedger.TotalExperienceForLevel(1) == 0 && TalentExperienceLedger.TotalExperienceForLevel(2) == 100 && TalentExperienceLedger.TotalExperienceForLevel(3) == 235, "v1.3 XP curve migrated from Dot: L1=0,L2=100,L3=235");
         Check(TalentExperienceLedger.LevelForExperience(0) == 1 && TalentExperienceLedger.LevelForExperience(99) == 1 && TalentExperienceLedger.LevelForExperience(100) == 2 && TalentExperienceLedger.LevelForExperience(234) == 2 && TalentExperienceLedger.LevelForExperience(235) == 3, "v1.3 XP levels: thresholds100/235 advance exactly one level");
-        int xpCap = TalentExperienceLedger.TotalExperienceForLevel(50);
-        Check(xpCap > 0 && TalentExperienceLedger.LevelForExperience(xpCap) == 50 && TalentExperienceLedger.LevelForExperience(xpCap + 999999) == 50 && TalentExperienceLedger.AddExperienceClamped(xpCap - 5, 100) == xpCap, "v1.3 XP capped at level50 total; overflow awards clamp without overflow");
+        Check(TalentExperienceLedger.MaximumLevel == 100000, "v2 XP: unlimited maximum level 100000");
+        long xp1000 = TalentExperienceLedger.TotalExperienceForLevel(1000);
+        Check(xp1000 == 17547435L && xp1000 < int.MaxValue, "v2 XP: TotalExperienceForLevel(1000) = 17,547,435 (below int.MaxValue)");
+        long xpOverflow = TalentExperienceLedger.TotalExperienceForLevel(50000);
+        Check(xpOverflow > int.MaxValue, "v2 XP: TotalExperienceForLevel(50000) exceeds int.MaxValue -> long required");
+        Check(TalentExperienceLedger.LevelForExperience((int)xp1000) == 1000, "v2 XP: LevelForExperience(TotalForLevel(1000)) round-trips to level 1000");
+        Check(TalentExperienceLedger.AddExperienceClamped(0, 100) == 100 && TalentExperienceLedger.AddExperienceClamped(int.MaxValue - 5, 100) == int.MaxValue, "v2 XP: AddExperienceClamped clamps at int.MaxValue");
         var vb = VoucherTransitionCatalog.All;
         Check(vb.Count == 28 && vb.Select(r => r.OutputItemId).Distinct(StringComparer.Ordinal).Count() == 28 && vb.Select(r => r.StableKey).Distinct(StringComparer.Ordinal).Count() == 28, "B transitional voucher catalog: 28 recipes, 28 unique stable keys and 28 distinct voucher outputs");
         Check(vb.All(r => r.Inputs.Count > 0 && r.Inputs.All(i => (i.VanillaItemId == 0 || (i.VanillaItemId >= 1101 && i.VanillaItemId <= 1402)) && (i.VanillaItemId == 0) == !string.IsNullOrEmpty(i.LocalItemKey) && i.Count > 0) && r.Seconds > 0), "B transitional voucher catalog: every recipe has positive provisional native-material or local-key inputs and seconds");
@@ -635,20 +697,20 @@ internal static class Program
         bool invalidKey = false; try { ledger.GetOrCreate("  "); } catch (ArgumentException) { invalidKey = true; }
         Check(invalidKey && ledger.Remove("building-B") && !ledger.ExportSnapshot().ContainsKey("building-B"), "v1.2 TW04 ledger: blank building key rejected and removed building has no exported progress");
         var cm = NativeCombatModifiers.Evaluate(new Dictionary<string, int> {
-            ["combat.fire.r01.common"] = 8, ["combat.fire.r02.common"] = 5, ["combat.fire.r03.common"] = 3, ["combat.fire.r04.common"] = 2,
-            ["combat.survival.r01.common"] = 4, ["combat.survival.r02.common"] = 5, ["combat.survival.r03.common"] = 2, ["combat.survival.r04.common"] = 6,
-            ["combat.mobility.r01.common"] = 8, ["combat.mobility.r02.common"] = 4, ["combat.mobility.r03.common"] = 3, ["combat.mobility.r04.common"] = 8,
+            ["combat.fire.r01.common"] = 2, ["combat.fire.r02.common"] = 5, ["combat.fire.r03.common"] = 3,
+            ["combat.survival.r01.common"] = 4, ["combat.survival.r02.common"] = 5, ["combat.survival.r03.common"] = 2,
+            ["combat.mobility.r01.common"] = 8, ["combat.mobility.r02.common"] = 4, ["combat.mobility.r03.common"] = 3,
             ["combat.fire.r01.c0"] = 99, ["TW05"] = 5 });
-        Check(cm.WeaponDamagePct == 32 && cm.WeaponEnergyCostPct == -25 && cm.WeaponFireRatePct == 9 && cm.WeaponRangePct == 10, "v1.2 common combat modifiers: fire damage/cost/rate/range use effective rank incl gear override (e.g effective8*4=32)");
-        Check(cm.MaxHpPct == 20 && cm.ShieldCapacityPct == 30 && cm.ShieldRechargePct == 12 && cm.DamageTakenPct == -12 && cm.WalkSpeedPct == 32 && cm.FlightSpeedPct == 16 && cm.WarpSpeedPct == 9 && cm.MoveEnergyCostPct == -40, "v1.2 common combat modifiers: survival/mobility totals exact; non-common/key/alchemy ids ignored");
+        Check(cm.WeaponDamagePct == 8 && cm.WeaponEnergyCostPct == -25 && cm.WeaponFireRatePct == 9, "v2 common combat modifiers: fire damage/cost/rate use effective rank");
+        Check(cm.MaxHpPct == 20 && cm.ShieldCapacityPct == 30 && cm.ShieldRechargePct == 12 && cm.WalkSpeedPct == 32 && cm.FlightSpeedPct == 16 && cm.WarpSpeedPct == 9, "v2 common combat modifiers: survival/mobility totals exact");
         var cmEmpty = NativeCombatModifiers.Evaluate(null);
-        Check(NativeCombatModifiers.PerRankEffects.Count == 12 && cmEmpty.WeaponDamagePct == 0 && cmEmpty.MoveEnergyCostPct == 0, "v1.2 common combat modifiers: exactly 12 mapped terms and null effective ranks produce zero modifiers");
-        Check(TalentTechPolicy.EffectiveCombatNormalRank(5, 5, 2) == 7, "v1.2: cap5 node with gear+2 has effective rank7 while equipped");
-        Check(TalentTechPolicy.EffectiveCombatNormalRank(5, 5, 0) == 5, "v1.2: removing gear returns effective rank to base5");
-        Check(TalentTechPolicy.EffectiveCombatNormalRank(3, 5, 9) == 6 && TalentTechPolicy.EffectiveCombatNormalRank(3, 5, -2) == 3, "v1.2: gear contribution clamps to +0..+3 independently of base");
-        Check(TalentTechPolicy.EffectiveCombatNormalRank(0, 5, 3) == 0, "v1.2: gear cannot activate unresearched native technology");
-        Check(TalentTechPolicy.EffectiveCombatNormalRank(9, 5, 0) == 5, "v1.2: base research beyond MaxLevel is clamped before temporary bonus");
-        Check(TalentTechPolicy.EffectiveAlchemyNormalRank(5, 5) == 5 && TalentTechPolicy.EffectiveAlchemyNormalRank(0, 5) == 0, "v1.2: alchemy ordinary ranks use native base only and ignore gear");
+        Check(NativeCombatModifiers.PerRankEffects.Count == 9 && cmEmpty.WeaponDamagePct == 0, "v2 common combat modifiers: exactly 9 mapped terms; null produces zero");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(3, 3, 3) == 6, "v2: cap3 node with gear+3 has effective rank6");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(3, 3, 0) == 3, "v2: removing gear returns effective rank to base3");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(3, 3, 9) == 6 && TalentTechPolicy.EffectiveCombatNormalRank(3, 3, -2) == 3, "v2: gear contribution clamps to +0..+3");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(0, 3, 3) == 0, "v2: gear cannot activate unresearched native technology");
+        Check(TalentTechPolicy.EffectiveCombatNormalRank(9, 3, 0) == 3, "v2: base research beyond MaxLevel is clamped");
+        Check(TalentTechPolicy.EffectiveAlchemyNormalRank(3, 3) == 3 && TalentTechPolicy.EffectiveAlchemyNormalRank(0, 3) == 0, "v2: alchemy ordinary ranks use native base only");
     }
 
     private static void WorkshopTests()
@@ -763,7 +825,7 @@ internal static class Program
         var reqTw0 = buildReq(); reqTw0.QualityCap = 999; reqTw0.Talents = new AlchemyTalentRanks();
         var reqTw1 = buildReq(); reqTw1.QualityCap = 999; reqTw1.Talents = new AlchemyTalentRanks { TW05 = 1 };
         var rTw0 = AlchemyWorkshopEngine.Execute(inv0, reqTw0); var rTw1 = AlchemyWorkshopEngine.Execute(inv1, reqTw1);
-        Check(rTw0.Success && rTw1.Success && rTw1.Quality == rTw0.Quality + 2 && rTw0.Quality < 999, "v1.7 workshop engine: TW05 effective rank1 adds +2 quality before cap (same request, cap999)");
+        Check(rTw0.Success && rTw1.Success && rTw1.Quality == rTw0.Quality + 5 && rTw0.Quality < 999, "v1.7 workshop engine: TW05 effective rank1 adds +5 quality before cap (same request, cap999)");
 
         Func<AlchemyInventory> newTraitInv = () =>
         {
@@ -1107,15 +1169,15 @@ internal static class Program
             "wave4 TW01: Advance exposes reduced required ticks and completes on tick 4 instead of base tick 5");
 
         Check(AlchemyAutoCycleEngine.EffectiveCyclePower(scheme5, new AlchemyTalentRanks()) == 500
-            && AlchemyAutoCycleEngine.EffectiveCyclePower(scheme5, new AlchemyTalentRanks { TW02 = 5 }) == 375
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(scheme5, new AlchemyTalentRanks { TW02 = 5 }) == 200
             && scheme5.BaseCyclePower == 500,
-            "wave4 TW02: effective power helper reduces 500 kW to 375 kW at rank5 while stored base power stays 500");
+            "wave4 TW02: effective power helper reduces 500 kW to 200 kW at rank5 while stored base power stays 500");
         var clampScheme = AlchemyScheme.Capture(autoRequestFactory(), true, 1000, 1000);
         Check(AlchemyAutoCycleEngine.EffectiveCycleTicks(clampScheme, new AlchemyTalentRanks { TW01 = 99 }) == 250
             && AlchemyAutoCycleEngine.EffectiveCyclePower(clampScheme, new AlchemyTalentRanks { TW02 = 99 }) == 250
-            && AlchemyAutoCycleEngine.EffectiveCycleTicks(clampScheme, new AlchemyTalentRanks { TW01 = 5 }) == 800
-            && AlchemyAutoCycleEngine.EffectiveCyclePower(clampScheme, new AlchemyTalentRanks { TW02 = 5 }) == 750,
-            "wave4 TW01/TW02: 25% clamp applies before flooring (1000@rank99->250, 1000@rank5->800/750)");
+            && AlchemyAutoCycleEngine.EffectiveCycleTicks(clampScheme, new AlchemyTalentRanks { TW01 = 5 }) == 500
+            && AlchemyAutoCycleEngine.EffectiveCyclePower(clampScheme, new AlchemyTalentRanks { TW02 = 5 }) == 400,
+            "wave4 TW01/TW02: 25% clamp applies before flooring (1000@rank99->250, 1000@rank5->500/400)");
         var minimumScheme = AlchemyScheme.Capture(autoRequestFactory(), true, 1, 1);
         Check(AlchemyAutoCycleEngine.EffectiveCycleTicks(minimumScheme, new AlchemyTalentRanks { TW01 = 99 }) == 1
             && AlchemyAutoCycleEngine.EffectiveCyclePower(minimumScheme, new AlchemyTalentRanks { TW02 = 99 }) == 1
@@ -1346,7 +1408,7 @@ internal static class Program
     private static void CombatStatAggregatorTests()
     {
         var neutral = CombatStatAggregator.Aggregate(null, null, null);
-        Check(neutral.EquippedCount == 0 && neutral.SecondaryCount == 0 && neutral.ConstructionDroneBonus == 0 && neutral.AutoPickupRadiusMeters == 0f && neutral.CombatDroneCountBonus == 0,
+        Check(neutral.EquippedCount == 0 && neutral.SecondaryCount == 0 && neutral.ConstructionDroneBonus == 0 && neutral.AutoPickupRadiusMeters == 0f,
             "combat neutral: zero equipment/secondary/drone/pickup counts");
         Check(!neutral.HasMainCannonGear && !neutral.HasSecondaryGear && !neutral.HasShieldGear && !neutral.HasArmorGear && !neutral.HasThrusterGear,
             "combat neutral: no gear flags");
@@ -1354,7 +1416,7 @@ internal static class Program
         Check(AllSheetPercentagesZero(neutral), "combat neutral: every *Pct == 0 (reflection)");
         Check(AllSheetFlagsFalse(neutral), "combat neutral: every bool flag false (reflection)");
         Check(AllFinite(neutral), "combat neutral: no NaN/Infinity");
-        Check(neutral.KeyFlags != null && !neutral.KeyFlags.IsUnlocked("CK-fire-5-0") && TrueFlagCount(neutral.KeyFlags) == 0, "combat neutral: no key unlocked");
+        Check(neutral.KeyFlags != null && !neutral.KeyFlags.IsUnlocked("CK-fire-4-0") && TrueFlagCount(neutral.KeyFlags) == 0, "combat neutral: no key unlocked");
         var neutralEmpty = CombatStatAggregator.Aggregate(new GearVariant[0], new Dictionary<string, int>(StringComparer.Ordinal), new string[0]);
         Check(!SheetDiffers(neutral, neutralEmpty), "combat neutral: empty list/dictionary/collection equals null neutral");
         var neutralSummary = neutral.ToSummaryZh();
@@ -1370,9 +1432,9 @@ internal static class Program
             Check(mainSheet.HasMainCannonGear && mainSheet.EquippedCount == 1 && mainSheet.SecondaryCount == 0 && !mainSheet.HasSecondaryGear && !mainSheet.HasShieldGear && !mainSheet.HasArmorGear && !mainSheet.HasThrusterGear,
                 "main MK" + mk + " fills only slot0");
             Check(Near(mainSheet.MainCannonDamageMultiplier, CombatStatAggregator.MainCannonDamageMkTable[mk - 1])
-                && Near(mainSheet.MainCannonRangeMultiplier, CombatStatAggregator.MainCannonRangeMkTable[mk - 1])
+                && Near(mainSheet.MainCannonRangeMultiplier, 1.0)
                 && Near(mainSheet.MainCannonIntervalMultiplier, 1.0) && Near(mainSheet.MainCannonEnergyCostMultiplier, 1.0) && Near(mainSheet.MainCannonEnergyCapacityMultiplier, 1.0),
-                "main MK" + mk + " damage/range base factor, neutral interval/energy");
+                "main MK" + mk + " damage base factor, neutral range/interval/energy");
 
             var secondary = TestGear("barrage_array", mk);
             var secondarySheet = TestAggregate(new[] { null, secondary, null, null, null });
@@ -1385,29 +1447,26 @@ internal static class Program
 
             var shield = TestGear("deflection_shield", mk);
             var shieldSheet = TestAggregate(new[] { null, null, shield, null, null });
-            Check(shieldSheet.HasShieldGear && !shieldSheet.HasArmorGear && !shieldSheet.HasThrusterGear && shieldSheet.EquippedCount == 1, "shield MK" + mk + " fills slot2");
-            Check(Near(shieldSheet.ShieldCapacityMultiplier, CombatStatAggregator.ShieldCapacityMkTable[mk - 1])
+            Check(shieldSheet.HasShieldGear && !shieldSheet.HasArmorGear && !shieldSheet.HasThrusterGear && shieldSheet.EquippedCount == 1 && shieldSheet.ShieldUnlocked, "shield MK" + mk + " fills slot2");
+            Check(shieldSheet.FlatShieldCapacity == CombatStatAggregator.ShieldFlatCapMkTable[mk - 1]
                 && shieldSheet.ShieldAbsorptionPct == (int)CombatStatAggregator.ShieldAbsorptionMkPctTable[mk - 1]
-                && Near(shieldSheet.ShieldAbsorption, shieldSheet.ShieldAbsorptionPct / 100.0)
                 && Near(shieldSheet.ShieldRadiusMultiplier, 1.0) && Near(shieldSheet.ShieldRechargeMultiplier, 1.0),
-                "shield MK" + mk + " capacity/absorption base values");
+                "shield MK" + mk + " flat cap/absorption base values");
 
             var armor = TestGear("composite_armor", mk);
             var armorSheet = TestAggregate(new[] { null, null, null, armor, null });
             Check(armorSheet.HasArmorGear && !armorSheet.HasShieldGear && armorSheet.EquippedCount == 1, "armor MK" + mk + " fills slot3");
             Check(Near(armorSheet.MaxHpMultiplier, CombatStatAggregator.ArmorHpMkTable[mk - 1])
-                && armorSheet.DamageReductionPct == (int)CombatStatAggregator.ArmorDamageReductionMkPctTable[mk - 1]
-                && Near(armorSheet.DamageReduction, armorSheet.DamageReductionPct / 100.0),
+                && armorSheet.DamageReductionPct == (int)CombatStatAggregator.ArmorDamageReductionMkPctTable[mk - 1],
                 "armor MK" + mk + " HP/DR base values");
 
             var thruster = TestGear("curvature_thruster", mk);
             var thrusterSheet = TestAggregate(new[] { null, null, null, null, thruster });
             Check(thrusterSheet.HasThrusterGear && thrusterSheet.EquippedCount == 1, "thruster MK" + mk + " fills slot4");
-            Check(Near(thrusterSheet.WalkSpeedMultiplier, CombatStatAggregator.ThrusterWalkMkTable[mk - 1])
-                && Near(thrusterSheet.FlightSpeedMultiplier, CombatStatAggregator.ThrusterWalkMkTable[mk - 1])
+            Check(Near(thrusterSheet.FlatWalkSpeed, CombatStatAggregator.ThrusterFlatWalkMkTable[mk - 1])
                 && Near(thrusterSheet.WarpSpeedMultiplier, CombatStatAggregator.ThrusterWarpMkTable[mk - 1])
                 && Near(thrusterSheet.MoveEnergyCostMultiplier, 1.0) && Near(thrusterSheet.WarpKeepingEnergyCostMultiplier, 1.0) && Near(thrusterSheet.WarpStartEnergyCostMultiplier, 1.0),
-                "thruster MK" + mk + " walk/sail/warp base values, neutral energy");
+                "thruster MK" + mk + " flat walk + warp base values, neutral energy");
         }
 
         // ---- Effective-rank pipeline: native base + gear, but only for studied nodes; native max 5 + gear 3 = 8 ----
