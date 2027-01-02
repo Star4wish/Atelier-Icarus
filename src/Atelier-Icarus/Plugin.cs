@@ -359,8 +359,8 @@ namespace AtelierIcarus
         /// Pending quantity is persisted and retried when package space becomes available. No abstract wallet is used.</summary>
         public string GrantTalentItemsForLevel(string argument)
         {
-            int requested; if (!int.TryParse(argument, out requested) || requested < 1 || requested > 50) return "error=invalid_level_1_to_50";
-            int from = Math.Max(1, Math.Min(50, state.talentItemLevel));
+            int requested; if (!int.TryParse(argument, out requested) || requested < 1 || requested > LevelPointLedger.MaxLevel) return "error=invalid_level_1_to_" + LevelPointLedger.MaxLevel;
+            int from = Math.Max(1, Math.Min(LevelPointLedger.MaxLevel, state.talentItemLevel));
             if (requested < from) return "error=level_cannot_decrease;currentItemLevel=" + from + ";requested=" + requested;
             int award = TalentTechPolicy.ItemsForLevelTransition(from, requested);
             if (requested > from) state.talentItemLevel = requested;
@@ -849,7 +849,7 @@ namespace AtelierIcarus
                 if (GUILayout.Button("TAK02")) { UpgradePanelAction(() => Host.UnlockAlchemyKey("TAK02")); }
                 if (GUILayout.Button("TWK01")) { UpgradePanelAction(() => Host.UnlockAlchemyKey("TWK01")); }
                 if (GUILayout.Button("TWK02")) { UpgradePanelAction(() => Host.UnlockAlchemyKey("TWK02")); }
-                if (GUILayout.Button("Fire CK-5")) { UpgradePanelAction(() => Host.UnlockCombatKey("CK-fire-5-0")); }
+                if (GUILayout.Button("Fire CK-4")) { UpgradePanelAction(() => Host.UnlockCombatKey("CK-fire-4-0")); }
                 GUILayout.EndHorizontal();
                 GUILayout.Space(4);
                 if (!_confirmReset)
@@ -902,7 +902,7 @@ namespace AtelierIcarus
         private void OnNativeTechUnlockedForTalentXp(int techId, int level, bool unlockedDirect)
         {
             if (techId <= 0 || unlockedDirect) return;
-            // Our owned techs (219 talents plus the independent 220th quality-cap tech) consume own resources; exclude them so spending cannot farm XP back.
+            // Our owned techs (143 talents plus the two independent techs #9219 quality-cap and #9220 prism-research) consume own resources; exclude them so spending cannot farm XP back.
             if (AtelierTalentTechRegistration.IsOwnedTechId(techId)) return;
             TalentExperienceRuntime.Pending.Enqueue(TalentExperienceLedger.ResearchExperience);
         }
@@ -1902,16 +1902,16 @@ namespace AtelierIcarus
                 bool repeatOk = s.mechaLevel == 5 && s.talentPoints == 6;
                 string decrease = Host.AdvanceMechaLevel("4");
                 bool decreaseOk = decrease.StartsWith("error=level_cannot_decrease") && s.mechaLevel == 5 && s.talentPoints == 6;
-                string to50 = Host.AdvanceMechaLevel("50");
-                bool level50Ok = s.mechaLevel == 50 && s.talentPoints == 69;
-                string above = Host.AdvanceMechaLevel("99");
-                bool capOk = s.mechaLevel == 50 && s.talentPoints == 69;
+                string to100 = Host.AdvanceMechaLevel("100");
+                bool level100Ok = s.mechaLevel == 100 && s.talentPoints == 129;
+                string above = Host.AdvanceMechaLevel("101");
+                bool noCapOk = s.mechaLevel == 101 && s.talentPoints == 130;
                 var fresh = new TalentState(); int init1 = LevelPointLedger.InitializeNewSaveAtLevelOne(fresh); int initAgain = LevelPointLedger.InitializeNewSaveAtLevelOne(fresh);
                 bool initOk = init1 == 1 && initAgain == 0 && fresh.TalentPoints == 1 && fresh.MechaLevel == 1;
                 var loaded = TalentPersistence.Load(s);
-                bool roundTrip = loaded.MechaLevel == 50 && loaded.TalentPoints == 69;
-                bool pass = invalid.StartsWith("error=invalid_level") && zero.StartsWith("error=invalid_level") && to5.StartsWith("ok=level") && level5Ok && repeat5.Contains("awardedPoints=0") && repeatOk && decreaseOk && to50.Contains("awardedPoints=63") && level50Ok && above.Contains("requested=99") && capOk && initOk && roundTrip;
-                Logger.LogInfo("[Atelier-Icarus] [TalentLevelTest] " + (pass ? "PASS" : "FAIL") + " invalid=[" + invalid + "] zero=[" + zero + "] to5=[" + to5 + "] level5Ok=" + level5Ok + " repeat5=[" + repeat5 + "] repeatNoDoubleGrant=" + repeatOk + " decrease=[" + decrease + "] decreaseRejected=" + decreaseOk + " to50=[" + to50 + "] level50Ok=" + level50Ok + " above=[" + above + "] capAt50=" + capOk + " newSaveInit=" + init1 + " initAgain=" + initAgain + " initOk=" + initOk + " adapterRoundTrip=" + roundTrip + " legacyConversion=" + LevelPointLedger.LegacyTechConversionPoints);
+                bool roundTrip = loaded.MechaLevel == 101 && loaded.TalentPoints == 130;
+                bool pass = invalid.StartsWith("error=invalid_level") && zero.StartsWith("error=invalid_level") && to5.StartsWith("ok=level") && level5Ok && repeat5.Contains("awardedPoints=0") && repeatOk && decreaseOk && to100.Contains("awardedPoints=123") && level100Ok && above.Contains("requested=101") && noCapOk && initOk && roundTrip;
+                Logger.LogInfo("[Atelier-Icarus] [TalentLevelTest] " + (pass ? "PASS" : "FAIL") + " invalid=[" + invalid + "] zero=[" + zero + "] to5=[" + to5 + "] level5Ok=" + level5Ok + " repeat5=[" + repeat5 + "] repeatNoDoubleGrant=" + repeatOk + " decrease=[" + decrease + "] decreaseRejected=" + decreaseOk + " to100=[" + to100 + "] level100Ok=" + level100Ok + " above=[" + above + "] noCapAt101=" + noCapOk + " newSaveInit=" + init1 + " initAgain=" + initAgain + " initOk=" + initOk + " adapterRoundTrip=" + roundTrip + " legacyConversion=" + LevelPointLedger.LegacyTechConversionPoints);
             }
             finally
             {
@@ -2039,15 +2039,15 @@ namespace AtelierIcarus
             try
             {
                 s.talentItemLevel = 1; s.talentPointItemsPending = 0;
-                string decline = Host.GrantTalentItemsForLevel("0"); bool declineOk = decline.StartsWith("error=invalid_level_1_to_50") && s.talentItemLevel == 1 && s.talentPointItemsPending == 0;
+                string decline = Host.GrantTalentItemsForLevel("0"); bool declineOk = decline.StartsWith("error=invalid_level_1_to_" + LevelPointLedger.MaxLevel) && s.talentItemLevel == 1 && s.talentPointItemsPending == 0;
                 string to5 = Host.GrantTalentItemsForLevel("5"); int afterFirst = pkg.GetItemCount(id);
                 int deliveredFirst = afterFirst - originalInventory; bool firstOk = to5.Contains("awardedItems=6") && deliveredFirst + s.talentPointItemsPending == 6 && deliveredFirst >= 0 && deliveredFirst <= 6;
                 string repeat = Host.GrantTalentItemsForLevel("5");
                 int afterRepeat = pkg.GetItemCount(id); bool repeatOk = repeat.Contains("awardedItems=0") && afterRepeat == afterFirst && s.talentItemLevel == 5;
                 string decrease = Host.GrantTalentItemsForLevel("4"); bool decreaseOk = decrease.StartsWith("error=level_cannot_decrease") && s.talentItemLevel == 5;
-                string to50 = Host.GrantTalentItemsForLevel("50"); int after50 = pkg.GetItemCount(id); int awarded50 = s.talentPointItemsPending + (after50 - originalInventory); bool capOk = to50.Contains("awardedItems=63") && awarded50 == 69 && s.talentItemLevel == 50;
+                string to100 = Host.GrantTalentItemsForLevel("100"); int after100 = pkg.GetItemCount(id); int awarded100 = s.talentPointItemsPending + (after100 - originalInventory); bool capOk = to100.Contains("awardedItems=123") && awarded100 == 129 && s.talentItemLevel == 100;
                 bool pass = declineOk && firstOk && repeatOk && decreaseOk && capOk;
-                Logger.LogInfo("[Atelier-Icarus] [TalentItemLevelTest] " + (pass ? "PASS" : "FAIL") + " declineOk=" + declineOk + " to5=[" + to5 + "] firstOk=" + firstOk + " deliveredFirst=" + deliveredFirst + " repeat=[" + repeat + "] repeatOk=" + repeatOk + " decreaseOk=" + decreaseOk + " to50=[" + to50 + "] awardedTotalTo50=" + awarded50 + " expected69=" + capOk + " inventoryNow=" + after50);
+                Logger.LogInfo("[Atelier-Icarus] [TalentItemLevelTest] " + (pass ? "PASS" : "FAIL") + " declineOk=" + declineOk + " to5=[" + to5 + "] firstOk=" + firstOk + " deliveredFirst=" + deliveredFirst + " repeat=[" + repeat + "] repeatOk=" + repeatOk + " decreaseOk=" + decreaseOk + " to100=[" + to100 + "] awardedTotalTo100=" + awarded100 + " expected129=" + capOk + " inventoryNow=" + after100);
             }
             finally
             {
@@ -2174,10 +2174,10 @@ namespace AtelierIcarus
             foreach (var spec in AtelierTalentTechRegistration.Specs)
             {
                 string verdict = AtelierTalentTechRegistration.CheckNativeGate(spec.PreferredId); if (verdict.StartsWith("ok=")) allowed++; else { blocked++; string key = verdict.Split(';')[0]; int n; reasons.TryGetValue(key, out n); reasons[key] = n + 1; }
-                if (spec.NodeId == "TW04" || spec.NodeId == "TS01" || spec.NodeId == "TK01" || spec.NodeId == "TWK02" || spec.NodeId == "TAK02" || spec.NodeId == "combat.fire.r01.common" || spec.NodeId == "CK-fire-5-0" || spec.NodeId == "combat.fire.r06.c0" || spec.NodeId == "CK-fire-15-0" || spec.NodeId == "combat.fire.r16.c0") samples.Add(spec.NodeId + "#" + spec.PreferredId + "=" + verdict);
+                if (spec.NodeId == "TW04" || spec.NodeId == "TS01" || spec.NodeId == "TK01" || spec.NodeId == "TWK02" || spec.NodeId == "TAK02" || spec.NodeId == "combat.fire.r01.common" || spec.NodeId == "CK-fire-4-0" || spec.NodeId == "combat.fire.r06.c0" || spec.NodeId == "CK-fire-15-0" || spec.NodeId == "combat.fire.r14.c0") samples.Add(spec.NodeId + "#" + spec.PreferredId + "=" + verdict);
             }
             int nativeTw04 = GameMain.history.CanEnqueueTech(AtelierTalentTechRegistration.Tw04PreferredId) ? 1 : 0, nativeRow1 = GameMain.history.CanEnqueueTech(9001) ? 1 : 0; bool ignoreFullKey = GameMain.history.CanEnqueueTechIgnoreFull(9004);
-            Logger.LogInfo("[Atelier-Icarus] [NativeTalentGateTest] READONLY allowed=" + allowed + "/219;blocked=" + blocked + ";reasons={" + string.Join(",", reasons.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)) + "};nativeCanEnqueue(TW04=" + nativeTw04 + ",firstFire9001=" + nativeRow1 + ",row5key9004IgnoreFull=" + ignoreFullKey + ");samples=[" + string.Join(" | ", samples) + "];mutatedState=false");
+            Logger.LogInfo("[Atelier-Icarus] [NativeTalentGateTest] READONLY allowed=" + allowed + "/145;blocked=" + blocked + ";reasons={" + string.Join(",", reasons.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)) + "};nativeCanEnqueue(TW04=" + nativeTw04 + ",firstFire9001=" + nativeRow1 + ",row4key9004IgnoreFull=" + ignoreFullKey + ");samples=[" + string.Join(" | ", samples) + "];mutatedState=false");
         }
         private void NativeTalentGateDifferentialUpdate()
         {
@@ -2309,13 +2309,13 @@ namespace AtelierIcarus
                 int capAfter = AtelierNativeTalentSnapshot.QualityCap; bool unlockedAfter = AtelierNativeTalentSnapshot.QualityCap999Unlocked; int qAfter = eval().QOut;
                 bool xpExcluded = AtelierTalentTechRegistration.IsOwnedTechId(capId);
                 bool saveOk = AtelierSaveCompatibility.Audit(h);
-                // Phase B: complete-219 save missing the 220th tech state must get ONLY a zero-progress 220th state via the save guard.
+                // Phase B: complete-145 save missing the #9219 tech state must get ONLY a zero-progress #9219 state via the save guard.
                 h.techStates.Remove(capId);
                 bool capMissingBeforeAudit = !h.techStates.ContainsKey(capId);
                 bool backfillAudit = AtelierSaveCompatibility.Audit(h);
                 TechState backfilled;
                 bool backfillOk = capMissingBeforeAudit && backfillAudit && h.techStates.TryGetValue(capId, out backfilled) && backfilled.curLevel == 0 && backfilled.maxLevel >= 1 && !backfilled.unlocked && AtelierSaveCompatibility.QualityCapZeroStateBackfilled;
-                // Phase C: with any of the 219 native talent states missing, the same save must stay incompatible and must NOT receive the 220th state.
+                // Phase C: with any of the 145 native talent states missing, the same save must stay incompatible and must NOT receive the #9219 state.
                 int specId = AtelierTalentTechRegistration.Specs[0].PreferredId;
                 TechState specOriginal = h.techStates[specId];
                 bool incompleteRefused;
@@ -2329,9 +2329,9 @@ namespace AtelierIcarus
                 {
                     h.techStates[specId] = specOriginal;
                 }
-                AtelierSaveCompatibility.Audit(h); // complete 219 again -> the guard backfills only the zero-progress 220th state
+                AtelierSaveCompatibility.Audit(h); // complete 145 again -> the guard backfills only the zero-progress #9219 state
                 bool pass = flagsOk && costOk && noPrereq && oldWhitelistExcluded && capBefore == 100 && !unlockedBefore && capAfter == 999 && unlockedAfter && qBefore == 100 && qAfter == 180 && xpExcluded && saveOk && backfillOk && incompleteRefused;
-                Logger.LogInfo("[Atelier-Icarus] [QualityCap999Test] " + (pass ? "PASS" : "FAIL") + " techId=" + capId + ";page1=" + (proto != null && proto.page == 1) + ";labfalse=" + (proto != null && !proto.IsLabTech) + ";published=" + (proto != null && proto.Published) + ";hidden=" + (proto != null && proto.IsHiddenTech) + ";obsolete=" + (proto != null && proto.IsObsolete) + ";max=" + (proto == null ? -1 : proto.MaxLevel) + ";costTalentPoint=" + costOk + ";noPrereq=" + noPrereq + ";oldWhitelistExcluded=" + oldWhitelistExcluded + ";cap=" + capBefore + "→" + capAfter + ";unlocked=" + unlockedBefore + "→" + unlockedAfter + ";probeQOut=" + qBefore + "→" + qAfter + ";xpExcluded=" + xpExcluded + ";saveCompatible=" + saveOk + ";backfillOnlyComplete219=" + backfillOk + ";incomplete219RefusedNoBackfill=" + incompleteRefused + ";probe=Material180+emptyBoard;inventoryMutation=false;actualWorkshop=false;nativeStateWillBeRestored=true");
+                Logger.LogInfo("[Atelier-Icarus] [QualityCap999Test] " + (pass ? "PASS" : "FAIL") + " techId=" + capId + ";page1=" + (proto != null && proto.page == 1) + ";labfalse=" + (proto != null && !proto.IsLabTech) + ";published=" + (proto != null && proto.Published) + ";hidden=" + (proto != null && proto.IsHiddenTech) + ";obsolete=" + (proto != null && proto.IsObsolete) + ";max=" + (proto == null ? -1 : proto.MaxLevel) + ";costTalentPoint=" + costOk + ";noPrereq=" + noPrereq + ";oldWhitelistExcluded=" + oldWhitelistExcluded + ";cap=" + capBefore + "→" + capAfter + ";unlocked=" + unlockedBefore + "→" + unlockedAfter + ";probeQOut=" + qBefore + "→" + qAfter + ";xpExcluded=" + xpExcluded + ";saveCompatible=" + saveOk + ";backfillOnlyComplete145=" + backfillOk + ";incomplete145RefusedNoBackfill=" + incompleteRefused + ";probe=Material180+emptyBoard;inventoryMutation=false;actualWorkshop=false;nativeStateWillBeRestored=true");
             }
             finally
             {
@@ -4149,14 +4149,14 @@ namespace AtelierIcarus
         }
         private void NativeCombatModifiersSnapshotUpdate()
         {
-            _nativeCombatModifiersSnapshotDone = true; var h = GameMain.history; var wanted = new Dictionary<string, int> { ["combat.fire.r01.common"] = 2, ["combat.survival.r02.common"] = 3, ["combat.mobility.r04.common"] = 4 };
+            _nativeCombatModifiersSnapshotDone = true; var h = GameMain.history; var wanted = new Dictionary<string, int> { ["combat.fire.r01.common"] = 2, ["combat.survival.r02.common"] = 3, ["combat.mobility.r03.common"] = 4 };
             var originals = new Dictionary<int, TechState>(); var specs = new Dictionary<string, AtelierTalentTechRegistration.NativeTalentSpec>();
             try
             {
                 foreach (var kv in wanted) { var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == kv.Key); specs[kv.Key] = spec; TechState orig = h.TechState(spec.PreferredId); originals[spec.PreferredId] = orig; var mod = orig; mod.maxLevel = Math.Max(1, spec.MaxLevel); mod.curLevel = kv.Value; h.techStates[spec.PreferredId] = mod; }
                 AtelierNativeTalentSnapshot.Refresh(h); var m = AtelierNativeTalentSnapshot.CombatModifiers;
-                bool pass = m.WeaponDamagePct == 8 && m.ShieldCapacityPct == 18 && m.MoveEnergyCostPct == -20 && m.WeaponEnergyCostPct == 0 && m.WeaponFireRatePct == 0 && m.WeaponRangePct == 0 && m.MaxHpPct == 0 && m.ShieldRechargePct == 0 && m.DamageTakenPct == 0 && m.WalkSpeedPct == 0 && m.FlightSpeedPct == 0 && m.WarpSpeedPct == 0;
-                Logger.LogInfo("[Atelier-Icarus] [NativeCombatModifiersSnapshot] " + (pass ? "PASS" : "FAIL") + " nativeRanks=[fire.r01.common2,survival.r02.common3,mobility.r04.common4];totals=[damagePct" + m.WeaponDamagePct + ",energyCostPct" + m.WeaponEnergyCostPct + ",fireRatePct" + m.WeaponFireRatePct + ",rangePct" + m.WeaponRangePct + ",maxHpPct" + m.MaxHpPct + ",shieldCapPct" + m.ShieldCapacityPct + ",shieldRechargePct" + m.ShieldRechargePct + ",damageTakenPct" + m.DamageTakenPct + ",walkPct" + m.WalkSpeedPct + ",flightPct" + m.FlightSpeedPct + ",warpPct" + m.WarpSpeedPct + ",moveEnergyPct" + m.MoveEnergyCostPct + "];revision=" + AtelierNativeTalentSnapshot.Revision + ";mechaMutation=false;inventoryMutation=false");
+                bool pass = m.WeaponDamagePct == 8 && m.ShieldCapacityPct == 18 && m.WarpSpeedPct == 12 && m.WeaponEnergyCostPct == 0 && m.WeaponFireRatePct == 0 && m.WeaponRangePct == 0 && m.MaxHpPct == 0 && m.ShieldRechargePct == 0 && m.DamageTakenPct == 0 && m.WalkSpeedPct == 0 && m.FlightSpeedPct == 0 && m.MoveEnergyCostPct == 0;
+                Logger.LogInfo("[Atelier-Icarus] [NativeCombatModifiersSnapshot] " + (pass ? "PASS" : "FAIL") + " nativeRanks=[fire.r01.common2,survival.r02.common3,mobility.r03.common4];totals=[damagePct" + m.WeaponDamagePct + ",energyCostPct" + m.WeaponEnergyCostPct + ",fireRatePct" + m.WeaponFireRatePct + ",rangePct" + m.WeaponRangePct + ",maxHpPct" + m.MaxHpPct + ",shieldCapPct" + m.ShieldCapacityPct + ",shieldRechargePct" + m.ShieldRechargePct + ",damageTakenPct" + m.DamageTakenPct + ",walkPct" + m.WalkSpeedPct + ",flightPct" + m.FlightSpeedPct + ",warpPct" + m.WarpSpeedPct + ",moveEnergyPct" + m.MoveEnergyCostPct + "];revision=" + AtelierNativeTalentSnapshot.Revision + ";mechaMutation=false;inventoryMutation=false");
             }
             finally
             {
@@ -4223,12 +4223,12 @@ namespace AtelierIcarus
             {
                 if (origDawn < 1) pkg.SetSize(originalPackageSize + 16);
                 s.talentPoints = 10; s.normalRanks = new Dictionary<string, int>(StringComparer.Ordinal); s.unlockedKeys = new List<string>();
-                string wrong = Host.AllocateCombatNormal("TW04 1"); string noKey = Host.UnlockCombatKey("CK-fire-5-0");
+                string wrong = Host.AllocateCombatNormal("TW04 1"); string noKey = Host.UnlockCombatKey("CK-fire-4-0");
                 string a1 = Host.AllocateCombatNormal("combat.fire.r06.c0 3"); string a2 = Host.AllocateCombatNormal("combat.fire.r06.c1 1"); bool allocOk = a1.StartsWith("ok=allocated") && a2.StartsWith("ok=allocated") && s.talentPoints == 6 && s.normalRanks["combat.fire.r06.c0"] == 3 && s.normalRanks["combat.fire.r06.c1"] == 1 && noKey.StartsWith("error=missing_key_item");
                 int rem; int dawnBeforeAdd = pkg.GetItemCount(dawnId); int added = pkg.AddItem(dawnId, 1, 0, out rem, false); if (added != 1) throw new InvalidOperationException("cannot seed combat voucher for test; dawnId=" + dawnId + " added=" + added + " remainInc=" + rem + " countBefore=" + dawnBeforeAdd + " origDawn=" + origDawn + " packageSize=" + pkg.size + " originalPackageSize=" + originalPackageSize);
-                string unlock = Host.UnlockCombatKey("CK-fire-5-0"); var loaded = TalentPersistence.Load(s);
-                bool unlockOk = unlock.StartsWith("ok=unlocked") && loaded.UnlockedKeys.Contains("CK-fire-5-0") && pkg.GetItemCount(dawnId) == origDawn && s.talentPoints == 6;
-                string reset = Host.ResetTalents(null); bool resetOk = reset.Contains("refunded=4") && s.talentPoints == 10 && s.normalRanks.Count == 0 && s.unlockedKeys.Contains("CK-fire-5-0");
+                string unlock = Host.UnlockCombatKey("CK-fire-4-0"); var loaded = TalentPersistence.Load(s);
+                bool unlockOk = unlock.StartsWith("ok=unlocked") && loaded.UnlockedKeys.Contains("CK-fire-4-0") && pkg.GetItemCount(dawnId) == origDawn && s.talentPoints == 6;
+                string reset = Host.ResetTalents(null); bool resetOk = reset.Contains("refunded=4") && s.talentPoints == 10 && s.normalRanks.Count == 0 && s.unlockedKeys.Contains("CK-fire-4-0");
                 s.talentPoints = 80; string[] nodes = { "combat.fire.r06.c0", "combat.fire.r06.c1", "combat.fire.r07.c0", "combat.fire.r07.c1", "combat.fire.r08.c0", "combat.fire.r08.c1", "combat.fire.r09.c0", "combat.fire.r09.c1" };
                 string allocErr = ""; foreach (var n in nodes) { string ar = Host.AllocateCombatNormal(n + " 3"); if (!ar.StartsWith("ok=allocated")) allocErr += ar + ";"; }
                 bool deepAlloc = string.IsNullOrEmpty(allocErr) && s.normalRanks.Count == 8 && s.talentPoints == 56 && TalentPersistence.Load(s).CombatPointsSpent(CombatTree.Fire) == 24;
@@ -4282,10 +4282,10 @@ namespace AtelierIcarus
             for (int i = 0; i < stateFields.Length; i++) stateValues[i] = stateFields[i].GetValue(CombatKeyRuntime.State);
             var keyUnlocks = new Dictionary<string, bool>(StringComparer.Ordinal)
             {
-                ["CK-survival-5-0"] = true, ["CK-survival-10-0"] = true, ["CK-survival-20-0"] = true,
-                ["CK-survival-15-1"] = true, ["CK-survival-25-1"] = true,
-                // Keep Iron Body off so the deterministic lethal test exercises Indomitable Soul only.
-                ["CK-survival-20-1"] = false,
+                ["CK-survival-4-0"] = true, ["CK-survival-8-0"] = true, ["CK-survival-12-0"] = true,
+                ["CK-survival-15-1"] = true, ["CK-survival-15-2"] = true,
+                // Keep Iron Body (CK-survival-12-1) off so the deterministic lethal test exercises Indomitable Soul (CK-survival-15-1) only.
+                ["CK-survival-12-1"] = false,
             };
             var originalStates = new Dictionary<int, TechState>(); var existed = new Dictionary<int, bool>();
             try
@@ -4372,11 +4372,10 @@ namespace AtelierIcarus
             if (!_enableSkillHotkeys || !GameMain.isRunning || VFInput.inputing || !AtelierSaveCompatibility.IsCompatible) return;
             if (!UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftAlt) && !UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightAlt)) return;
             string nodeId = null;
-            if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha1)) nodeId = "CK-fire-5-0";
-            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha2)) nodeId = "CK-fire-20-1";
-            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha3)) nodeId = "CK-fire-20-2";
-            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha4)) nodeId = "CK-survival-25-0";
-            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha5)) nodeId = "CK-mobility-5-0";
+            if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha1)) nodeId = "CK-fire-4-0";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha2)) nodeId = "CK-mobility-4-0";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha3)) nodeId = "CK-fire-15-0";
+            else if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Alpha4)) nodeId = "CK-survival-15-0";
             if (nodeId == null) return;
             CombatKeyRuntime.TryActivateSkillWithTip(nodeId);
         }
@@ -4464,7 +4463,7 @@ namespace AtelierIcarus
             var stateValues = new object[stateFields.Length];
             for (int i = 0; i < stateFields.Length; i++) stateValues[i] = stateFields[i].GetValue(CombatKeyRuntime.State);
 
-            string[] skillNodes = { "CK-fire-5-0", "CK-fire-20-1", "CK-survival-25-0", "CK-mobility-5-0" };
+            string[] skillNodes = { "CK-fire-4-0", "CK-mobility-4-0", "CK-fire-15-0", "CK-survival-15-0" };
             var originalTechStates = new Dictionary<int, TechState>();
             var techExisted = new Dictionary<int, bool>();
             foreach (string node in skillNodes)
@@ -4511,7 +4510,7 @@ namespace AtelierIcarus
                     if (activation.Activated) activated++;
                 }
                 skills4Ok = activated == skillNodes.Length;
-                var repeat = CombatKeyRuntime.TryActivateSkill("CK-fire-5-0");
+                var repeat = CombatKeyRuntime.TryActivateSkill("CK-fire-4-0");
                 cooldownOk = !repeat.Activated && !string.IsNullOrEmpty(repeat.Reason) && repeat.Reason.IndexOf("cooldown", StringComparison.Ordinal) >= 0;
                 bool immuneNow = CombatKeyRuntime.IsDamageImmune(GameMain.gameTick);
                 int hpBefore = mecha.hp;
@@ -4635,8 +4634,8 @@ namespace AtelierIcarus
                 if (!ctx.BulwarkActivated && (CombatPatches.RealShieldResistHits > 0 || elapsed >= 120))
                 {
                     ctx.BulwarkActivated = true;
-                    if (CombatKeyRuntime.TryActivateSkill("CK-survival-25-0").Activated) ctx.SkillsActivated++;
-                    if (CombatKeyRuntime.TryActivateSkill("CK-mobility-5-0").Activated) ctx.SkillsActivated++;
+                    if (CombatKeyRuntime.TryActivateSkill("CK-survival-15-0").Activated) ctx.SkillsActivated++;
+                    if (CombatKeyRuntime.TryActivateSkill("CK-mobility-4-0").Activated) ctx.SkillsActivated++;
                     Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] progress elapsedTicks=" + elapsed + ";realShieldHits=" + CombatPatches.RealShieldResistHits + ";realTakeDamageHits=" + CombatPatches.RealTakeDamageHits + ";skillsActivated=" + ctx.SkillsActivated);
                 }
                 if (elapsed < 300) return;
@@ -4716,7 +4715,7 @@ namespace AtelierIcarus
             ctx.StateValues = new object[ctx.StateFields.Length];
             for (int i = 0; i < ctx.StateFields.Length; i++) ctx.StateValues[i] = ctx.StateFields[i].GetValue(CombatKeyRuntime.State);
 
-            string[] skillNodes = { "CK-fire-5-0", "CK-fire-20-1", "CK-survival-5-0", "CK-survival-15-0", "CK-survival-20-0", "CK-survival-25-0", "CK-mobility-5-0" };
+            string[] skillNodes = { "CK-fire-4-0", "CK-fire-12-1", "CK-survival-4-0", "CK-survival-15-0", "CK-survival-12-0", "CK-survival-15-2", "CK-mobility-4-0" };
             foreach (string node in skillNodes)
             {
                 var spec = AtelierTalentTechRegistration.Specs.First(x => x.NodeId == node);
@@ -4784,8 +4783,8 @@ namespace AtelierIcarus
             player.uRotation = facing;
 
             CombatKeyRuntime.Reset();
-            if (CombatKeyRuntime.TryActivateSkill("CK-fire-5-0").Activated) ctx.SkillsActivated++;
-            if (CombatKeyRuntime.TryActivateSkill("CK-fire-20-1").Activated) ctx.SkillsActivated++;
+            if (CombatKeyRuntime.TryActivateSkill("CK-fire-4-0").Activated) ctx.SkillsActivated++;
+            if (CombatKeyRuntime.TryActivateSkill("CK-mobility-4-0").Activated) ctx.SkillsActivated++;
 
             _realDarkFogCombatPhase = 1; _realDarkFogCombatPhaseTick = GameMain.gameTick;
             Logger.LogInfo("[Atelier-Icarus] [RealDarkFogCombatTest] SETUP basePlanet=" + ctx.PlanetName + ";baseId=" + baseId + ";enemyCountAtBase=" + ctx.EnemyCountAtBase + ";skillsActivated=" + ctx.SkillsActivated + ";loadout=" + string.Join(",", state.loadout.Select(x => x ?? "empty")));
@@ -5093,12 +5092,12 @@ namespace AtelierIcarus
                 _equipmentPersistVerify = Config.Bind("Debug", "EquipmentPersistVerify", false, "Developer only with PersistVerify: log real restored loadout/gear bonuses/effective rank then clear test equipment state.").Value;
                 _combatTalentSelfTest = Config.Bind("Debug", "CombatTalentBackendSelfTest", false, "Developer only: exercise combat normal allocation, missing-voucher rejection, real voucher unlock, reset and restore.").Value;
                 _combatKeySelfTest = Config.Bind("Debug", "CombatKeySelfTest", false, "Developer only: live Mecha self-test for shield absorption/prism/emergency break and low-HP DR/lethal prevention, restoring all state.").Value;
-                _enableSkillHotkeys = Config.Bind("Combat", "EnableSkillHotkeys", true, "Enable Alt+1..Alt+5 active combat skill hotkeys: 1 Overload Core, 2 Barrage Storm, 3 Swarm Tide, 4 Eternal Bulwark, 5 Dash.").Value;
+                _enableSkillHotkeys = Config.Bind("Combat", "EnableSkillHotkeys", true, "Enable Alt+1..Alt+4 active combat skill hotkeys: 1 极限射频 (CK-fire-4-0), 2 矢量推进超频 (CK-mobility-4-0), 3 日冕裁决 (CK-fire-15-0), 4 不灭星穹 (CK-survival-15-0).").Value;
                 _darkFogCombatLiveSelfTest = Config.Bind("Debug", "DarkFogCombatLiveSelfTest", false, "Developer only: live end-to-end active-skill, Dark Fog loot and milestone self-test, restoring all state and inventory.").Value;
                 _realDarkFogCombatSelfTest = Config.Bind("Debug", "RealDarkFogCombatSelfTest", false, "Developer only: fight a live Dark Fog ground base with real skills/gear, real damage, real kills, real XP and real loot; restores all player/save state and exits without saving.").Value;
                 _talentTechSpikeSeed = Config.Bind("Debug", "TalentTechSpikeSeed", false, "Developer only: insert one real talent.point item into player inventory for native MechaLab manual-research spike; does not modify TechState.").Value;
                 _talentTechSpikeGrantCount = Config.Bind("Debug", "TalentTechSpikeGrantCount", 1, "Developer test-only count of talent.point items inserted by TalentTechSpikeSeed.").Value;
-        _talentItemLevelSelfTest = Config.Bind("Debug", "TalentItemLevelSelfTest", false, "Developer only: exercise real inventory item grants for level1->5->50, idempotence/pending accounting, then remove test items and restore ledger.").Value;
+        _talentItemLevelSelfTest = Config.Bind("Debug", "TalentItemLevelSelfTest", false, "Developer only: exercise real inventory item grants for level1->5->100, idempotence/pending accounting, then remove test items and restore ledger.").Value;
         _talentXpSelfTest = Config.Bind("Debug", "TalentExperienceSelfTest", false, "Developer only: exercise XP curve/level-up real item grants from 0->100->235 and restore; no save migration.").Value;
                 _talentPendingSelfTest = Config.Bind("Debug", "TalentItemPendingSelfTest", false, "Developer only: fill real package with steel, verify level item grants stay pending with no loss, free space and verify pending delivery, then clean up ledger/inventory.").Value;
                 _talentPendingAutoSelfTest = Config.Bind("Debug", "TalentPendingAutoSelfTest", false, "Developer only: full-package pending state then free slots and wait for production Update retry, without manual Retry call; verifies and restores.").Value;
@@ -5112,7 +5111,7 @@ namespace AtelierIcarus
                 _nativeTalentResearchSelfTest = Config.Bind("Debug", "NativeTalentResearchSelfTest", false, "Developer only: start real native EnqueueTech for allowed row1 ordinary talent #9001, observe level/inventory consumption, then pause/restore queue, TechState and package.").Value;
                 _nativeKeyResearchSelfTest = Config.Bind("Debug", "NativeKeyResearchSelfTest", false, "Developer only: temporary minimum ranks for TWK02, real voucher in package, native EnqueueTech key, observe voucher1/talent0 consumption, then restore all.").Value;
                 _nativeTalentEffectBridgeSelfTest = Config.Bind("Debug", "NativeTalentEffectBridgeSelfTest", false, "Developer only: read real native alchemy TechState into Core QualityEngine, vary TW05 0/1/2, verify +2 quality per level, restore state.").Value;
-                _qualityCap999SelfTest = Config.Bind("Debug", "QualityCap999TechSelfTest", false, "Developer only: in-memory verify the independent 220th quality-cap-999 tech registration, snapshot cap 100->999, QualityEngine clamp, XP exclusion and save audit, then restore TechState.").Value;
+                _qualityCap999SelfTest = Config.Bind("Debug", "QualityCap999TechSelfTest", false, "Developer only: in-memory verify the independent #9219 quality-cap-999 tech registration, snapshot cap 100->999, QualityEngine clamp, XP exclusion and save audit, then restore TechState.").Value;
                 _calibrationPrismResearchSelfTest = Config.Bind("Debug", "CalibrationPrismResearchSelfTest", false, "Developer only: verify the prism-research native tech consumes ONE real Rare gear variant via native EnqueueTech/MechaLab, completes natively, unlocks the A-stage calibration prism recipe gate, then restores TechState/queue/inventory.").Value;
                 _voucherBRegistrationSelfTest = Config.Bind("Debug", "VoucherBRegistrationSelfTest", false, "Developer only: A-stage migration audit: 0 B-stage voucher recipes, 17/17 tab recipes, 28 voucher items, real workshop craft/withdraw of voucher-a.combat-fire-dawn, crown/prism/TAK02 gates, then restore package/techStates.").Value;
                 _workshopCoreSelfTest = Config.Bind("Debug", "WorkshopCoreSelfTest", false, "Developer only: exercise self-managed workshop inventory, deterministic manual synthesis via formal native snapshot talents (TW05/TW03), product merge, transactional failure and AIC2 codec roundtrip, then restore state.").Value;
@@ -5224,12 +5223,12 @@ namespace AtelierIcarus
                 mod.RegisterCommand<string, string>("status", arg => Host.Status(), "Returns Atelier-Icarus core/runtime stage status.");
                 mod.RegisterCommand<string, string>("loot.simulate", arg => Host.SimulateLoot(arg), "Debug-only deterministic loot resolver input: 'Boss|eventId' or 'Elite:3|eventId'.");
                 mod.RegisterCommand<string, string>("loot.grant", arg => Host.GrantLootEvent(arg), "Trusted kill-event backend: resolves guarantees/dedupe, inserts every grant into the real player package atomically, then commits state.");
-                mod.RegisterCommand<string, string>("combat-activate-skill", arg => CombatKeyRuntime.TryActivateSkill(arg).Reason, "Activate one active combat key skill by node id (CK-fire-5-0, CK-fire-20-1, CK-fire-20-2, CK-fire-25-0, CK-survival-25-0, CK-mobility-5-0, ...); applies buffs immediately.");
+                mod.RegisterCommand<string, string>("combat-activate-skill", arg => CombatKeyRuntime.TryActivateSkill(arg).Reason, "Activate one active combat key skill by node id (CK-fire-4-0, CK-mobility-4-0, CK-fire-15-0, CK-survival-15-0); applies buffs immediately.");
                 mod.RegisterCommand<string, string>("calibration.template", arg => Host.SelectCalibrationTemplate(arg), "TWK02 directional calibration selection: a/b/c/d (0..3) or off; rejected until the key is unlocked.");
                 mod.RegisterCommand<string, string>("talent.status", arg => Host.TalentStatus(), "Returns persistent alchemy talent allocation and key unlock status.");
                 mod.RegisterCommand<string, string>("talent.allocate", arg => Host.AllocateAlchemyNormal(arg), "Alchemy normal-node backend: '<nodeId> [levels]' spends persisted talent points atomically.");
                 mod.RegisterCommand<string, string>("talent.unlock", arg => Host.UnlockAlchemyKey(arg), "Alchemy key-node backend: '<keyNodeId>' checks prerequisites and consumes exactly one real player-inventory key item.");
-                mod.RegisterCommand<string, string>("talent.level", arg => Host.AdvanceMechaLevel(arg), "Idempotent level-event backend: target level 1..50; each crossed level +1 and each crossed multiple of5 another+2. No legacy conversion.");
+                mod.RegisterCommand<string, string>("talent.level", arg => Host.AdvanceMechaLevel(arg), "Idempotent level-event backend: target level 1..100000; each crossed level +1 and each crossed multiple of5 (<=50) or multiple of10 (>50) another+2. No legacy conversion.");
                 mod.RegisterCommand<string, string>("talent.items.level", arg => Host.GrantTalentItemsForLevel(arg), "v1.2 trusted level-event backend: grants real talent.point inventory items, 1 per crossed level +2 extra on each 5-multiple, idempotent, pending on full package.");
                 mod.RegisterCommand<string, string>("talent.experience.add", arg => Host.AddTalentExperience(arg), "Trusted XP input: positive integer XP; normal path uses research +100 and player kills +5. Levels award real talent points.");
                 mod.RegisterCommand<string, string>("talent.native.snapshot", arg => { string r = AtelierNativeTalentSnapshot.Describe(arg); return r.StartsWith("ok=", StringComparison.Ordinal) ? r : AtelierNativeTalentSnapshot.DescribeCombat(arg); }, "Read-only native talent snapshot: alchemy node id returns native rank/key; combat ordinary id returns effective rank including temporary gear; key returns binary effective unlock.");
@@ -5265,7 +5264,7 @@ namespace AtelierIcarus
                 });
                 Logger.LogInfo("[Atelier-Icarus] BepInEx5 + DSPCore bound guid=" + PluginGuid + " version=" + Version + "; " + Host.Status());
                 Logger.LogInfo("[Atelier-Icarus] Content: registered items=" + AtelierContentCatalog.RegisteredItemCount + " plusMachines=2 pages=" + AtelierContentCatalog.RegisteredPageCount + " tabs=" + AtelierContentCatalog.RegisteredTabs + " recipes=15equipment+1station+1workshop recipeTab=" + AtelierRecipeCatalog.RegisteredRecipeTab + " finalArtItems=" + AtelierContentCatalog.RegisteredFinalIconCount + "/" + AtelierContentCatalog.RegisteredItemCount + " embeddedFiles=" + AtelierContentCatalog.EmbeddedIconCount + " talentArt=" + AtelierTalentArtRegistry.RegisteredIconCount + "/" + AtelierTalentArtRegistry.AvailableResourceCount + " boundNodes=" + AtelierTalentArtRegistry.BoundNodeCount + "; stage=PROTOTYPE-ALPHA.");
-                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA v0.7.0 (DSPCore 0.3.0; 241 items + 2 custom 3D buildings [calibration_cauldron, alchemy_workshop]; 219 native talent techs + qualityCap999 + prismResearch; 99 hidden / 101 retained upgrade-page relayout incl. Drive Engine 2901..2906; 39 combat key effects; 7 verified Dark Fog elite/boss prototype mappings; real tuning-catalyst consumption; verified on DSP 0.10.35.29642). Authoritative status: PROGRESS.md and docs/伊卡洛斯的炼金工房-完整开发文档.md.");
+                Logger.LogInfo("[Atelier-Icarus] Runtime stage: PROTOTYPE-ALPHA v0.7.0 (DSPCore 0.3.0; 241 items + 2 custom 3D buildings [calibration_cauldron, alchemy_workshop]; 143 native talent techs + #9219 qualityCap999 + #9220 prismResearch; 99 hidden / 101 retained upgrade-page relayout incl. Drive Engine 2901..2906; 30 combat key effects; 7 verified Dark Fog elite/boss prototype mappings; real tuning-catalyst consumption; verified on DSP 0.10.35.29642). Authoritative status: PROGRESS.md and docs/伊卡洛斯的炼金工房-完整开发文档.md.");
             }
             catch (Exception ex)
             {
