@@ -65,7 +65,7 @@ namespace AtelierIcarus
                     sig.Append(spec.PreferredId).Append(':').Append(level).Append(spec.IsKey ? (keyUnlocked ? "K1;" : "K0;") : ";");
                 }
             }
-            bool allowBarrageFlood = unlockedCombatKeys.Contains("CK-fire-25-1");
+            bool allowBarrageFlood = unlockedCombatKeys.Contains("CK-fire-15-1");
             string loadoutSig; GearVariant[] slotVariants; EquipLoadout loadout = BuildLoadout(out loadoutSig, allowBarrageFlood, out slotVariants); sig.Append("GEAR:").Append(loadoutSig);
             bool cap999 = AtelierTalentTechRegistration.IsQualityCap999Completed(history);
             sig.Append("CAP999:").Append(cap999 ? '1' : '0').Append(';');
@@ -73,17 +73,24 @@ namespace AtelierIcarus
             sig.Append("PRISM:").Append(prismDone ? '1' : '0').Append(';');
             string next = sig.ToString(); if (next == Signature) return false;
             var gearBonuses = loadout.ComputeNodeBonuses();
-            var combatIds = AtelierTalentTechRegistration.Specs.Where(x => x.Tree != "alchemy" && !x.IsKey).Select(x => x.NodeId).ToList();
             var specByNode = AtelierTalentTechRegistration.Specs.ToDictionary(x => x.NodeId, StringComparer.Ordinal);
-            var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(combatIds,
-                id => { TechState s; return history.techStates.TryGetValue(specByNode[id].PreferredId, out s) ? s.curLevel : 0; }, gearBonuses);
+            Func<string, int> nativeBase = id => { TechState s; return history.techStates.TryGetValue(specByNode[id].PreferredId, out s) ? s.curLevel : 0; };
+            // Combat ordinary nodes (gear applies) via the effective-rank table.
+            var combatNormalIds = AtelierTalentTechRegistration.Specs.Where(x => CombatTalentCatalog.IsCombatNormalNodeId(x.NodeId)).Select(x => x.NodeId).ToList();
+            var combatTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(combatNormalIds, nativeBase, gearBonuses);
+            // The 7 combat infinite nodes: ZERO gear bonus, clamped to their own MaxLevel (40 for INF-M3, 10000 otherwise).
+            foreach (var spec in AtelierTalentTechRegistration.Specs)
+            {
+                if (!CombatTalentCatalog.IsCombatInfiniteNodeId(spec.NodeId)) continue;
+                combatTable[spec.NodeId] = NativeTalentEffectiveRanks.CombatInfinite(nativeBase(spec.NodeId), spec.MaxLevel);
+            }
             CombatNormalEffective = combatTable; CombatModifiers = NativeCombatModifiers.Evaluate(combatTable);
             CombatStats = CombatStatAggregator.Aggregate(slotVariants, combatTable, unlockedCombatKeys);
             CombatKeyFlags = CombatStats.KeyFlags;
             QualityCap999Unlocked = cap999; QualityCap = AlchemyQualityCapPolicy.Resolve(cap999);
             PrismResearchCompleted = prismDone;
             Signature = next; Alchemy = ranks; Revision++;
-            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [NativeTalentSnapshot] REV " + Revision + " signatureChanged=true;owned=219+2(qualityCap999#" + AtelierTalentTechRegistration.QualityCapTechRuntimeId + ",prismResearch#" + AtelierTalentTechRegistration.PrismResearchTechRuntimeId + ");alchemyNormals=" + AlchemyTalentCatalog.NormalCount + ";alchemyKeys=" + AlchemyTalentCatalog.KeyCount + ";TW01=" + ranks.TW01 + ";TW02=" + ranks.TW02 + ";TW03=" + ranks.TW03 + ";TW04=" + ranks.TW04 + ";TW05=" + ranks.TW05 + ";TWK02=" + ranks.TWK02 + ";qualityCap999=" + (cap999 ? 1 : 0) + ";qualityCap=" + QualityCap + ";prismResearch=" + (prismDone ? 1 : 0) + ";combatNormalEffectiveBuilt=" + CombatNormalEffective.Count + ";combatCommonModifiers=damagePct" + CombatModifiers.WeaponDamagePct + ",energyCostPct" + CombatModifiers.WeaponEnergyCostPct + ",fireRatePct" + CombatModifiers.WeaponFireRatePct + ",rangePct" + CombatModifiers.WeaponRangePct + ",maxHpPct" + CombatModifiers.MaxHpPct + ",shieldCapPct" + CombatModifiers.ShieldCapacityPct + ",shieldRechargePct" + CombatModifiers.ShieldRechargePct + ",damageTakenPct" + CombatModifiers.DamageTakenPct + ",walkPct" + CombatModifiers.WalkSpeedPct + ",flightPct" + CombatModifiers.FlightSpeedPct + ",warpPct" + CombatModifiers.WarpSpeedPct + ",moveEnergyPct" + CombatModifiers.MoveEnergyCostPct + ";gearNodes=" + gearBonuses.Count + ";loadout=" + loadoutSig.TrimEnd('|') + ";consumer=CoreQualityEngine+CoreCombatEffectiveTable+CoreCombatModifierTotals;source=nativeTechStatesAndEquippedLoadout");
+            AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [NativeTalentSnapshot] REV " + Revision + " signatureChanged=true;owned=143+2(qualityCap999#" + AtelierTalentTechRegistration.QualityCapTechRuntimeId + ",prismResearch#" + AtelierTalentTechRegistration.PrismResearchTechRuntimeId + ");alchemyNormals=" + AlchemyTalentCatalog.NormalCount + ";alchemyKeys=" + AlchemyTalentCatalog.KeyCount + ";TW01=" + ranks.TW01 + ";TW02=" + ranks.TW02 + ";TW03=" + ranks.TW03 + ";TW04=" + ranks.TW04 + ";TW05=" + ranks.TW05 + ";TWK02=" + ranks.TWK02 + ";INF-A1=" + ranks.INF_A1 + ";qualityCap999=" + (cap999 ? 1 : 0) + ";qualityCap=" + QualityCap + ";prismResearch=" + (prismDone ? 1 : 0) + ";combatTableBuilt=" + CombatNormalEffective.Count + "(normal+infinite);combatCommonModifiers=damagePct" + CombatModifiers.WeaponDamagePct + ",energyCostPct" + CombatModifiers.WeaponEnergyCostPct + ",fireRatePct" + CombatModifiers.WeaponFireRatePct + ",rangePct" + CombatModifiers.WeaponRangePct + ",maxHpPct" + CombatModifiers.MaxHpPct + ",shieldCapPct" + CombatModifiers.ShieldCapacityPct + ",shieldRechargePct" + CombatModifiers.ShieldRechargePct + ",damageTakenPct" + CombatModifiers.DamageTakenPct + ",walkPct" + CombatModifiers.WalkSpeedPct + ",flightPct" + CombatModifiers.FlightSpeedPct + ",warpPct" + CombatModifiers.WarpSpeedPct + ",moveEnergyPct" + CombatModifiers.MoveEnergyCostPct + ";gearNodes=" + gearBonuses.Count + ";loadout=" + loadoutSig.TrimEnd('|') + ";consumer=CoreQualityEngine+CoreCombatEffectiveTable+CoreCombatModifierTotals;source=nativeTechStatesAndEquippedLoadout");
             return true;
         }
 
@@ -96,7 +103,7 @@ namespace AtelierIcarus
             if (id == "PRISM_RESEARCH" || id == "PRISMRESEARCH" || id == "PRISM")
                 return "ok=native-snapshot;revision=" + Revision + ";node=PRISM_RESEARCH;key=false;completed=" + (PrismResearchCompleted ? 1 : 0) + ";source=nativeTechStatesOnly;legacyWallet=false";
             if (!AlchemyTalentCatalog.TryGet(id, out TalentNodeDef def)) return "error=unknown_alchemy_node";
-            int rank = !def.IsKey ? (id == "TS01" ? Alchemy.TS01 : id == "TS02" ? Alchemy.TS02 : id == "TS03" ? Alchemy.TS03 : id == "TS04" ? Alchemy.TS04 : id == "TS05" ? Alchemy.TS05 : id == "TS06" ? Alchemy.TS06 : id == "TA01" ? Alchemy.TA01 : id == "TA02" ? Alchemy.TA02 : id == "TA03" ? Alchemy.TA03 : id == "TA04" ? Alchemy.TA04 : id == "TA05" ? Alchemy.TA05 : id == "TA06" ? Alchemy.TA06 : id == "TW01" ? Alchemy.TW01 : id == "TW02" ? Alchemy.TW02 : id == "TW03" ? Alchemy.TW03 : id == "TW04" ? Alchemy.TW04 : Alchemy.TW05) : (id == "TK01" ? Alchemy.TK01 : id == "TK02" ? Alchemy.TK02 : id == "TK03" ? Alchemy.TK03 : id == "TAK01" ? Alchemy.TAK01 : id == "TAK02" ? Alchemy.TAK02 : id == "TWK01" ? Alchemy.TWK01 : Alchemy.TWK02);
+            int rank = !def.IsKey ? (id == "INF-A1" ? Alchemy.INF_A1 : id == "TS01" ? Alchemy.TS01 : id == "TS02" ? Alchemy.TS02 : id == "TS03" ? Alchemy.TS03 : id == "TS04" ? Alchemy.TS04 : id == "TS05" ? Alchemy.TS05 : id == "TS06" ? Alchemy.TS06 : id == "TA01" ? Alchemy.TA01 : id == "TA02" ? Alchemy.TA02 : id == "TA03" ? Alchemy.TA03 : id == "TA04" ? Alchemy.TA04 : id == "TA05" ? Alchemy.TA05 : id == "TA06" ? Alchemy.TA06 : id == "TW01" ? Alchemy.TW01 : id == "TW02" ? Alchemy.TW02 : id == "TW03" ? Alchemy.TW03 : id == "TW04" ? Alchemy.TW04 : Alchemy.TW05) : (id == "TK01" ? Alchemy.TK01 : id == "TK02" ? Alchemy.TK02 : id == "TK03" ? Alchemy.TK03 : id == "TAK01" ? Alchemy.TAK01 : id == "TAK02" ? Alchemy.TAK02 : id == "TWK01" ? Alchemy.TWK01 : Alchemy.TWK02);
             return "ok=native-snapshot;revision=" + Revision + ";node=" + id + ";key=" + def.IsKey + ";value=" + rank + ";source=nativeTechStatesOnly;legacyWallet=false;qualityEngineConsumer=true";
         }
 

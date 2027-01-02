@@ -17,14 +17,23 @@ namespace AtelierIcarus
         internal static void GroundKill(PlanetFactory __instance, int enemyId, ref CombatStat combatStat)
         {
             if (!IsEligible(__instance == null ? null : __instance.gameData, __instance == null ? null : __instance.enemyPool, enemyId, combatStat)) return;
-            Pending.Enqueue(TalentExperienceLedger.KillExperience);
-            CaptureGround(__instance, enemyId);
+            EnemyClass cls = CaptureGround(__instance, enemyId);
+            Pending.Enqueue(ExperienceForClass(cls));
         }
         internal static void SpaceKill(SpaceSector __instance, int enemyId, ref CombatStat combatStat)
         {
             if (!IsEligible(__instance == null ? null : __instance.gameData, __instance == null ? null : __instance.enemyPool, enemyId, combatStat)) return;
-            Pending.Enqueue(TalentExperienceLedger.KillExperience);
-            CaptureSpace(__instance, enemyId);
+            EnemyClass cls = CaptureSpace(__instance, enemyId);
+            Pending.Enqueue(ExperienceForClass(cls));
+        }
+        private static int ExperienceForClass(EnemyClass cls)
+        {
+            switch (cls)
+            {
+                case EnemyClass.Elite: return TalentExperienceLedger.EliteKillExperience;
+                case EnemyClass.Boss: return TalentExperienceLedger.BossKillExperience;
+                default: return TalentExperienceLedger.KillExperience;
+            }
         }
         private static bool IsEligible(GameData game, EnemyData[] enemies, int enemyId, CombatStat stat)
         {
@@ -33,13 +42,13 @@ namespace AtelierIcarus
             SkillTarget lastCaster = stat.lastCaster;
             return lastCaster.type == ETargetType.Player || (lastCaster.id > 0 && (lastCaster.type == ETargetType.None || lastCaster.type == ETargetType.Craft));
         }
-        private static void CaptureGround(PlanetFactory factory, int enemyId)
+        private static EnemyClass CaptureGround(PlanetFactory factory, int enemyId)
         {
             try
             {
-                if (factory == null || factory.enemyPool == null || enemyId <= 0 || enemyId >= factory.enemyPool.Length) return;
+                if (factory == null || factory.enemyPool == null || enemyId <= 0 || enemyId >= factory.enemyPool.Length) return EnemyClass.Normal;
                 EnemyData enemy = factory.enemyPool[enemyId];
-                if (enemy.id != enemyId) return;
+                if (enemy.id != enemyId) return EnemyClass.Normal;
                 int level = 1;
                 bool isBossRoot = false;
                 EnemyDFGroundSystem system = factory.enemySystem;
@@ -56,22 +65,24 @@ namespace AtelierIcarus
                         }
                     }
                 }
-                EnqueueFact(enemy, false, level, isBossRoot);
+                EnemyClass cls = EnqueueFact(enemy, false, level, isBossRoot);
                 if (isBossRoot && system != null && system.planet != null)
                 {
                     EPlanetType planetType = system.planet.type;
                     if (planetType != EPlanetType.None) TalentMilestoneTracker.NotifyGroundBaseKilled(planetType);
                 }
+                return cls;
             }
             catch (Exception ex) { LogCaptureFailure("ground", ex); }
+            return EnemyClass.Normal;
         }
-        private static void CaptureSpace(SpaceSector sector, int enemyId)
+        private static EnemyClass CaptureSpace(SpaceSector sector, int enemyId)
         {
             try
             {
-                if (sector == null || sector.enemyPool == null || enemyId <= 0 || enemyId >= sector.enemyPool.Length) return;
+                if (sector == null || sector.enemyPool == null || enemyId <= 0 || enemyId >= sector.enemyPool.Length) return EnemyClass.Normal;
                 EnemyData enemy = sector.enemyPool[enemyId];
-                if (enemy.id != enemyId) return;
+                if (enemy.id != enemyId) return EnemyClass.Normal;
                 int level = 1;
                 bool isBossRoot = false;
                 EnemyDFHiveSystem hive = null;
@@ -82,11 +93,12 @@ namespace AtelierIcarus
                     level = hive.evolve.level;
                     isBossRoot = hive.rootEnemyId > 0 && hive.rootEnemyId == enemyId;
                 }
-                EnqueueFact(enemy, true, level, isBossRoot);
+                return EnqueueFact(enemy, true, level, isBossRoot);
             }
             catch (Exception ex) { LogCaptureFailure("space", ex); }
+            return EnemyClass.Normal;
         }
-        private static void EnqueueFact(EnemyData enemy, bool isSpace, int level, bool isBossRoot)
+        private static EnemyClass EnqueueFact(EnemyData enemy, bool isSpace, int level, bool isBossRoot)
         {
             EnemyClass resolved = DarkFogKillPolicy.ResolveClass(enemy.protoId, isSpace, false, isBossRoot);
             string eventId = BuildKillEventId(isSpace, enemy.id, enemy.protoId);
@@ -100,6 +112,7 @@ namespace AtelierIcarus
                 HiveOrBaseLevel = level,
                 Roll0To99 = DeterministicRoll(eventId)
             });
+            return resolved;
         }
         private static string BuildKillEventId(bool isSpace, int enemyId, int protoId)
         {

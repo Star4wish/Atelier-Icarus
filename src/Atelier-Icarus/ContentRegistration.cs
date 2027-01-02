@@ -236,25 +236,25 @@ namespace AtelierIcarus
                 var first = defs[0];
                 if (first.ItemId.EndsWith(".dawn", StringComparison.Ordinal))
                 {
-                    string treeZh = first.Tree == CombatTree.Fire ? "火力" : (first.Tree == CombatTree.Survival ? "生存" : "机动");
+                    string treeZh = first.Tree == CombatTree.Fire ? "火力" : (first.Tree == CombatTree.Survival ? "生存" : "枢机树");
                     Add(list, p, first.ItemId, first.ItemName, TreeEn(first.Tree) + " Dawn Dew",
-                        treeZh + "系第5行★关键节点「" + first.NodeName + "」的解锁凭证。消耗1件解锁，不扣天赋点；装备不能替代。",
-                        "Unlock token for the row-5 key node of the " + first.Tree + " tree. Consumes one, costs zero talent points, and cannot be replaced by gear.",
+                        treeZh + "系第" + first.Row + "行★关键节点「" + first.NodeName + "」的解锁凭证。消耗1件解锁，不扣天赋点；装备不能替代。",
+                        "Unlock token for the row-" + first.Row + " key node of the " + first.Tree + " tree. Consumes one, costs zero talent points, and cannot be replaced by gear.",
                         "key_dawn_" + first.Tree.ToString().ToLowerInvariant() + ".png", 100, "key_dawn.png");
                 }
                 else if (first.ItemId.EndsWith(".star", StringComparison.Ordinal))
                 {
                     string uses = string.Join("；", defs.Select(d => "第" + d.Row + "行" + d.Symbol + "「" + d.NodeName + "」"));
                     Add(list, p, first.ItemId, first.ItemName, first.Branch + " Star Contract",
-                        first.Branch + "分支专用星契，可重复制作。同一分支星契依次消耗于：" + uses + "；共需要3件走完该分支。第15行首次消耗时永久选定该分支，其他两支后段锁定。关键节点0天赋点、装备不能替代；不消耗Boss掉落。",
-                        "Reusable branch-specific star token for " + first.Branch + ". Consumed once each at rows 10, 15 and 20 of the same branch (three copies total). Row 15 permanently selects the branch; zero talent points, no gear bypass, no boss drops.",
+                        first.Branch + "分支专用星契，可重复制作。同一分支星契依次消耗于：" + uses + "；共需要2件走完该分支。第12行首次消耗时永久选定该分支，其他两支后段锁定。关键节点0天赋点、装备不能替代；不消耗Boss掉落。",
+                        "Reusable branch-specific star token for " + first.Branch + ". Consumed once each at rows 8 and 12 of the same branch (two copies total). Row 12 permanently selects the branch; zero talent points, no gear bypass, no boss drops.",
                         "key_star_" + first.ItemId.Split('.')[2] + ".png", 100, "key_star.png");
                 }
                 else
                 {
                     Add(list, p, first.ItemId, first.ItemName, first.Branch + " Crown Crystal",
-                        first.Branch + "分支第25行◆终极关键节点「" + first.NodeName + "」的解锁凭证。消耗1件解锁，不扣天赋点。纯炼金凭证，完全不消耗首领源质或任何Boss掉落；装备不能替代。",
-                        "Unlock token for the row-25 ultimate key node of the " + first.Branch + " branch. Consumes one, costs zero talent points. Pure alchemy token: it never consumes boss essence or any boss drop, and gear cannot replace it.",
+                        first.Branch + "分支第15行◆终极关键节点「" + first.NodeName + "」的解锁凭证。消耗1件解锁，不扣天赋点。纯炼金凭证，完全不消耗首领源质或任何Boss掉落；装备不能替代。",
+                        "Unlock token for the row-15 ultimate key node of the " + first.Branch + " branch. Consumes one, costs zero talent points. Pure alchemy token: it never consumes boss essence or any boss drop, and gear cannot replace it.",
                         "key_crown_" + first.ItemId.Split('.')[2] + ".png", 100, "key_crown.png");
                 }
             }
