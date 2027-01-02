@@ -10,6 +10,7 @@ namespace AtelierIcarus.Core
     {
         public string Id, NameZh, Tree, KeyItemId;
         public bool IsKey;
+        public bool IsInfinite;
         public int MaxRank = 3;
     }
 
@@ -31,13 +32,15 @@ namespace AtelierIcarus.Core
             k("TAK02", "深融定律", "key.alch.fusion_codex");
             k("TWK01", "自动调合", "key.alch.auto_gear");
             k("TWK02", "定向校准", "key.alch.calibration_prism");
+            nodes.Add(new TalentNodeDef { Id = "INF-A1", NameZh = "贤者之石提纯", Tree = "alchemy", IsInfinite = true, MaxRank = 10000 });
             byId = nodes.ToDictionary(d => d.Id, StringComparer.Ordinal);
         }
         public static IReadOnlyList<TalentNodeDef> All { get { return nodes; } }
         public static bool TryGet(string id, out TalentNodeDef def) { return byId.TryGetValue(id ?? string.Empty, out def); }
-        public static int NormalCount { get { return nodes.Count(d => !d.IsKey); } }
+        public static int NormalCount { get { return nodes.Count(d => !d.IsKey && !d.IsInfinite); } }
         public static int KeyCount { get { return nodes.Count(d => d.IsKey); } }
-        public static int NormalRankCapacity { get { return nodes.Where(d => !d.IsKey).Sum(d => d.MaxRank); } }
+        public static int InfiniteCount { get { return nodes.Count(d => d.IsInfinite); } }
+        public static int NormalRankCapacity { get { return nodes.Where(d => !d.IsKey && !d.IsInfinite).Sum(d => d.MaxRank); } }
     }
 
     public sealed class CombatKeyDef
@@ -47,61 +50,98 @@ namespace AtelierIcarus.Core
         public int Row, BranchIndex;
     }
 
+    public sealed class CombatInfiniteNodeDef
+    {
+        public string NodeId, Code, NameZh;
+        public CombatTree Tree;
+        public int BranchIndex, MaxLevel;
+        public bool RequiresAnyR15;
+        public int MinTreeSpent;
+    }
+
     public static class CombatTalentCatalog
     {
-        public const int NormalNodesPerTree = 52;
+        public const int NormalNodesPerTree = 27;
         public const int NormalMaxRank = 3;
-        public const int KeyNodesPerTree = 13;
-        public const int KeysPerTree = 13;
+        public const int KeyNodesPerTree = 10;
+        public const int KeysPerTree = 10;
         private static readonly List<CombatKeyDef> keys = new List<CombatKeyDef>();
-        private static readonly string[][] branches =
+        private static readonly Dictionary<string, CombatKeyDef> byId;
+        private static readonly List<CombatInfiniteNodeDef> infiniteNodes = new List<CombatInfiniteNodeDef>();
+        private static readonly Dictionary<string, CombatInfiniteNodeDef> infiniteById;
+
+        // v2 branch names (survival b2 工蜂->天穹, mobility b0 疾行->巡天) while voucher branch codes stay frozen.
+        private static readonly string[][] branchNames =
         {
-            new[] { "光矛", "弹幕", "蜂群" }, new[] { "壁垒", "铁壁", "工蜂" }, new[] { "疾行", "星跃", "反应堆" }
+            new[] { "光矛", "弹幕", "蜂群" }, new[] { "壁垒", "铁壁", "天穹" }, new[] { "巡天", "星跃", "反应堆" }
         };
         private static readonly string[][] branchCodes =
         {
             new[] { "lance", "barrage", "swarm" }, new[] { "bulwark", "ironwall", "drone" }, new[] { "sprint", "warp", "reactor" }
         };
-        private static readonly string[][] namesByRow =
+        // Key node names by tree, ordered [row4, row8 c0/c1/c2, row12 c0/c1/c2, row15 c0/c1/c2].
+        private static readonly string[][] keyNames =
         {
-            new[] { "光矛贯通", "双联装填", "编队指挥", "恒星级炮术", "弹药专家", "蜂群女皇", "日珥", "弹幕风暴", "蜂群狂潮", "日冕裁决", "弹幕洪流", "蜂群天灾" },
-            new[] { "相位护盾", "纳米装甲", "自动工厂", "绝对壁垒", "不动如山", "万机之父", "护盾棱镜", "钢铁之躯", "蜂群物流", "永恒壁垒", "不屈之魂", "机械降神" },
-            new[] { "相位冲刺", "曲率折跃", "能量之心", "风神", "星门", "永动机", "音爆", "群星之门", "零点反应堆", "瞬闪", "曲率跃迁", "永动核心" },
+            new[] { "极限射频", "棱镜折射", "双联齐射", "航母编队", "焦热熔穿", "交响弹链", "蜂群女皇", "日冕裁决", "弹幕洪流", "蜂群天灾" },
+            new[] { "应急相位盾", "护盾棱镜", "活性纳米躯体", "引力回收场", "新星过载盾", "泰坦反震装甲", "万机统御力场", "不灭星穹", "不屈战神", "机械降神" },
+            new[] { "矢量推进超频", "动量火控陀螺", "曲率滑流", "超临界燃烧室", "苍穹游骑兵", "轨道空降打击", "质能倾泻回路", "超音速风暴", "星海领航员", "戴森量子炉心" },
         };
-        private static readonly string[] commonRow5 = { "过载核心", "应急护盾", "冲刺" };
-        private static readonly Dictionary<string, CombatKeyDef> byId;
+
         static CombatTalentCatalog()
         {
             string[] tc = { "fire", "survival", "mobility" };
             string[] tcn = { "火力", "生存", "机动" };
             for (int t = 0; t < 3; t++)
             {
-                keys.Add(new CombatKeyDef { NodeId = "CK-" + tc[t] + "-5-0", Tree = (CombatTree)t, Row = 5, BranchIndex = -1, Branch = "共通", Symbol = "★", NodeName = commonRow5[t], ItemId = "key.combat." + tc[t] + ".dawn", ItemName = "启明灵露·" + tcn[t] });
-                int[] rows = { 10, 15, 20, 25 };
-                for (int ri = 0; ri < rows.Length; ri++)
-                {
-                    for (int b = 0; b < 3; b++)
-                    {
-                        int n = ri * 3 + b;
-                        keys.Add(new CombatKeyDef
-                        {
-                            NodeId = "CK-" + tc[t] + "-" + rows[ri] + "-" + b, Tree = (CombatTree)t, Row = rows[ri], BranchIndex = b,
-                            Branch = branches[t][b], Symbol = rows[ri] == 25 ? "◆" : (rows[ri] == 10 ? "★" : "★★"), NodeName = namesByRow[t][n],
-                            ItemId = rows[ri] == 25 ? "key.combat." + branchCodes[t][b] + ".crown" : "key.combat." + branchCodes[t][b] + ".star",
-                            ItemName = (rows[ri] == 25 ? "冠冕结晶·" : "星契·") + branches[t][b],
-                        });
-                    }
-                }
+                // R04 Dawn (spent >= 6), common node.
+                keys.Add(new CombatKeyDef { NodeId = "CK-" + tc[t] + "-4-0", Tree = (CombatTree)t, Row = 4, BranchIndex = -1, Branch = "共通", Symbol = "★", NodeName = keyNames[t][0], ItemId = "key.combat." + tc[t] + ".dawn", ItemName = "启明灵露·" + tcn[t] });
+                // R08 Star-I (spent >= 12, no spec lock).
+                for (int b = 0; b < 3; b++)
+                    keys.Add(new CombatKeyDef { NodeId = "CK-" + tc[t] + "-8-" + b, Tree = (CombatTree)t, Row = 8, BranchIndex = b, Branch = branchNames[t][b], Symbol = "★", NodeName = keyNames[t][1 + b], ItemId = "key.combat." + branchCodes[t][b] + ".star", ItemName = "星契·" + branchNames[t][b] });
+                // R12 Star-II (spent >= 21, 3-choose-1 spec lock locking R13-R15).
+                for (int b = 0; b < 3; b++)
+                    keys.Add(new CombatKeyDef { NodeId = "CK-" + tc[t] + "-12-" + b, Tree = (CombatTree)t, Row = 12, BranchIndex = b, Branch = branchNames[t][b], Symbol = "★★", NodeName = keyNames[t][4 + b], ItemId = "key.combat." + branchCodes[t][b] + ".star", ItemName = "星契·" + branchNames[t][b] });
+                // R15 Crown Ultimate (spent >= 27, spec-locked).
+                for (int b = 0; b < 3; b++)
+                    keys.Add(new CombatKeyDef { NodeId = "CK-" + tc[t] + "-15-" + b, Tree = (CombatTree)t, Row = 15, BranchIndex = b, Branch = branchNames[t][b], Symbol = "◆", NodeName = keyNames[t][7 + b], ItemId = "key.combat." + branchCodes[t][b] + ".crown", ItemName = "冠冕结晶·" + branchNames[t][b] });
             }
             byId = keys.ToDictionary(k => k.NodeId, StringComparer.Ordinal);
+
+            AddInfinite("combat.fire.inf.c0", "INF-F1", "超维火控增幅", CombatTree.Fire, 0, 10000, true, 0);
+            AddInfinite("combat.fire.inf.c2", "INF-F2", "无尽舰队统御", CombatTree.Fire, 2, 10000, true, 0);
+            AddInfinite("combat.survival.inf.c0", "INF-S1", "行星级护盾矩阵", CombatTree.Survival, 0, 10000, true, 0);
+            AddInfinite("combat.survival.inf.c2", "INF-S2", "泰坦合金结构", CombatTree.Survival, 2, 10000, true, 0);
+            AddInfinite("combat.mobility.inf.c0", "INF-M1", "人造恒星炉心", CombatTree.Mobility, 0, 10000, true, 0);
+            AddInfinite("combat.mobility.inf.c1", "INF-M2", "超光速曲率调谐", CombatTree.Mobility, 1, 10000, true, 0);
+            AddInfinite("combat.mobility.inf.c2", "INF-M3", "冯·诺依曼工蜂群", CombatTree.Mobility, 2, 40, false, 12);
+            infiniteById = infiniteNodes.ToDictionary(i => i.NodeId, StringComparer.Ordinal);
         }
+
+        private static void AddInfinite(string nodeId, string code, string nameZh, CombatTree tree, int branchIndex, int maxLevel, bool requiresAnyR15, int minTreeSpent)
+        {
+            infiniteNodes.Add(new CombatInfiniteNodeDef { NodeId = nodeId, Code = code, NameZh = nameZh, Tree = tree, BranchIndex = branchIndex, MaxLevel = maxLevel, RequiresAnyR15 = requiresAnyR15, MinTreeSpent = minTreeSpent });
+        }
+
         public static IReadOnlyList<CombatKeyDef> Keys { get { return keys; } }
         public static bool TryGetKey(string id, out CombatKeyDef def) { return byId.TryGetValue(id ?? string.Empty, out def); }
+        public static IReadOnlyList<CombatInfiniteNodeDef> InfiniteNodes { get { return infiniteNodes; } }
+        public static bool TryGetInfinite(string id, out CombatInfiniteNodeDef def) { return infiniteById.TryGetValue(id ?? string.Empty, out def); }
+        public static int InfiniteNodeCount { get { return infiniteNodes.Count; } }
+        public static int InfiniteNodesPerTree(CombatTree tree) { return infiniteNodes.Count(i => i.Tree == tree); }
+
+        public static bool IsCombatInfiniteNodeId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || !id.StartsWith("combat.", StringComparison.Ordinal)) return false;
+            return id.Contains(".inf.");
+        }
+
         public static bool IsCombatNormalNodeId(string id)
         {
             if (string.IsNullOrEmpty(id) || !id.StartsWith("combat.", StringComparison.Ordinal)) return false;
             if (!id.StartsWith("combat.fire.", StringComparison.Ordinal) && !id.StartsWith("combat.survival.", StringComparison.Ordinal) && !id.StartsWith("combat.mobility.", StringComparison.Ordinal)) return false;
-            return !id.Contains(".key.");
+            if (id.Contains(".key.")) return false;
+            if (id.Contains(".inf.")) return false;
+            return true;
         }
         public static int NormalNodeCount { get { return NormalNodesPerTree * 3; } }
         public static int NormalRankCapacity { get { return NormalNodeCount * NormalMaxRank; } }
@@ -130,10 +170,45 @@ namespace AtelierIcarus.Core
         public bool AllocateAlchemyNormal(string nodeId, int levels = 1)
         {
             TalentNodeDef def;
-            if (!AlchemyTalentCatalog.TryGet(nodeId, out def) || def.IsKey || levels <= 0) return false;
+            if (!AlchemyTalentCatalog.TryGet(nodeId, out def) || def.IsKey || def.IsInfinite || levels <= 0) return false;
             int current = AllocatedRank(nodeId);
             if (current + levels > def.MaxRank || TalentPoints < levels) return false;
             NormalRanks[nodeId] = current + levels; TalentPoints -= levels; return true;
+        }
+
+        /// <summary>Infinite / high-cap apex nodes cost 1 talent point per level and never receive gear bonuses.
+        /// Combat infinite nodes require their R15 crown (or INF-M3's mobility spent >= 12); INF-A1 requires quality-cap-999 completion.</summary>
+        public bool AllocateInfinite(string nodeId, int levels = 1, bool qualityCap999Completed = false)
+        {
+            if (levels <= 0) return false;
+            CombatInfiniteNodeDef inf;
+            if (CombatTalentCatalog.TryGetInfinite(nodeId, out inf))
+            {
+                int current = AllocatedRank(nodeId);
+                if (current + levels > inf.MaxLevel || TalentPoints < levels) return false;
+                if (!CombatInfinitePrerequisiteMet(inf)) return false;
+                NormalRanks[nodeId] = current + levels; TalentPoints -= levels; return true;
+            }
+            TalentNodeDef ad;
+            if (AlchemyTalentCatalog.TryGet(nodeId, out ad) && ad.IsInfinite)
+            {
+                int current = AllocatedRank(nodeId);
+                if (current + levels > ad.MaxRank || TalentPoints < levels) return false;
+                if (!qualityCap999Completed) return false;
+                NormalRanks[nodeId] = current + levels; TalentPoints -= levels; return true;
+            }
+            return false;
+        }
+
+        private bool CombatInfinitePrerequisiteMet(CombatInfiniteNodeDef inf)
+        {
+            if (inf.RequiresAnyR15)
+            {
+                string prefix = "CK-" + inf.Tree.ToString().ToLowerInvariant() + "-15-";
+                if (!UnlockedKeys.Contains(prefix + "0") && !UnlockedKeys.Contains(prefix + "1") && !UnlockedKeys.Contains(prefix + "2")) return false;
+            }
+            if (inf.MinTreeSpent > 0 && CombatPointsSpent(inf.Tree) < inf.MinTreeSpent) return false;
+            return true;
         }
 
         public bool AllocateCombatNormal(string nodeId, int levels = 1)
@@ -174,18 +249,36 @@ namespace AtelierIcarus.Core
 
         public bool IsAlchemyKeyUnlocked(string nodeId) { return UnlockedKeys.Contains(nodeId); }
 
+        private static int CombatKeySpentRequirement(int row)
+        {
+            switch (row)
+            {
+                case 4: return 6;   // dawn
+                case 8: return 12;  // star-I
+                case 12: return 21; // star-II (sets specialization)
+                case 15: return 27; // crown ultimate
+                default: return int.MaxValue;
+            }
+        }
+
         public bool TryUnlockCombatKey(string keyNodeId, Func<string, int> itemCount, Action<string> consumeOne)
         {
             CombatKeyDef def;
             if (!CombatTalentCatalog.TryGetKey(keyNodeId, out def) || UnlockedKeys.Contains(keyNodeId)) return false;
             int spent = CombatPointsSpent(def.Tree);
-            if (spent < def.Row - 1) return false;
+            if (spent < CombatKeySpentRequirement(def.Row)) return false;
             int spec = Specialization[(int)def.Tree];
-            if (def.Row >= 20 && spec != def.BranchIndex) return false;
-            if (def.Row == 15 && spec >= 0 && spec != def.BranchIndex) return false;
+            if (def.Row == 12)
+            {
+                if (spec >= 0 && spec != def.BranchIndex) return false;
+            }
+            else if (def.Row == 15)
+            {
+                if (spec < 0 || spec != def.BranchIndex) return false;
+            }
             if (itemCount == null || consumeOne == null || itemCount(def.ItemId) < 1) return false;
             consumeOne(def.ItemId);
-            if (def.Row == 15) Specialization[(int)def.Tree] = def.BranchIndex;
+            if (def.Row == 12) Specialization[(int)def.Tree] = def.BranchIndex;
             UnlockedKeys.Add(keyNodeId);
             return true;
         }
@@ -196,7 +289,7 @@ namespace AtelierIcarus.Core
             if (perNodeBonuses == null) return;
             foreach (var kv in perNodeBonuses)
             {
-                if (!CombatTalentCatalog.IsCombatNormalNodeId(kv.Key)) continue; // gear may never boost alchemy or key nodes
+                if (!CombatTalentCatalog.IsCombatNormalNodeId(kv.Key)) continue; // gear may never boost alchemy, key or infinite nodes
                 int capped = kv.Value < 0 ? 0 : (kv.Value > 3 ? 3 : kv.Value);
                 if (capped > 0) GearBonuses[kv.Key] = capped;
             }
@@ -208,10 +301,13 @@ namespace AtelierIcarus.Core
             if (AlchemyTalentCatalog.TryGet(nodeId, out ad))
             {
                 if (ad.IsKey) return UnlockedKeys.Contains(nodeId) ? 1 : 0;
-                return AllocatedRank(nodeId); // alchemy normal nodes are never boosted by equipment
+                return Math.Min(ad.MaxRank, AllocatedRank(nodeId)); // normal (3) and infinite (10000), never gear-boosted
             }
             CombatKeyDef cd;
             if (CombatTalentCatalog.TryGetKey(nodeId, out cd)) return UnlockedKeys.Contains(nodeId) ? 1 : 0;
+            CombatInfiniteNodeDef inf;
+            if (CombatTalentCatalog.TryGetInfinite(nodeId, out inf))
+                return Math.Min(inf.MaxLevel, AllocatedRank(nodeId)); // no gear bonus
             if (CombatTalentCatalog.IsCombatNormalNodeId(nodeId))
             {
                 int allocated = AllocatedRank(nodeId);
@@ -254,7 +350,7 @@ namespace AtelierIcarus.Core
     /// <summary>New-save only point ledger. Legacy technology conversion is deliberately absent: it always returns 0 points.</summary>
     public static class LevelPointLedger
     {
-        public const int MaxLevel = 50;
+        public const int MaxLevel = 100000;
         public const int ExtraEvery = 5;
         public const int ExtraPoints = 2;
         public const int LegacyTechConversionPoints = 0;
@@ -262,7 +358,7 @@ namespace AtelierIcarus.Core
         public static int PointsForReachingLevel(int level)
         {
             if (level < 1 || level > MaxLevel) throw new ArgumentOutOfRangeException(nameof(level));
-            return 1 + (level % ExtraEvery == 0 ? ExtraPoints : 0);
+            return level == 1 ? 1 : (level <= 50 ? (level % 5 == 0 ? 3 : 1) : (level % 10 == 0 ? 3 : 1));
         }
 
         /// <summary>Idempotence is enforced by the caller persisting MechaLevel and passing the old value.</summary>
