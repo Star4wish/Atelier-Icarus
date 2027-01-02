@@ -1,7 +1,8 @@
 """Seedream 5.5 art manifest for the unified upgrade-tab talent/technology icon library.
 
-41 original theme illustrations give every one of 219 planned talent nodes a deliberate icon assignment:
-4 tree crests + 9 combat branch emblems + 14 combat numeric themes + 7 alchemy ordinary themes + 7 alchemy key skills.
+61 original theme illustrations support the v2 143-node talent roster:
+4 tree crests + 11 combat branch emblems + 14 combat numeric themes + 7 alchemy ordinary themes + 7 alchemy key skills
++ 9 crown capstones + 8 infinite apex emblems + 1 core-engine crest.
 This is the asset library for the later TalentUpgradeView; it does not pretend that the tree UI is already wired.
 """
 from pathlib import Path
@@ -87,8 +88,32 @@ alch = [
 for k, zh, subject in alch:
     items.append(entry(k, "alchemy_key" if k.startswith("tech_key_") else "alchemy_theme", zh, subject))
 
-assert len(items) == 41, len(items)
-assert len({i["key"] for i in items}) == 41
+# ---------------------------------------------------------------- v2 expansion: 1 core crest + 2 branches + 9 crowns + 8 infinite apex
+items += [
+    entry("tech_crest_core_engine", "crest", "枢机系徽记", "A radiant azure-sapphire and astral-gold circular core-engine crest: an ornate brass astrolabe gyroscope orbiting a blazing miniature Dyson star reactor core, twin swept aerodynamic wings framing the lower arc, deep indigo enamel."),
+    entry("tech_branch_aegis_sky", "combat_branch", "天穹分支纹章", "A noble emerald-gold engineering command spire crest: a glowing golden orbital beacon tower projecting a hexagonal protective energy dome halo above two tiny sleek mechanical construction drones, luminous turquoise-emerald enamel."),
+    entry("tech_branch_skyrider", "combat_branch", "巡天分支纹章", "A dynamic supersonic twin-wing crest of polished silver and electric cyan-gold metal slicing upward through crackling sky-blue storm arcs and golden Mach shockwave rings, fierce aerodynamic momentum emblem."),
+    entry("tech_crown_corona", "crown", "冠冕·日冕裁决", "An imperial solar-judgment capstone medallion: a blazing miniature white-gold sun erupting with a piercing crimson-gold coronal beam through ornate winged solar-crown rings, dramatic glowing ember flares."),
+    entry("tech_crown_barrage_flood", "crown", "冠冕·弹幕洪流", "A dazzling four-turret storm capstone medallion: four symmetrical gilded micro-cannons arranged in a radiant fan unleashing an overwhelming deluge of golden-orange and electric-blue starlight projectiles, intense firepower crest."),
+    entry("tech_crown_swarm_calamity", "crown", "冠冕·蜂群天灾", "An apocalyptic imperial swarm capstone medallion: a crowned golden cybernetic queen-hornet sigil splitting into a swirling vortex of dozens of luminous amber-and-cyan phantom star-fighters in fractal formation."),
+    entry("tech_crown_immortal_dome", "crown", "冠冕·不灭星穹", "A supreme arcane-energy dome capstone medallion: a crystal celestial hemisphere woven from interlocking cyan shield hexagons and molten magenta-gold core-energy veins, glowing indestructible starlight vault."),
+    entry("tech_crown_war_god", "crown", "冠冕·不屈战神", "A titanic crimson-steel juggernaut capstone medallion: an ancient gilded war-titan breastplate crest blazing with an unstoppable molten ruby heart and radiating jagged golden-violet counter-shock lightning spikes."),
+    entry("tech_crown_deus_machina", "crown", "冠冕·机械降神", "A majestic clockwork-deity capstone medallion: an ornate golden celestial halo of interlocking precision gears radiating twelve converging emerald-cyan point-defense laser beams from orbiting miniature engineering drones."),
+    entry("tech_crown_supersonic", "crown", "冠冕·超音速风暴", "A breathtaking Mach-storm capstone medallion: a sleek silver-gold delta starfighter silhouette breaking through twin glowing cyan sonic-boom cones trailing crackling golden-blue thunderbolts."),
+    entry("tech_crown_star_navigator", "crown", "冠冕·星海领航员", "A cosmic grand-navigator capstone medallion: a luminous black-hole accretion disk and blue supergiant star balanced inside an imperial golden armillary sphere with gleaming sapphire warp compass needles."),
+    entry("tech_crown_dyson_core", "crown", "冠冕·戴森量子炉心", "A breathtaking Dyson-sphere heart capstone medallion: a miniature golden geodesic Dyson lattice encasing a blinding white-gold star, beaming concentric quantum energy filaments outward into a royal violet-gold ring."),
+    entry("tech_inf_firepower", "infinite", "巅峰∞·超维火控增幅", "A transcendent infinity-tier firepower medallion: a glowing golden infinity loop intertwined with a blazing crimson-white hyper-dimensional cannon prism and radiating artillery crosshairs, prismatic gold halo."),
+    entry("tech_inf_fleet", "infinite", "巅峰∞·无尽舰队统御", "A transcendent infinity-tier fleet medallion: an endless spiral galaxy arm composed of gleaming golden-cyan miniature starships orbiting a glowing prismatic infinity command emblem."),
+    entry("tech_inf_shield", "infinite", "巅峰∞·行星级护盾矩阵", "A transcendent infinity-tier shield medallion: a radiant aquamarine planetary globe wrapped in layered hexagonal crystal energy shields and crowned with a luminous silver-gold infinity ring."),
+    entry("tech_inf_titan", "infinite", "巅峰∞·泰坦合金结构", "A transcendent infinity-tier armor medallion: a monumental faceted titanium-gold fortress monolith reinforced by glowing bronze lattice ribs and an eternal glowing golden infinity seal at its heart."),
+    entry("tech_inf_reactor", "infinite", "巅峰∞·人造恒星炉心", "A transcendent infinity-tier reactor medallion: an artificial miniature blue-white star suspended inside triple golden magnetic containment rings encircled by a blazing magenta-gold infinity aura."),
+    entry("tech_inf_warp", "infinite", "巅峰∞·超光速曲率调谐", "A transcendent infinity-tier warp medallion: an infinite tunnel of nested sapphire and violet spacetime lenses stretching toward a blazing cyan star-point framed by a gleaming golden infinity ribbon."),
+    entry("tech_inf_drone_swarm", "infinite", "巅峰·冯·诺依曼工蜂群", "A transcendent golden-emerald industrial medallion: a geometric honeycomb matrix of sleek gilded construction drones multiplying outward in crisp harmonic symmetry with bright turquoise laser welding sparks."),
+    entry("tech_inf_alchemy", "infinite", "巅峰∞·贤者之石提纯", "A transcendent infinity-tier philosopher's-stone medallion: a flawless radiant crimson-gold multifaceted crystal philosopher's stone levitating above an ornate golden infinity alembic with five-element starlight motes."),
+]
+
+assert len(items) == 61, len(items)
+assert len({i["key"] for i in items}) == 61
 manifest = {
     "schema": 1, "purpose": "talent_technology_icon_library", "model_requested": "seedream5-5",
     "model_id": "doubao-seedream-5-5-261028", "size": "1K", "output_format": "png", "watermark": False, "optimize": False,
