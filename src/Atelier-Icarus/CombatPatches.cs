@@ -273,24 +273,19 @@ namespace AtelierIcarus
         private static double GetShieldAbsorption(CombatStatSheet stats, EffectiveCombatKeyBonuses keyBonuses)
         {
             if (stats == null) return 0.0;
+            // v2 shield presence: any shield stat source (gear, unlock or a shield key) keeps the shield alive.
+            CombatKeyFlags kf = stats.KeyFlags;
             bool shieldTalent = stats.ShieldAbsorptionPct > 0
-                || stats.ShieldCapacityPct > 0
-                || stats.ShieldRechargePct != 0
-                || stats.ShieldTreeAbsorptionPct > 0
-                || stats.ShieldTreeCapacityPct > 0
-                || stats.ShieldTreeRechargePct != 0
-                || stats.ShieldRadiusPct > 0
-                || stats.ShieldRechargeDelayReductionPct > 0
-                || stats.ShieldBurstDamagePct > 0
+                || stats.FlatShieldCapacity > 0L
+                || stats.ShieldCapacityMultiplier > 1.0
+                || stats.ShieldRechargeMultiplier > 1.0
+                || stats.FlatShieldRadius > 0f
+                || stats.ShieldRadiusMultiplier > 1.0
+                || stats.ShieldBreakDelayReductionPct > 0
                 || stats.ShieldReflectPct > 0
-                || stats.ShieldBreakExplosionPct > 0
-                || stats.ShieldBreakRechargeSeconds > 0
-                || stats.HasEmergencyShield
-                || stats.HasPhaseShield
-                || stats.HasAbsoluteBulwark
-                || stats.HasEternalBulwark
-                || stats.HasShieldPrism
-                || stats.HasMyriadMachines;
+                || stats.ShieldUnlocked
+                || stats.ShieldBurstUnlocked
+                || (kf != null && (kf.HasShieldPrism || kf.HasEmergencyPhaseShield || kf.HasNovaOverloadShield || kf.HasEternalVault));
             if (!stats.HasShieldGear && !shieldTalent) return 0.0;
 
             int effectivePct = keyBonuses != null
