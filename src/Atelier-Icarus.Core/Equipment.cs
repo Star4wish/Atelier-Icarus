@@ -39,16 +39,16 @@ namespace AtelierIcarus.Core
         public static readonly string BossEquipmentEssenceId = "mat.boss.essence";
         public static readonly GearBaseDef[] Bases =
         {
-            new GearBaseDef { Id = "photon_lance", NameZh = "光子长矛", NameEn = "Photon Lance", RoleZh = "主炮：单体高伤/蓄力/穿透", RoleEn = "Main cannon: heavy single-target damage, charge and penetration", Slot = GearSlot.MainCannon, MkPrimaryFactors = new[] { 1.0, 1.35, 1.8 },
-                EligibleCombatNodes = new[] { "combat.fire.r06.c0", "combat.fire.r07.c0", "combat.fire.r11.c0", "combat.fire.r12.c0" } },
-            new GearBaseDef { Id = "barrage_array", NameZh = "弹幕阵列", NameEn = "Barrage Array", RoleZh = "副炮：全自动清群", RoleEn = "Secondary weapon: fully automatic barrage for clearing groups", Slot = GearSlot.Secondary, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
-                EligibleCombatNodes = new[] { "combat.fire.r06.c1", "combat.fire.r07.c1", "combat.fire.r08.c1", "combat.fire.r09.c1" } },
+            new GearBaseDef { Id = "photon_lance", NameZh = "光子长矛", NameEn = "Photon Lance", RoleZh = "主炮：单体高伤/蓄力/穿透", RoleEn = "Main cannon: heavy single-target damage, charge and penetration", Slot = GearSlot.MainCannon, MkPrimaryFactors = new[] { 1.4, 2.2, 3.5 },
+                EligibleCombatNodes = new[] { "combat.fire.r05.c0", "combat.fire.r06.c0", "combat.fire.r07.c0", "combat.fire.r09.c0" } },
+            new GearBaseDef { Id = "barrage_array", NameZh = "弹幕阵列", NameEn = "Barrage Array", RoleZh = "副炮：全自动清群", RoleEn = "Secondary weapon: fully automatic barrage for clearing groups", Slot = GearSlot.Secondary, MkPrimaryFactors = new[] { 1.5, 2.5, 4.0 },
+                EligibleCombatNodes = new[] { "combat.fire.r05.c1", "combat.fire.r06.c1", "combat.fire.r07.c1", "combat.fire.r09.c1" } },
             new GearBaseDef { Id = "deflection_shield", NameZh = "偏导护盾", NameEn = "Deflection Shield", RoleZh = "护盾：吸收/充能/反射", RoleEn = "Shield: absorption, recharge and reflection", Slot = GearSlot.Shield, MkPrimaryFactors = new[] { 1.0, 1.4, 1.9 },
-                EligibleCombatNodes = new[] { "combat.survival.r06.c0", "combat.survival.r07.c0", "combat.survival.r08.c0", "combat.survival.r09.c0" } },
+                EligibleCombatNodes = new[] { "combat.survival.r05.c0", "combat.survival.r06.c0", "combat.survival.r07.c0", "combat.survival.r09.c0" } },
             new GearBaseDef { Id = "composite_armor", NameZh = "复合装甲", NameEn = "Composite Armor", RoleZh = "装甲：HP/减伤/无人机/拾取", RoleEn = "Armor: HP, damage reduction, drones and pickup range", Slot = GearSlot.Armor, MkPrimaryFactors = new[] { 1.0, 1.3, 1.7 },
-                EligibleCombatNodes = new[] { "combat.survival.r06.c1", "combat.survival.r07.c1", "combat.survival.r08.c1", "combat.survival.r09.c1" } },
+                EligibleCombatNodes = new[] { "combat.survival.r05.c1", "combat.survival.r06.c1", "combat.survival.r07.c1", "combat.survival.r09.c1" } },
             new GearBaseDef { Id = "curvature_thruster", NameZh = "曲率推进器", NameEn = "Curvature Thruster", RoleZh = "推进：速度/曲速/省能", RoleEn = "Thruster: movement speed, warp and energy saving", Slot = GearSlot.Thruster, MkPrimaryFactors = new[] { 1.0, 1.15, 1.35 },
-                EligibleCombatNodes = new[] { "combat.mobility.r06.c0", "combat.mobility.r07.c0", "combat.mobility.r08.c0", "combat.mobility.r09.c0" } },
+                EligibleCombatNodes = new[] { "combat.mobility.r05.c0", "combat.mobility.r06.c0", "combat.mobility.r07.c0", "combat.mobility.r09.c0" } },
         };
 
         public static readonly IReadOnlyList<GearVariant> Variants;

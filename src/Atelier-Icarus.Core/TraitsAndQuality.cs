@@ -132,6 +132,7 @@ namespace AtelierIcarus.Core
         public int TA01, TA02, TA03, TA04, TA05, TA06;
         public int TW01, TW02, TW03, TW04, TW05;
         public int TK01, TK02, TK03, TAK01, TAK02, TWK01, TWK02;
+        public int INF_A1;
         public static AlchemyTalentRanks FromRanks(IDictionary<string, int> ranks)
         {
             Func<string, int> r = id => ranks != null && ranks.ContainsKey(id) ? ranks[id] : 0;
@@ -141,6 +142,7 @@ namespace AtelierIcarus.Core
                 TA01 = r("TA01"), TA02 = r("TA02"), TA03 = r("TA03"), TA04 = r("TA04"), TA05 = r("TA05"), TA06 = r("TA06"),
                 TW01 = r("TW01"), TW02 = r("TW02"), TW03 = r("TW03"), TW04 = r("TW04"), TW05 = r("TW05"),
                 TK01 = r("TK01"), TK02 = r("TK02"), TK03 = r("TK03"), TAK01 = r("TAK01"), TAK02 = r("TAK02"), TWK01 = r("TWK01"), TWK02 = r("TWK02"),
+                INF_A1 = r("INF-A1"),
             };
         }
         /// <summary>v1.2 adapter: ordinary ranks come from completed native TechState levels; key flags from effective native unlock queries. No internal wallet is consulted.</summary>
@@ -158,18 +160,20 @@ namespace AtelierIcarus.Core
     {
         public int K_fill = 5;
         public int K_line = 2;
-        public int FillPctPerTS01 = 4;
-        public int LinkPctPerTS02 = 10;
-        public int HintPctPerTS03 = 15;
-        public int CatalystFlatPerTS04 = 2;
-        public int LineFlatPerTS05 = 1;
+        public int FillPctPerTS01 = 7;
+        public int LinkPctPerTS02 = 18;
+        public int HintPctPerTS03 = 25;
+        public int CatalystFlatPerTS04 = 4;
+        public int LineFlatPerTS05 = 2;
         public int TokenFlatPerTS06 = 1;
-        public int IngredientPctPerTA01 = 2;
-        public int TraitPointsPerTA02 = 3;
-        public int PostTraitPctPerTA03 = 1;
-        public int DarkFogFlatPerTA04 = 2;
-        public int FusionPctPerTA05 = 2;
-        public int ThreeTraitPointsPerTA06 = 1;
+        public int IngredientPctPerTA01 = 4;
+        public int TraitPointsPerTA02 = 5;
+        public int PostTraitPctPerTA03 = 2;
+        public int DarkFogFlatPerTA04 = 4;
+        public int FusionPctPerTA05 = 4;
+        public int ThreeTraitPointsPerTA06 = 2;
+        public int Tw05FlatPerRank = 5;
+        public int InfA1FlatPerRank = 4;
         public int GearTraitPointsPerMantlePp = 0;
         public static QualityTuning Default { get { return new QualityTuning(); } }
     }
@@ -244,7 +248,7 @@ namespace AtelierIcarus.Core
             r.Q1 = r.QF3 + r.BBossLink;
             r.Q2 = r.Q1 + (int)FloorMul(r.Q1, r.PEffective);
             r.Q3 = r.Q2 + (int)FloorMul(r.Q1, k.PostTraitPctPerTA03 * t.TA03);
-            int candidate = r.Q3 + 2 * t.TW05;
+            int candidate = r.Q3 + k.Tw05FlatPerRank * t.TW05 + k.InfA1FlatPerRank * t.INF_A1;
             r.QOut = candidate < 0 ? 0 : (candidate > req.QualityCap ? req.QualityCap : candidate);
             r.RawCompletionTokens = b.FullLines;
             r.ExtraOutputNormal = Math.Min(2, (b.FullLines + k.TokenFlatPerTS06 * t.TS06) / 3);

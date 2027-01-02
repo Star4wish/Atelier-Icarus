@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AtelierIcarus.Core
 {
     /// <summary>
-    /// Mutable runtime bookkeeping for the 39 combat key nodes. All timestamps are native game ticks (60 ticks = 1s).
+    /// Mutable runtime bookkeeping for the 30 v2 combat key nodes. All timestamps are native game ticks (60 ticks = 1s).
     /// The class is pure data so it can be unit-tested and snapshotted without Unity.
     /// </summary>
     public sealed class CombatKeyRuntimeState
@@ -12,126 +12,205 @@ namespace AtelierIcarus.Core
         public long CurrentTick;
         public long LastHitTick;
 
+        public long OverloadUntilTick;
+        public long OverloadReadyTick;
+        public long OverclockUntilTick;
+        public long OverclockReadyTick;
+        public long CoronaVerdictReadyTick;
+        public int CoronaHitCounter;
+        public long ImmortalDomeReadyTick;
+        public long ImmortalDomeActiveUntilTick;
         public long EmergencyShieldReadyTick;
-        public long IronBodyReadyTick;
-        public long IndomitableSoulReadyTick;
+        /// <summary>Extra field (beyond the v2 contract list): transient immunity window for 应急相位盾 (1.5s).</summary>
         public long ImmuneUntilTick;
+        public long UndyingFuryUntilTick;
+        public long UndyingFuryReadyTick;
+        public long OrbitalDropUntilTick;
 
+        public long MeltdownTargetId;
+        public int MeltdownStacks;
+        public int SymphonyFireStacks;
+        public int WarIntentStacks;
+        public long WarIntentExpireTick;
+        public long ShieldAbsorbedAccumulator;
+        public long NextNovaReadyTick;
+        public int StarResonanceTier;
+
+        public double LiveSpeedMetersPerSec;
         /// <summary>Current HP fraction, 0..1 (default 1.0 when no mecha data is available).</summary>
         public double CurrentHpRatio = 1.0;
         /// <summary>Current core-energy fraction, 0..1 (default 1.0 when no mecha data is available).</summary>
         public double CurrentCoreEnergyRatio = 1.0;
+        public double CurrentCoreEnergy;
+        public double DysonPowerWatts;
+        public int IdleConstructionDrones;
+        public int ActiveFleetCount;
+        public double OverArmorHp;
+        public long RecentShieldAbsorbDamage;
 
-        public long OverloadUntilTick;
-        public long OverloadReadyTick;
-        public long BarrageStormUntilTick;
-        public long BarrageStormReadyTick;
-        public long SwarmTideUntilTick;
-        public long SwarmTideReadyTick;
-        public long EternalBulwarkUntilTick;
-        public long EternalBulwarkReadyTick;
-        public long PhaseDashBuffUntilTick;
-        public long DashReadyTick;
-        public long WarpFoldReadyTick;
-        public long BlinkReadyTick;
-        public long CoronaVerdictReadyTick;
-        public long GateOfStarsReadyTick;
-        public long WarpJumpReadyTick;
-
-        /// <summary>Restores every tick timer and ratio to a clean, non-buffed state.</summary>
+        /// <summary>Restores every tick timer, counter and ratio to a clean, non-buffed state.</summary>
         public void Reset()
         {
             CurrentTick = 0L;
             LastHitTick = 0L;
-            EmergencyShieldReadyTick = 0L;
-            IronBodyReadyTick = 0L;
-            IndomitableSoulReadyTick = 0L;
-            ImmuneUntilTick = 0L;
-            CurrentHpRatio = 1.0;
-            CurrentCoreEnergyRatio = 1.0;
             OverloadUntilTick = 0L;
             OverloadReadyTick = 0L;
-            BarrageStormUntilTick = 0L;
-            BarrageStormReadyTick = 0L;
-            SwarmTideUntilTick = 0L;
-            SwarmTideReadyTick = 0L;
-            EternalBulwarkUntilTick = 0L;
-            EternalBulwarkReadyTick = 0L;
-            PhaseDashBuffUntilTick = 0L;
-            DashReadyTick = 0L;
-            WarpFoldReadyTick = 0L;
-            BlinkReadyTick = 0L;
+            OverclockUntilTick = 0L;
+            OverclockReadyTick = 0L;
             CoronaVerdictReadyTick = 0L;
-            GateOfStarsReadyTick = 0L;
-            WarpJumpReadyTick = 0L;
+            CoronaHitCounter = 0;
+            ImmortalDomeReadyTick = 0L;
+            ImmortalDomeActiveUntilTick = 0L;
+            EmergencyShieldReadyTick = 0L;
+            ImmuneUntilTick = 0L;
+            UndyingFuryUntilTick = 0L;
+            UndyingFuryReadyTick = 0L;
+            OrbitalDropUntilTick = 0L;
+            MeltdownTargetId = 0L;
+            MeltdownStacks = 0;
+            SymphonyFireStacks = 0;
+            WarIntentStacks = 0;
+            WarIntentExpireTick = 0L;
+            ShieldAbsorbedAccumulator = 0L;
+            NextNovaReadyTick = 0L;
+            StarResonanceTier = 0;
+            LiveSpeedMetersPerSec = 0.0;
+            CurrentHpRatio = 1.0;
+            CurrentCoreEnergyRatio = 1.0;
+            CurrentCoreEnergy = 0.0;
+            DysonPowerWatts = 0.0;
+            IdleConstructionDrones = 0;
+            ActiveFleetCount = 0;
+            OverArmorHp = 0.0;
+            RecentShieldAbsorbDamage = 0L;
         }
     }
 
     /// <summary>
-    /// Key-node-only layer that sits on top of <see cref="CombatStatSheet"/>. The sheet still owns gear and ordinary
-    /// talent numbers; these properties only contain the key-node deltas and active-window state.
+    /// Key-node-only layer that sits on top of <see cref="CombatStatSheet"/>. The sheet owns gear, ordinary and
+    /// infinite talent numbers; these properties only contain the 30 v2 key-node deltas and active-window state.
     /// </summary>
     public sealed class EffectiveCombatKeyBonuses
     {
-        // ---- Offense ----
-        public double MainDamageMultiplier { get; internal set; } = 1.0;
-        public double MainRangeMultiplier { get; internal set; } = 1.0;
-        public double MainIntervalMultiplier { get; internal set; } = 1.0;
-        public double MainEnergyCostMultiplier { get; internal set; } = 1.0;
-        public double SecondaryDamageMultiplier { get; internal set; } = 1.0;
-        public double SecondaryFireRateMultiplier { get; internal set; } = 1.0;
-        public double SecondaryEnergyCostMultiplier { get; internal set; } = 1.0;
-        public int MainPierceTargets { get; internal set; } = 1;
-        public int MainPierceExtraPenaltyPct { get; internal set; }
-        public bool AmmoExpertEnabled { get; internal set; }
-        public bool SolarProminenceEnabled { get; internal set; }
-        public bool CoronaVerdictReady { get; internal set; }
-        public double CombatDroneMultiplier { get; internal set; } = 1.0;
-        public int ExtraFormations { get; internal set; }
+        // ---- Fire ----
+        public double FireRateMultiplier { get; internal set; } = 1.0;
+        public int MainRefractTargets { get; internal set; } = 1;
+        public int MainRefractDamagePct { get; internal set; }
+        public int SecondaryMuzzleCountBonus { get; internal set; }
+        public int SecondaryFreeMissileEvery { get; internal set; }
+        public int FleetCountBonus { get; internal set; }
+        public int FleetPortCountBonus { get; internal set; }
+        public int FighterSearchRadiusPct { get; internal set; }
+        public int MeltdownDamagePctPerStack { get; internal set; }
+        public int MeltdownMaxStacks { get; internal set; }
+        public int SymphonyFireRatePctPerStack { get; internal set; }
+        public int SymphonyMaxStacks { get; internal set; }
+        public int SymphonyExecuteHpPct { get; internal set; }
+        public double SymphonyExecuteCritMultiplier { get; internal set; } = 1.0;
+        public int SwarmQueenDmgPerFleetPct { get; internal set; }
+        public int SwarmQueenDrPerFleetPct { get; internal set; }
         public int DroneInterceptChancePct { get; internal set; }
-        public int SwarmTideTemporaryDrones { get; internal set; }
+        public int CoronaVerdictHitsNeeded { get; internal set; }
+        public double CoronaVerdictDamageMultiplier { get; internal set; } = 1.0;
+        public int CoronaVerdictRadius { get; internal set; }
+        public int CoronaVerdictBaseMultiplier { get; internal set; } = 1;
+        public int CoronaVerdictBurnDurationSec { get; internal set; }
+        public bool CoronaVerdictReady { get; internal set; }
+        public double FleetMultiplier { get; internal set; } = 1.0;
         public int SwarmCalamityCopyChancePct { get; internal set; }
+        public int SwarmCalamityMaxPhantoms { get; internal set; }
+        public int SwarmCalamityKamikazeDamagePct { get; internal set; }
 
-        // ---- Defense ----
+        // ---- Survival ----
         public int BonusShieldAbsorptionPct { get; internal set; }
-        public double ShieldCapacityMultiplier { get; internal set; } = 1.0;
-        public double ShieldRechargeMultiplier { get; internal set; } = 1.0;
-        public double ShieldEnergyRateMultiplier { get; internal set; } = 1.0;
-        public int ShieldReflectBonusPct { get; internal set; }
         public int ShieldAbsorbToCoreEnergyPct { get; internal set; }
+        public int ShieldPrismMaxDamageBonusPct { get; internal set; }
+        public double OutOfCombatHpRegenPctPerSec { get; internal set; }
+        public double KillHpLeechPct { get; internal set; }
+        public double EliteHitHpLeechPct { get; internal set; }
+        public int OverArmorMaxPct { get; internal set; }
+        public float MinAutoPickupRadiusMeters { get; internal set; }
+        public double RepairSpeedMultiplier { get; internal set; } = 1.0;
+        public bool AutoRebuildEnabled { get; internal set; }
+        public double ShieldCapacityMultiplier { get; internal set; } = 1.0;
+        public int NovaAbsorbThresholdPct { get; internal set; }
+        public int NovaRadius { get; internal set; }
+        public int NovaDamageShieldPct { get; internal set; }
+        public int NovaEverySec { get; internal set; }
         public double MaxHpMultiplier { get; internal set; } = 1.0;
+        public bool KnockbackImmune { get; internal set; }
         public int BonusStaticDrPct { get; internal set; }
         public int ConditionalDrPct { get; internal set; }
-        public double OutOfCombatHpRegenPctPerSec { get; internal set; }
+        public int WarIntentDrPerStackPct { get; internal set; }
+        public int WarIntentDmgPerStackPct { get; internal set; }
+        public int WarIntentMaxStacks { get; internal set; }
+        public int ThornsRadius { get; internal set; }
+        public int ThornsMaxHpPct { get; internal set; }
+        public int ThornsReducedDamagePct { get; internal set; }
         public int BonusConstructionDrones { get; internal set; }
-        public float MinAutoPickupRadiusMeters { get; internal set; }
-        public bool KnockbackImmune { get; internal set; }
+        public int AuraTurretRofPct { get; internal set; }
+        public double AuraBuildingRegenMultiplier { get; internal set; } = 1.0;
+        public int AuraFactorySpeedPct { get; internal set; }
+        public bool ShieldAbsorptionLocked95 { get; internal set; }
+        public bool ZeroShieldRecoverCd { get; internal set; }
+        public bool ManaShieldOverflowToCore { get; internal set; }
+        public int ShieldDetonatePct { get; internal set; }
+        public int HpToDamagePctPer100k { get; internal set; }
+        public int IdleDroneLaserBeamsMin { get; internal set; }
+        public int IdleDroneLaserBeamsMax { get; internal set; }
+        public int IdleDroneLaserMaxIdle { get; internal set; }
+        public int LootDoublePct { get; internal set; }
+        public int AuraTurretAmmoSavePct { get; internal set; }
 
         // ---- Mobility / energy ----
+        public double FlatWalkSpeedBonus { get; internal set; }
+        public double SpaceThrustMultiplier { get; internal set; } = 1.0;
+        public double OverclockSpeedMultiplier { get; internal set; } = 1.0;
+        public int MomentumPerSpeedStep { get; internal set; }
+        public int MomentumRofRangePctPerStep { get; internal set; }
+        public int MomentumMaxPct { get; internal set; }
+        public double WarpEnergyCostMultiplier { get; internal set; } = 1.0;
+        public double SlipstreamRegenPctPerSec { get; internal set; }
+        public long FlatCoreEnergyCapBonus { get; internal set; }
+        public double CoreEnergyCapMultiplier { get; internal set; } = 1.0;
+        public double ReactorPowerGenMultiplier { get; internal set; } = 1.0;
+        public int FuelHeatValuePct { get; internal set; }
+        public double WirelessChargeMultiplier { get; internal set; } = 1.0;
         public double WalkSpeedMultiplier { get; internal set; } = 1.0;
         public double FlightSpeedMultiplier { get; internal set; } = 1.0;
+        public int KineticDrPct { get; internal set; }
+        public int SpeedCritMaxPct { get; internal set; }
+        public double SailSpeedMultiplier { get; internal set; } = 1.0;
         public double WarpSpeedMultiplier { get; internal set; } = 1.0;
-        public double MoveEnergyCostMultiplier { get; internal set; } = 1.0;
-        public double WarpEnergyCostMultiplier { get; internal set; } = 1.0;
-        public double CoreEnergyCapMultiplier { get; internal set; } = 1.0;
-        public double CoreEnergyRegenMultiplier { get; internal set; } = 1.0;
-        public bool IsDamageImmune { get; internal set; }
-        public bool SonicBoomEnabled { get; internal set; }
-        public bool WarpFoldEnabled { get; internal set; }
-        public bool GateOfStarsEnabled { get; internal set; }
-        public bool WarpJumpEnabled { get; internal set; }
-        public bool BlinkEnabled { get; internal set; }
+        public int OrbitalDropDurationSec { get; internal set; }
+        public double OrbitalDropDamageMultiplier { get; internal set; } = 1.0;
+        public double OrbitalDropShieldMultiplier { get; internal set; } = 1.0;
+        public double OrbitalDropDroneSpeedMultiplier { get; internal set; } = 1.0;
+        public double ShieldChargeEnergyCostMultiplier { get; internal set; } = 1.0;
+        public double MassEnergyExtractCorePct { get; internal set; }
+        public int MassEnergyDamagePer10MjPct { get; internal set; }
+        public int StormRadius { get; internal set; }
+        public bool StormKillExtendsOverclock { get; internal set; }
+        public double WarpKeepingEnergyCostMultiplier { get; internal set; } = 1.0;
+        public int ResonanceNormalAllPct { get; internal set; }
+        public int ResonanceDysonEnergyPct { get; internal set; }
+        public int ResonanceBossAllPct { get; internal set; }
+        public int ResonanceBossDrPct { get; internal set; }
+        public bool DysonLinkEnabled { get; internal set; }
+        public double DysonSkillCdSpeedMultiplier { get; internal set; } = 1.0;
 
-        /// <summary>Sheet absorption plus the key absorption bonus, clamped to the 0..95 contract cap.</summary>
+        // ---- Derived helpers ----
+        /// <summary>Sheet absorption plus the key absorption bonus, clamped to the 0..95 contract cap; locked to 95 by 不灭星穹.</summary>
         public int EffectiveShieldAbsorptionPct(CombatStatSheet sheet)
         {
+            if (ShieldAbsorptionLocked95) return CombatStatAggregator.ShieldAbsorptionCapPct;
             int sheetPct = sheet == null ? 0 : sheet.ShieldAbsorptionPct;
             return ClampPct(sheetPct + BonusShieldAbsorptionPct, 0, CombatStatAggregator.ShieldAbsorptionCapPct);
         }
 
         /// <summary>
-        /// Static DR (sheet static + key static) is capped at 60; an active low-HP/ultimate conditional is then added
-        /// and the total is capped at 75. The key conditional threshold is evaluated by <see cref="CombatKeyEffects.Evaluate"/>.
+        /// Static DR (sheet static + key static) is capped at 60; an active conditional (war-intent / kinetic / boss
+        /// resonance) is then added and the total is capped at 75.
         /// </summary>
         public int EffectiveDamageReductionPct(CombatStatSheet sheet)
         {
@@ -149,364 +228,311 @@ namespace AtelierIcarus.Core
     }
 
     /// <summary>
-    /// Pure key-node engine. It never changes <see cref="CombatStatAggregator"/> output for key flags; the only
-    /// legacy numeric key exception (Barrage Flood) remains owned by the aggregator.
+    /// Pure v2 key-node engine. It never changes <see cref="CombatStatAggregator"/> output for key flags; the only
+    /// numeric key exception (Barrage Flood) remains owned by the aggregator.
     /// </summary>
     public static class CombatKeyEffects
     {
-        private static readonly string[] MappedKeyNodeIds =
-        {
-            "CK-fire-5-0", "CK-fire-10-0", "CK-fire-10-1", "CK-fire-10-2", "CK-fire-15-0", "CK-fire-15-1",
-            "CK-fire-15-2", "CK-fire-20-0", "CK-fire-20-1", "CK-fire-20-2", "CK-fire-25-0", "CK-fire-25-1",
-            "CK-fire-25-2", "CK-survival-5-0", "CK-survival-10-0", "CK-survival-10-1", "CK-survival-10-2",
-            "CK-survival-15-0", "CK-survival-15-1", "CK-survival-15-2", "CK-survival-20-0", "CK-survival-20-1",
-            "CK-survival-20-2", "CK-survival-25-0", "CK-survival-25-1", "CK-survival-25-2", "CK-mobility-5-0",
-            "CK-mobility-10-0", "CK-mobility-10-1", "CK-mobility-10-2", "CK-mobility-15-0", "CK-mobility-15-1",
-            "CK-mobility-15-2", "CK-mobility-20-0", "CK-mobility-20-1", "CK-mobility-20-2", "CK-mobility-25-0",
-            "CK-mobility-25-1", "CK-mobility-25-2",
-        };
+        /// <summary>All 30 canonical v2 combat key ids handled by this engine.</summary>
+        public static IReadOnlyList<string> AllMappedKeyNodeIds { get { return CombatKeyFlags.CanonicalNodeIds; } }
 
-        /// <summary>All 39 canonical combat key ids handled by this engine.</summary>
-        public static IReadOnlyList<string> AllMappedKeyNodeIds { get { return MappedKeyNodeIds; } }
+        private static bool Active(CombatKeyRuntimeState state, long untilTick) { return state != null && state.CurrentTick < untilTick; }
 
         /// <summary>Evaluates the key-only overlay for the supplied sheet and runtime state. Null inputs are neutral.</summary>
         public static EffectiveCombatKeyBonuses Evaluate(CombatStatSheet sheet, CombatKeyRuntimeState state)
         {
-            var bonuses = new EffectiveCombatKeyBonuses();
-            if (sheet == null) return bonuses;
+            var b = new EffectiveCombatKeyBonuses();
+            if (sheet == null) return b;
             if (state == null) state = new CombatKeyRuntimeState();
-
+            CombatKeyFlags k = sheet.KeyFlags ?? CombatKeyFlags.Empty;
             long now = state.CurrentTick;
-            bool overloadActive = sheet.HasOverloadCore && now < state.OverloadUntilTick;
-            bool barrageStormActive = sheet.HasBarrageStorm && now < state.BarrageStormUntilTick;
-            bool swarmTideActive = sheet.HasSwarmTide && now < state.SwarmTideUntilTick;
-            bool eternalBulwarkActive = sheet.HasEternalBulwark && now < state.EternalBulwarkUntilTick;
-            bool phaseDashActive = sheet.HasPhaseDash && now < state.PhaseDashBuffUntilTick;
-            bool lowHp30 = state.CurrentHpRatio < 0.30;
-            bool lowHp50 = state.CurrentHpRatio < 0.50;
 
             // ---- Fire ----
-            double mainDamage = 1.0;
-            if (sheet.HasStellarGunnery) mainDamage *= 1.25;
-            if (overloadActive) mainDamage *= 1.50;
-            if (phaseDashActive) mainDamage *= 1.20;
-            bonuses.MainDamageMultiplier = mainDamage;
+            if (k.HasExtremeRf && Active(state, state.OverloadUntilTick)) b.FireRateMultiplier = 2.0;
+            if (k.HasSymphonyChain && state.SymphonyFireStacks > 0)
+                b.FireRateMultiplier *= 1.0 + (k.HasSymphonyChain ? 10.0 * state.SymphonyFireStacks / 100.0 : 0.0);
 
-            bonuses.MainRangeMultiplier = sheet.HasStellarGunnery ? 1.30 : 1.0;
-
-            double mainInterval = sheet.HasStellarGunnery ? 1.1765 : 1.0;
-            if (overloadActive) mainInterval /= 1.30;
-            bonuses.MainIntervalMultiplier = mainInterval;
-
-            bonuses.MainEnergyCostMultiplier = overloadActive ? 2.0 : 1.0;
-
-            double secondaryDamage = 1.0;
-            if (sheet.HasDoubleLoading) secondaryDamage *= 1.20;
-            if (overloadActive) secondaryDamage *= 1.50;
-            if (phaseDashActive) secondaryDamage *= 1.20;
-            bonuses.SecondaryDamageMultiplier = secondaryDamage;
-
-            double secondaryFireRate = 1.0;
-            if (overloadActive) secondaryFireRate *= 1.30;
-            if (barrageStormActive) secondaryFireRate *= 2.0;
-            bonuses.SecondaryFireRateMultiplier = secondaryFireRate;
-
-            bonuses.SecondaryEnergyCostMultiplier = overloadActive ? 2.0 : 1.0;
-
-            bonuses.MainPierceTargets = sheet.HasLancePierce ? 3 : 1;
-            bonuses.MainPierceExtraPenaltyPct = sheet.HasLancePierce ? 20 : 0;
-            bonuses.AmmoExpertEnabled = sheet.HasAmmoExpert;
-            bonuses.SolarProminenceEnabled = sheet.HasSolarProminence;
-            bonuses.CoronaVerdictReady = sheet.HasCoronaVerdict;
-
-            double drones = 1.0;
-            if (sheet.HasSwarmQueen) drones *= 1.5;
-            if (sheet.HasSwarmCalamity) drones *= 2.0;
-            bonuses.CombatDroneMultiplier = drones;
-            bonuses.ExtraFormations = sheet.HasFormationCommand ? 1 : 0;
-            bonuses.DroneInterceptChancePct = sheet.HasSwarmQueen ? 30 : 0;
-            bonuses.SwarmTideTemporaryDrones = swarmTideActive ? 12 : 0;
-            bonuses.SwarmCalamityCopyChancePct = sheet.HasSwarmCalamity ? 20 : 0;
+            if (k.HasPrismRefraction) { b.MainRefractTargets = 3; b.MainRefractDamagePct = 65; }
+            if (k.HasTwinLinkedSalvo) { b.SecondaryMuzzleCountBonus = 1; b.SecondaryFreeMissileEvery = 8; }
+            if (k.HasCarrierFormation) { b.FleetCountBonus += 3; b.FleetPortCountBonus += 4; b.FighterSearchRadiusPct += 50; }
+            if (k.HasMeltdownPierce) { b.MeltdownDamagePctPerStack = 12; b.MeltdownMaxStacks = 15; }
+            if (k.HasSymphonyChain)
+            {
+                b.SymphonyFireRatePctPerStack = 10; b.SymphonyMaxStacks = 10;
+                b.SymphonyExecuteHpPct = 35; b.SymphonyExecuteCritMultiplier = 1.75;
+            }
+            if (k.HasSwarmQueen)
+            {
+                b.FleetCountBonus += 4; b.SwarmQueenDmgPerFleetPct = 8; b.SwarmQueenDrPerFleetPct = 4;
+                b.DroneInterceptChancePct = 50;
+            }
+            if (k.HasCoronaVerdict)
+            {
+                b.CoronaVerdictHitsNeeded = 12; b.CoronaVerdictDamageMultiplier = 15.0;
+                b.CoronaVerdictRadius = 25; b.CoronaVerdictBaseMultiplier = 2; b.CoronaVerdictBurnDurationSec = 6;
+                b.CoronaVerdictReady = now >= state.CoronaVerdictReadyTick || state.CoronaHitCounter >= 12;
+            }
+            if (k.HasSwarmCalamity)
+            {
+                b.FleetMultiplier = 1.6; b.SwarmCalamityCopyChancePct = 25;
+                b.SwarmCalamityMaxPhantoms = 36; b.SwarmCalamityKamikazeDamagePct = 500;
+            }
 
             // ---- Survival ----
-            int absorptionBonus = 0;
-            if (sheet.HasPhaseShield) absorptionBonus += 15;
-            if (sheet.HasAbsoluteBulwark) absorptionBonus += 25;
-            bonuses.BonusShieldAbsorptionPct = absorptionBonus;
-
-            double shieldCapacity = 1.0;
-            if (sheet.HasAbsoluteBulwark) shieldCapacity *= 1.50;
-            if (eternalBulwarkActive) shieldCapacity *= 2.0;
-            bonuses.ShieldCapacityMultiplier = shieldCapacity;
-
-            bonuses.ShieldRechargeMultiplier = sheet.HasAbsoluteBulwark ? 0.80 : 1.0;
-
-            if (sheet.HasPerpetualMotion || sheet.HasEternalCore)
-                bonuses.ShieldEnergyRateMultiplier = 0.0;
-            else if (sheet.HasEnergyHeart)
-                bonuses.ShieldEnergyRateMultiplier = 0.5;
-
-            bonuses.ShieldReflectBonusPct = sheet.HasAbsoluteBulwark ? 10 : 0;
-            bonuses.ShieldAbsorbToCoreEnergyPct = sheet.HasShieldPrism ? 30 : 0;
-            bonuses.MaxHpMultiplier = sheet.HasImmovable ? 1.40 : 1.0;
-            bonuses.BonusStaticDrPct = sheet.HasImmovable ? 15 : 0;
-
-            int conditionalDr = 0;
-            if ((sheet.HasNanoArmor || sheet.HasImmovable) && lowHp30) conditionalDr += 30;
-            if (sheet.HasIndomitableSoul && lowHp50) conditionalDr += 30;
-            bonuses.ConditionalDrPct = conditionalDr;
-
-            bonuses.OutOfCombatHpRegenPctPerSec = sheet.HasNanoArmor ? 2.0 : 0.0;
-
-            int constructionDrones = 0;
-            if (sheet.HasMyriadMachines) constructionDrones += 10;
-            if (sheet.HasDeusExMachina) constructionDrones += 20;
-            bonuses.BonusConstructionDrones = constructionDrones;
-
-            float pickup = 0f;
-            if (sheet.HasAutoFactory) pickup = 15f;
-            if (sheet.HasMyriadMachines && pickup < 50f) pickup = 50f;
-            if (sheet.HasSwarmLogistics && pickup < 100f) pickup = 100f;
-            if (sheet.HasDeusExMachina) pickup = 150f;
-            bonuses.MinAutoPickupRadiusMeters = pickup;
-
-            bonuses.KnockbackImmune = sheet.HasPhaseShield || sheet.HasAeolus;
+            if (k.HasShieldPrism)
+            {
+                b.BonusShieldAbsorptionPct += 12; b.ShieldAbsorbToCoreEnergyPct = 35; b.ShieldPrismMaxDamageBonusPct = 40;
+            }
+            if (k.HasActiveNanoBody)
+            {
+                b.OutOfCombatHpRegenPctPerSec = 4.0; b.KillHpLeechPct = 2.0; b.EliteHitHpLeechPct = 0.5; b.OverArmorMaxPct = 30;
+            }
+            if (k.HasGravityRecycleField) { b.MinAutoPickupRadiusMeters = 60f; b.RepairSpeedMultiplier = 3.0; b.AutoRebuildEnabled = true; }
+            if (k.HasNovaOverloadShield)
+            {
+                b.ShieldCapacityMultiplier = 1.6; b.NovaAbsorbThresholdPct = 25; b.NovaRadius = 25;
+                b.NovaDamageShieldPct = 15; b.NovaEverySec = 8;
+            }
+            if (k.HasTitanReactiveArmor)
+            {
+                b.MaxHpMultiplier = 1.6; b.KnockbackImmune = true;
+                b.WarIntentDrPerStackPct = 2; b.WarIntentDmgPerStackPct = 6; b.WarIntentMaxStacks = 10;
+                b.ThornsRadius = 20; b.ThornsMaxHpPct = 8; b.ThornsReducedDamagePct = 300;
+            }
+            if (k.HasMyriadMachines)
+            {
+                b.BonusConstructionDrones = 25; b.AuraTurretRofPct = 50;
+                b.AuraBuildingRegenMultiplier = 3.0; b.AuraFactorySpeedPct = 25;
+            }
+            if (k.HasEternalVault)
+            {
+                b.ShieldAbsorptionLocked95 = true; b.ZeroShieldRecoverCd = true; b.ManaShieldOverflowToCore = true;
+                b.ShieldDetonatePct = 50;
+            }
+            if (k.HasUnyieldingWarGod) b.HpToDamagePctPer100k = 8;
+            if (k.HasDeusExMachina)
+            {
+                b.MinAutoPickupRadiusMeters = 200f; b.LootDoublePct = 20;
+                b.IdleDroneLaserBeamsMin = 8; b.IdleDroneLaserBeamsMax = 12;
+                b.IdleDroneLaserMaxIdle = CombatStatAggregator.ConstructionDroneMaxCap;
+                b.AuraTurretAmmoSavePct = 35;
+            }
 
             // ---- Mobility / energy ----
-            bonuses.WalkSpeedMultiplier = (sheet.HasImmovable ? 0.90 : 1.0) * (sheet.HasAeolus ? 1.40 : 1.0);
-            bonuses.FlightSpeedMultiplier = sheet.HasAeolus ? 1.40 : 1.0;
-            bonuses.WarpSpeedMultiplier = sheet.HasStargate ? 2.0 : 1.0;
-            bonuses.MoveEnergyCostMultiplier = sheet.HasEternalCore ? 0.50 : 1.0;
-            bonuses.WarpEnergyCostMultiplier = (sheet.HasStargate ? 0.50 : 1.0) * (sheet.HasEternalCore ? 0.50 : 1.0);
-            bonuses.CoreEnergyCapMultiplier = (sheet.HasEnergyHeart ? 1.50 : 1.0) * (sheet.HasPerpetualMotion ? 2.0 : 1.0);
+            if (k.HasVectorOverclock)
+            {
+                b.FlatWalkSpeedBonus = 4.0; b.SpaceThrustMultiplier = 2.0;
+                if (Active(state, state.OverclockUntilTick)) b.OverclockSpeedMultiplier = 1.6;
+            }
+            if (k.HasMomentumGyro) { b.MomentumPerSpeedStep = 5; b.MomentumRofRangePctPerStep = 6; b.MomentumMaxPct = 60; }
+            if (k.HasCurvatureSlipstream) { b.WarpEnergyCostMultiplier = 0.5; b.SlipstreamRegenPctPerSec = 15.0; }
+            if (k.HasSupercriticalChamber)
+            {
+                b.FlatCoreEnergyCapBonus = 1_500_000_000L; b.CoreEnergyCapMultiplier = 1.5;
+                b.ReactorPowerGenMultiplier = 2.5; b.FuelHeatValuePct = 50; b.WirelessChargeMultiplier = 5.0;
+            }
+            if (k.HasSkyRanger)
+            {
+                b.WalkSpeedMultiplier = 1.45; b.FlightSpeedMultiplier = 1.45; b.KineticDrPct = 35; b.SpeedCritMaxPct = 45;
+            }
+            if (k.HasOrbitalDrop)
+            {
+                b.SailSpeedMultiplier = 1.8; b.WarpSpeedMultiplier = 2.2; b.OrbitalDropDurationSec = 45;
+                b.OrbitalDropDamageMultiplier = 1.8; b.OrbitalDropShieldMultiplier = 1.8; b.OrbitalDropDroneSpeedMultiplier = 3.0;
+            }
+            if (k.HasMassEnergyCircuit)
+            {
+                b.ShieldChargeEnergyCostMultiplier = 0.4; b.MassEnergyExtractCorePct = 0.15; b.MassEnergyDamagePer10MjPct = 25;
+            }
+            if (k.HasSupersonicStorm)
+            {
+                b.FlightSpeedMultiplier = 3.0; b.StormRadius = 30; b.StormKillExtendsOverclock = true;
+            }
+            if (k.HasStarNavigator)
+            {
+                b.WarpSpeedMultiplier = 1.8; b.WarpKeepingEnergyCostMultiplier = 0.0;
+                b.ResonanceNormalAllPct = 35; b.ResonanceDysonEnergyPct = 80; b.ResonanceBossAllPct = 100; b.ResonanceBossDrPct = 25;
+            }
+            if (k.HasDysonQuantumCore)
+            {
+                b.DysonLinkEnabled = true;
+                if (state.CurrentCoreEnergyRatio > 0.75) b.DysonSkillCdSpeedMultiplier = 2.0;
+            }
 
-            double energyRegen = 1.0;
-            if (sheet.HasPerpetualMotion) energyRegen *= 1.50;
-            if (sheet.HasEternalCore) energyRegen *= 2.0;
-            if (sheet.HasZeroPointReactor && state.CurrentCoreEnergyRatio < 0.50) energyRegen *= 3.0;
-            bonuses.CoreEnergyRegenMultiplier = energyRegen;
+            // ---- Conditional damage reduction (runtime conditions already folded in via state) ----
+            int conditionalDr = 0;
+            if (k.HasTitanReactiveArmor && state.WarIntentStacks > 0)
+                conditionalDr += state.WarIntentStacks * b.WarIntentDrPerStackPct;
+            if (k.HasSkyRanger && state.LiveSpeedMetersPerSec > 0.0)
+                conditionalDr += b.KineticDrPct;
+            if (k.HasStarNavigator && state.StarResonanceTier == 3)
+                conditionalDr += b.ResonanceBossDrPct;
+            b.ConditionalDrPct = conditionalDr;
 
-            bonuses.IsDamageImmune = now < state.ImmuneUntilTick || now < state.EternalBulwarkUntilTick;
-            bonuses.SonicBoomEnabled = sheet.HasSonicBoom;
-            bonuses.WarpFoldEnabled = sheet.HasWarpFold;
-            bonuses.GateOfStarsEnabled = sheet.HasGateOfStars;
-            bonuses.WarpJumpEnabled = sheet.HasWarpJump;
-            bonuses.BlinkEnabled = sheet.HasBlink;
-
-            return bonuses;
+            return b;
         }
 
         /// <summary>
-        /// Emergency Shield (CK-survival-5-0): when a shield breaks, restore 20% capacity, grant 1s immunity and
-        /// start the 30s cooldown. Returns false when the key is absent or still cooling down.
+        /// Emergency Phase Shield (CK-survival-4-0): when a shield breaks, restore 30% capacity, grant 1.5s immunity
+        /// and start the 25s cooldown. Returns false when the key is absent or still cooling down.
         /// </summary>
         public static (bool Triggered, long RestoredShieldEnergy) OnShieldBroken(
             CombatStatSheet sheet, CombatKeyRuntimeState state, long shieldCapacity)
         {
-            if (sheet == null || state == null || !sheet.HasEmergencyShield) return (false, 0L);
+            if (sheet == null || state == null || sheet.KeyFlags == null || !sheet.KeyFlags.HasEmergencyPhaseShield)
+                return (false, 0L);
             if (state.CurrentTick < state.EmergencyShieldReadyTick) return (false, 0L);
 
-            state.EmergencyShieldReadyTick = state.CurrentTick + 1800L;
-            long immuneUntil = state.CurrentTick + 60L;
+            state.EmergencyShieldReadyTick = state.CurrentTick + 1500L;
+            long immuneUntil = state.CurrentTick + 90L;
             if (state.ImmuneUntilTick < immuneUntil) state.ImmuneUntilTick = immuneUntil;
 
             if (shieldCapacity <= 0L) return (true, 0L);
-            return (true, (long)(shieldCapacity * 0.20));
+            return (true, (long)(shieldCapacity * 0.30));
         }
 
-        /// <summary>Shield Prism (CK-survival-20-0): 30% of absorbed damage is converted back to core energy.</summary>
+        /// <summary>Shield Prism (CK-survival-8-0): 35% + bonus% of absorbed damage is converted back to core energy.</summary>
         public static long ComputeShieldPrismEnergy(CombatStatSheet sheet, long absorbedDamage, long energyPerHp)
         {
-            if (sheet == null || !sheet.HasShieldPrism) return 0L;
+            if (sheet == null || sheet.KeyFlags == null || !sheet.KeyFlags.HasShieldPrism) return 0L;
             if (absorbedDamage <= 0L || energyPerHp <= 0L) return 0L;
-            double value = absorbedDamage * (double)energyPerHp * 0.30;
+            int bonus = sheet.ShieldPrismBonusRatioPct;
+            double pct = 35.0 + bonus;
+            double value = absorbedDamage * (double)energyPerHp * pct / 100.0;
             if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0.0) return 0L;
             if (value >= long.MaxValue) return long.MaxValue;
             return (long)value;
         }
 
         /// <summary>
-        /// Lethal prevention: Iron Body first (heal 50%, 180s CD), then Indomitable Soul (heal 30%, 120s CD).
-        /// Both are only considered when the incoming hit would reduce current HP to 0 or below.
+        /// Lethal prevention via 不屈战神 (CK-survival-15-1): lock at 1 HP for 5s of undying fury, 90s cooldown.
+        /// Only considered when the incoming hit would reduce current HP to 0 or below.
         /// </summary>
         public static (bool Prevented, int NewDamage, int HealToHp, string TriggerKey) ResolveLethalPrevention(
             CombatStatSheet sheet, CombatKeyRuntimeState state, int currentHp, int hpMax, int incomingDamage)
         {
-            if (sheet == null || state == null) return (false, incomingDamage, currentHp, string.Empty);
+            if (sheet == null || state == null || sheet.KeyFlags == null || !sheet.KeyFlags.HasUnyieldingWarGod)
+                return (false, incomingDamage, currentHp, string.Empty);
             if ((long)currentHp - incomingDamage > 0L) return (false, incomingDamage, currentHp, string.Empty);
-            if (hpMax <= 0) return (false, incomingDamage, currentHp, string.Empty);
+            if (state.CurrentTick < state.UndyingFuryReadyTick) return (false, incomingDamage, currentHp, string.Empty);
 
-            if (sheet.HasIronBody && state.CurrentTick >= state.IronBodyReadyTick)
-            {
-                state.IronBodyReadyTick = state.CurrentTick + 10800L;
-                return (true, 0, ComputeHealToHp(currentHp, hpMax, 0.50), "CK-survival-20-1");
-            }
-
-            if (sheet.HasIndomitableSoul && state.CurrentTick >= state.IndomitableSoulReadyTick)
-            {
-                state.IndomitableSoulReadyTick = state.CurrentTick + 7200L;
-                return (true, 0, ComputeHealToHp(currentHp, hpMax, 0.30), "CK-survival-25-1");
-            }
-
-            return (false, incomingDamage, currentHp, string.Empty);
+            state.UndyingFuryReadyTick = state.CurrentTick + 5400L;
+            state.UndyingFuryUntilTick = state.CurrentTick + 300L;
+            return (true, 0, 1, "CK-survival-15-1");
         }
 
         /// <summary>
-        /// Activates one of the ten active combat key skills. Timed buffs store their until/ready ticks;
-        /// instant ultimates only consume their cooldown. Returns a compact reason for logging and tests.
+        /// 极限射频 (CK-fire-4-0) kill extension: extend the active overload window by 0.5s, capped at 25s total.
+        /// </summary>
+        public static bool OnOverloadKill(CombatStatSheet sheet, CombatKeyRuntimeState state)
+        {
+            if (sheet == null || state == null || sheet.KeyFlags == null || !sheet.KeyFlags.HasExtremeRf) return false;
+            if (state.CurrentTick >= state.OverloadUntilTick) return false;
+            long maxUntil = state.OverloadReadyTick - 900L; // 2400 (40s CD) - 900 = 1500 ticks = 25s total cap
+            long extended = state.OverloadUntilTick + 30L;   // +0.5s
+            if (extended > maxUntil) extended = maxUntil;
+            if (extended <= state.OverloadUntilTick) return false;
+            state.OverloadUntilTick = extended;
+            return true;
+        }
+
+        /// <summary>
+        /// Activates one of the four active v2 combat key skills. Timed buffs store their until/ready ticks.
+        /// Returns a compact reason for logging and tests.
         /// </summary>
         public static (bool Activated, string Reason) TryActivateSkill(
             string keyNodeId, CombatStatSheet sheet, CombatKeyRuntimeState state)
         {
             if (sheet == null || state == null) return (false, "error=missing_context");
+            CombatKeyFlags k = sheet.KeyFlags;
+            if (k == null) return (false, "error=missing_flags");
             long now = state.CurrentTick;
 
             switch (keyNodeId)
             {
-                case "CK-fire-5-0":
+                case "CK-fire-4-0":
                 {
-                    if (!sheet.HasOverloadCore) return (false, "error=not_unlocked");
+                    if (!k.HasExtremeRf) return (false, "error=not_unlocked");
                     if (now < state.OverloadReadyTick) return (false, "error=cooldown;ready=" + state.OverloadReadyTick);
-                    long bonusTicks = sheet.OverloadDurationBonusSeconds > 0
-                        ? sheet.OverloadDurationBonusSeconds * 60L : 0L;
-                    state.OverloadUntilTick = now + 480L + bonusTicks;
-                    state.OverloadReadyTick = now + 2700L;
-                    return (true, "ok=activated;node=CK-fire-5-0;until=" + state.OverloadUntilTick + ";ready=" + state.OverloadReadyTick);
+                    state.OverloadUntilTick = now + 600L;   // 10s
+                    state.OverloadReadyTick = now + 2400L;  // 40s CD
+                    return (true, "ok=activated;node=CK-fire-4-0;until=" + state.OverloadUntilTick + ";ready=" + state.OverloadReadyTick);
                 }
-                case "CK-fire-20-1":
+                case "CK-mobility-4-0":
                 {
-                    if (!sheet.HasBarrageStorm) return (false, "error=not_unlocked");
-                    if (now < state.BarrageStormReadyTick) return (false, "error=cooldown;ready=" + state.BarrageStormReadyTick);
-                    state.BarrageStormUntilTick = now + 360L;
-                    state.BarrageStormReadyTick = now + 1800L;
-                    return (true, "ok=activated;node=CK-fire-20-1;until=" + state.BarrageStormUntilTick + ";ready=" + state.BarrageStormReadyTick);
-                }
-                case "CK-fire-20-2":
-                {
-                    if (!sheet.HasSwarmTide) return (false, "error=not_unlocked");
-                    if (now < state.SwarmTideReadyTick) return (false, "error=cooldown;ready=" + state.SwarmTideReadyTick);
-                    state.SwarmTideUntilTick = now + 900L;
-                    state.SwarmTideReadyTick = now + 3600L;
-                    return (true, "ok=activated;node=CK-fire-20-2;until=" + state.SwarmTideUntilTick + ";ready=" + state.SwarmTideReadyTick);
-                }
-                case "CK-fire-25-0":
-                {
-                    if (!sheet.HasCoronaVerdict) return (false, "error=not_unlocked");
-                    if (now < state.CoronaVerdictReadyTick) return (false, "error=cooldown;ready=" + state.CoronaVerdictReadyTick);
-                    state.CoronaVerdictReadyTick = now + 7200L;
-                    return (true, "ok=activated;node=CK-fire-25-0;ready=" + state.CoronaVerdictReadyTick);
-                }
-                case "CK-survival-25-0":
-                {
-                    if (!sheet.HasEternalBulwark) return (false, "error=not_unlocked");
-                    if (now < state.EternalBulwarkReadyTick) return (false, "error=cooldown;ready=" + state.EternalBulwarkReadyTick);
-                    state.EternalBulwarkUntilTick = now + 480L;
-                    state.EternalBulwarkReadyTick = now + 10800L;
-                    return (true, "ok=activated;node=CK-survival-25-0;until=" + state.EternalBulwarkUntilTick + ";ready=" + state.EternalBulwarkReadyTick);
-                }
-                case "CK-mobility-5-0":
-                {
-                    if (!sheet.HasDash) return (false, "error=not_unlocked");
-                    if (now < state.DashReadyTick) return (false, "error=cooldown;ready=" + state.DashReadyTick);
-                    int reduction = sheet.DashCooldownReductionPct;
+                    if (!k.HasVectorOverclock) return (false, "error=not_unlocked");
+                    if (now < state.OverclockReadyTick) return (false, "error=cooldown;ready=" + state.OverclockReadyTick);
+                    long bonusTicks = sheet.OverclockBonusDurationSec > 0 ? sheet.OverclockBonusDurationSec * 60L : 0L;
+                    state.OverclockUntilTick = now + 720L + bonusTicks; // 12s + bonus
+                    int reduction = sheet.OverclockCdReductionPct;
                     if (reduction < 0) reduction = 0;
                     if (reduction > 100) reduction = 100;
-                    int cooldown = (int)Math.Round(180.0 * (1.0 - reduction / 100.0), MidpointRounding.AwayFromZero);
-                    int minimum = (int)Math.Round(180.0 * 0.30, MidpointRounding.AwayFromZero);
-                    if (cooldown < minimum) cooldown = minimum;
-                    state.DashReadyTick = now + cooldown;
-                    if (sheet.HasPhaseDash) state.PhaseDashBuffUntilTick = now + 120L;
-                    return (true, "ok=activated;node=CK-mobility-5-0;ready=" + state.DashReadyTick
-                        + ";phaseDashUntil=" + state.PhaseDashBuffUntilTick);
+                    int cooldown = (int)Math.Round(2100.0 * (1.0 - reduction / 100.0), MidpointRounding.AwayFromZero);
+                    if (cooldown < 1) cooldown = 1;
+                    state.OverclockReadyTick = now + cooldown;
+                    return (true, "ok=activated;node=CK-mobility-4-0;until=" + state.OverclockUntilTick + ";ready=" + state.OverclockReadyTick);
                 }
-                case "CK-mobility-10-1":
+                case "CK-fire-15-0":
                 {
-                    if (!sheet.HasWarpFold) return (false, "error=not_unlocked");
-                    if (now < state.WarpFoldReadyTick) return (false, "error=cooldown;ready=" + state.WarpFoldReadyTick);
-                    state.WarpFoldReadyTick = now + 1200L;
-                    return (true, "ok=activated;node=CK-mobility-10-1;ready=" + state.WarpFoldReadyTick);
+                    if (!k.HasCoronaVerdict) return (false, "error=not_unlocked");
+                    if (now < state.CoronaVerdictReadyTick) return (false, "error=cooldown;ready=" + state.CoronaVerdictReadyTick);
+                    state.CoronaVerdictReadyTick = now + 1200L; // 20s CD
+                    state.CoronaHitCounter = 0;
+                    return (true, "ok=activated;node=CK-fire-15-0;ready=" + state.CoronaVerdictReadyTick);
                 }
-                case "CK-mobility-20-1":
+                case "CK-survival-15-0":
                 {
-                    if (!sheet.HasGateOfStars) return (false, "error=not_unlocked");
-                    if (now < state.GateOfStarsReadyTick) return (false, "error=cooldown;ready=" + state.GateOfStarsReadyTick);
-                    state.GateOfStarsReadyTick = now + 7200L;
-                    return (true, "ok=activated;node=CK-mobility-20-1;ready=" + state.GateOfStarsReadyTick);
-                }
-                case "CK-mobility-25-0":
-                {
-                    if (!sheet.HasBlink) return (false, "error=not_unlocked");
-                    if (now < state.BlinkReadyTick) return (false, "error=cooldown;ready=" + state.BlinkReadyTick);
-                    state.BlinkReadyTick = now + 900L;
-                    return (true, "ok=activated;node=CK-mobility-25-0;ready=" + state.BlinkReadyTick);
-                }
-                case "CK-mobility-25-1":
-                {
-                    if (!sheet.HasWarpJump) return (false, "error=not_unlocked");
-                    if (now < state.WarpJumpReadyTick) return (false, "error=cooldown;ready=" + state.WarpJumpReadyTick);
-                    state.WarpJumpReadyTick = now + 18000L;
-                    return (true, "ok=activated;node=CK-mobility-25-1;ready=" + state.WarpJumpReadyTick);
+                    if (!k.HasEternalVault) return (false, "error=not_unlocked");
+                    if (now < state.ImmortalDomeReadyTick) return (false, "error=cooldown;ready=" + state.ImmortalDomeReadyTick);
+                    state.ImmortalDomeReadyTick = now + 1800L; // 30s CD
+                    state.ImmortalDomeActiveUntilTick = now;
+                    return (true, "ok=activated;node=CK-survival-15-0;ready=" + state.ImmortalDomeReadyTick);
                 }
                 default:
                     return (false, "error=unknown_skill");
             }
         }
 
-        /// <summary>Concise Chinese description for every canonical combat key node; empty for unknown ids.</summary>
+        /// <summary>Concise Chinese description for every canonical v2 combat key node; empty for unknown ids.</summary>
         public static string DescribeKeyEffect(string nodeId)
         {
             switch (nodeId)
             {
-                case "CK-fire-5-0": return "过载：8秒内伤害×1.5、射速×1.3、能耗×2，冷却45秒";
-                case "CK-fire-10-0": return "光矛贯通：主炮穿透3个目标，后续目标伤害-20%";
-                case "CK-fire-10-1": return "双联装填：副炮伤害×1.2";
-                case "CK-fire-10-2": return "编队指挥：地面与太空战机编队各+1";
-                case "CK-fire-15-0": return "恒星级炮术：主炮伤害×1.25、射程×1.3、间隔×1.1765";
-                case "CK-fire-15-1": return "弹药专家：副炮无需弹药并自动适配弹种";
-                case "CK-fire-15-2": return "蜂群女皇：战斗无人机×1.5，受击30%概率由无人机拦截";
-                case "CK-fire-20-0": return "日珥：蓄力命中生成日珥区域";
-                case "CK-fire-20-1": return "弹幕风暴：6秒内副炮射速×2，冷却30秒";
-                case "CK-fire-20-2": return "蜂群狂潮：召唤12架临时无人机15秒，冷却60秒";
-                case "CK-fire-25-0": return "日冕裁决：蓄力贯穿光束，冷却120秒";
-                case "CK-fire-25-1": return "弹幕洪流：除主炮外四槽均可装副炮，每门副炮射速+15%";
-                case "CK-fire-25-2": return "蜂群天灾：战斗无人机×2，击杀20%概率复制临时无人机";
-                case "CK-survival-5-0": return "应急护盾：护盾破碎时恢复20%护盾并免疫1秒，冷却30秒";
-                case "CK-survival-10-0": return "相位护盾：护盾吸收率+15%，免疫击退与硬直";
-                case "CK-survival-10-1": return "纳米装甲：脱战每秒回复2%生命，生命低于30%时减伤+30%";
-                case "CK-survival-10-2": return "自动工厂：解锁15米自动拾取";
-                case "CK-survival-15-0": return "绝对壁垒：护盾容量×1.5、吸收率+25%、充能速度×0.8、反射+10%";
-                case "CK-survival-15-1": return "不动如山：生命×1.4、减伤+15%、移速×0.9，生命低于30%时减伤再+30%";
-                case "CK-survival-15-2": return "万机之父：建设无人机+10，自动拾取50米";
-                case "CK-survival-20-0": return "护盾棱镜：护盾吸收伤害的30%转化为核心能量";
-                case "CK-survival-20-1": return "钢铁之躯：免疫一次致死并回复50%生命，冷却180秒";
-                case "CK-survival-20-2": return "蜂群物流：自动拾取100米";
-                case "CK-survival-25-0": return "永恒壁垒：8秒免疫伤害、护盾容量×2，冷却180秒";
-                case "CK-survival-25-1": return "不屈之魂：致死时回复30%生命，冷却120秒；生命低于50%时减伤+30%";
-                case "CK-survival-25-2": return "机械降神：建设无人机+20，自动拾取150米";
-                case "CK-mobility-5-0": return "冲刺：短距冲刺，基础冷却3秒，可被天赋缩短至30%";
-                case "CK-mobility-10-0": return "相位冲刺：冲刺后2秒伤害×1.2";
-                case "CK-mobility-10-1": return "曲率折跃：短距跃迁，冷却20秒";
-                case "CK-mobility-10-2": return "能量之心：核心能量上限×1.5，护盾充能耗×0.5";
-                case "CK-mobility-15-0": return "风神：移速×1.4、飞行速度×1.4，免疫击退";
-                case "CK-mobility-15-1": return "星门：曲速速度×2、曲速能耗×0.5";
-                case "CK-mobility-15-2": return "永动机：核心上限×2、能量回复×1.5、护盾充能免费";
-                case "CK-mobility-20-0": return "音爆：冲刺产生范围伤害与击退";
-                case "CK-mobility-20-1": return "群星之门：同星系任意星球跃迁，冷却120秒";
-                case "CK-mobility-20-2": return "零点反应堆：核心能量低于50%时回复×3";
-                case "CK-mobility-25-0": return "瞬闪：瞬移100米并留下残影，冷却15秒";
-                case "CK-mobility-25-1": return "曲率跃迁：跃迁至星图目标，冷却300秒";
-                case "CK-mobility-25-2": return "永动核心：能量回复×2、移动与曲速能耗×0.5、护盾充能0耗";
+                // Fire
+                case "CK-fire-4-0": return "极限射频：10秒内主/副炮射速×2，击杀续杯+0.5秒（最高25秒），冷却40秒";
+                case "CK-fire-8-0": return "棱镜折射：主炮命中向18m内最多3名敌人折射65%次级光束";
+                case "CK-fire-8-1": return "双联齐射：副炮齐射弹丸数+1，每8轮免费附赠1枚高爆追踪导弹";
+                case "CK-fire-8-2": return "航母编队：地面/太空编队各+3，基站端口各+4，战机索敌半径+50%";
+                case "CK-fire-12-0": return "焦热熔穿：主炮每发叠1层熔毁(+12%/层，最高15层=+180%)，基地/巢穴核心视作满层";
+                case "CK-fire-12-1": return "交响弹链：副炮每秒叠1层预热(+10%射速/层，最高10层=+100%)，低于35%生命必暴(1.75×)";
+                case "CK-fire-12-2": return "蜂群女皇：编队再+4，每支编队+8%全伤与+4%减伤，战机拦截分摊50%伤害";
+                case "CK-fire-15-0": return "日冕裁决：每12击(或主动)消耗12%核心能量，25m内15×主炮伤害(对基地×2)，留下6秒日珥灼烧";
+                case "CK-fire-15-1": return "弹幕洪流：除主炮外4槽均可装副炮，每门副炮+20%射速、+1齐射弹丸、-12%能耗";
+                case "CK-fire-15-2": return "蜂群天灾：舰队×1.6，击杀25%概率(精英/首领100%)裂变幻影战机(上限36架)并500%神风自爆";
+                // Survival
+                case "CK-survival-4-0": return "应急相位盾：破盾震退并回充30%护盾、无敌1.5秒，冷却25秒";
+                case "CK-survival-8-0": return "护盾棱镜：吸收率+12%，吸收伤害35%转为核心能量，最高+40%武器增伤";
+                case "CK-survival-8-1": return "活性纳米躯体：脱战回血4%/秒，击杀回2%、命中精英/首领回0.5%，满血溢出转最高30%过量装甲";
+                case "CK-survival-8-2": return "引力回收场：60m瞬吸，维修速度与能效×3，被毁建筑免标记瞬间重建";
+                case "CK-survival-12-0": return "新星过载盾：护盾×1.6，累计吸收25%盾或满盾8秒自动释放25m新星(15%盾容伤害)";
+                case "CK-survival-12-1": return "泰坦反震装甲：生命×1.6免击退，受击叠1层战意(+2%减伤+6%武器伤，最高10层)，20m荆棘磁暴";
+                case "CK-survival-12-2": return "万机统御力场：建设无人机+25，80m光环内炮塔射速+50%、建筑耐久×3、产线/工坊+25%";
+                case "CK-survival-15-0": return "不灭星穹：吸收率锁定95%无破盾冷却，溢出伤害由核心能量1:1代扣，主动引爆50%护盾坍缩";
+                case "CK-survival-15-1": return "不屈战神：每10万生命+8%全伤，致死进入5秒不灭狂怒(锁血不死)，冷却90秒";
+                case "CK-survival-15-2": return "机械降神：200m拾取(掉落20%双倍)，空闲建设无人机(最多128架)8-12道合批激光集火，光环35%免耗弹";
+                // Mobility
+                case "CK-mobility-4-0": return "矢量推进超频：步行+4m/s、太空转向×2，主动12秒零耗+移速×1.6，冷却35秒";
+                case "CK-mobility-8-0": return "动量火控陀螺：移动中每5m/s全武器射速与射程+6%(最高+60%)";
+                case "CK-mobility-8-1": return "曲率滑流：曲速能耗-50%，航行期间核心与护盾每秒回充15%";
+                case "CK-mobility-8-2": return "超临界燃烧室：核心+1.5GJ且×1.5、功率×2.5、燃料热值+50%、无线充电×5";
+                case "CK-mobility-12-0": return "苍穹游骑兵：步行/飞速×1.45，35%动能减伤，移速最高转+45%暴击";
+                case "CK-mobility-12-1": return "轨道空降打击：航速×1.8、曲速×2.2，着陆45秒降临超载(全伤×1.8、盾×1.8、无人机出舱×3)";
+                case "CK-mobility-12-2": return "质能倾泻回路：护盾充能耗-60%，开火抽取0.15%核心能量，每10MJ该发伤害+25%";
+                case "CK-mobility-15-0": return "超音速风暴：飞行速度×3，高速掠过30m尾流雷暴，击杀自动续杯超频";
+                case "CK-mobility-15-1": return "星海领航员：曲速×1.8近乎零维持，星系天体共鸣(普通+35%全属性/戴森+80%能量伤/黑洞+100%全伤+25%减伤)";
+                case "CK-mobility-15-2": return "戴森量子炉心：直连戴森球无线灌满核心与护盾，反向供电，核心>75%主动技能冷却×2";
                 default: return string.Empty;
             }
-        }
-
-        private static int ComputeHealToHp(int currentHp, int hpMax, double fraction)
-        {
-            double heal = Math.Ceiling(hpMax * fraction);
-            double value = (double)currentHp + heal;
-            if (value < 1.0) value = 1.0;
-            if (value > hpMax) value = hpMax;
-            return (int)value;
         }
     }
 }

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace AtelierIcarus.Core
 {
-    /// <summary>v1.2 effective rank from native talent base levels plus temporary equipment bonuses. Never writes TechState.</summary>
+    /// <summary>v2 effective rank from native talent base levels plus temporary equipment bonuses. Never writes TechState.</summary>
     public static class NativeTalentEffectiveRanks
     {
-        public const int CombatNormalMaxLevel = 5;
+        public const int CombatNormalMaxLevel = 3;
         public const int GearBonusCapPerNode = 3;
 
         /// <summary>Combat ordinary: an unstudied node stays zero despite equipment. Once studied at least once,
@@ -27,8 +27,15 @@ namespace AtelierIcarus.Core
             return Math.Max(0, Math.Min(maxLevel, nativeBaseRank));
         }
 
-        /// <summary>Key talens are binary effective unlock, never numeric rank or gear-boosted.</summary>
+        /// <summary>Key talents are binary effective unlock, never numeric rank or gear-boosted.</summary>
         public static int Key(bool effectivelyUnlocked) { return effectivelyUnlocked ? 1 : 0; }
+
+        /// <summary>Combat infinite / high-cap apex node: clamped to its own max level with ZERO gear bonus.</summary>
+        public static int CombatInfinite(int nativeBaseRank, int maxLevel)
+        {
+            if (maxLevel <= 0) throw new ArgumentOutOfRangeException(nameof(maxLevel));
+            return Math.Max(0, Math.Min(maxLevel, nativeBaseRank));
+        }
 
         /// <summary>Effective rank for one combat ordinary node using native base level plus the already-aggregated five-slot bonus map.</summary>
         public static int ForCombatNode(string nodeId, int nativeBaseRank, IDictionary<string, int> gearNodeBonuses, int maxLevel = CombatNormalMaxLevel)
