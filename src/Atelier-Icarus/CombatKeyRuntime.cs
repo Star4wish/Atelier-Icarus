@@ -1,28 +1,26 @@
 using System;
-using System.Collections.Generic;
 using AtelierIcarus.Core;
 
 namespace AtelierIcarus
 {
     /// <summary>
-    /// Live runtime for the 39 combat key nodes. The engine lives in pure Core; this bridge keeps the tick state,
-    /// applies the small passive regen loops that native Mecha has no field for, and reports buff-window transitions
-    /// so <see cref="MechaStatBridge"/> can recompute the native stat snapshot.
+    /// Live runtime for the 30 v2 combat key nodes. The pure engine lives in Core; this bridge keeps the shared tick
+    /// state, samples live combat telemetry (<see cref="CombatKeyRuntimeState"/>) each frame, drives the small passive
+    /// regen loops that native Mecha has no field for, and exposes the reactive hook surface that
+    /// <see cref="CombatPatches"/> and <see cref="MechaStatBridge"/> call. Displacement skills (dash / blink /
+    /// warp-fold / gate-of-stars / warp-jump) are gone in v2; no player position is ever mutated here.
     /// </summary>
     public static class CombatKeyRuntime
     {
         /// <summary>Shared runtime state consumed by the stat bridge and combat patches.</summary>
         public static readonly CombatKeyRuntimeState State = new CombatKeyRuntimeState();
 
-        // Implied baseline for the extra key regen: 1% of core capacity per 30 ticks. The key layer only grants
-        // the (multiplier - 1) share on top of the native energy economy.
-        private const double PassiveCoreEnergyRegenFractionPer30Ticks = 0.01;
-        private const long CoreEnergyRegenIntervalTicks = 30L;
-        private const long NanoArmorRegenIntervalTicks = 60L;
-        private const long NanoArmorOutOfCombatDelayTicks = 300L;
+        private const long NanoArmorRegenIntervalTicks = 60L;      // 1s
+        private const long NanoArmorOutOfCombatDelayTicks = 300L;  // 5s
+        private const long SlipstreamRegenIntervalTicks = 60L;     // 1s
 
-        private static long _lastCoreEnergyRegenTick = -1L;
         private static long _lastNanoArmorRegenTick = -1L;
+        private static long _lastSlipstreamRegenTick = -1L;
         private static int _lastBuffMask;
 
         /// <summary>Evaluates the key-only overlay on top of the current sheet.</summary>
@@ -35,44 +33,45 @@ namespace AtelierIcarus
         public static void Reset()
         {
             State.Reset();
-            _lastCoreEnergyRegenTick = -1L;
             _lastNanoArmorRegenTick = -1L;
+            _lastSlipstreamRegenTick = -1L;
             _lastBuffMask = 0;
         }
 
-        /// <summary>True while an emergency-shield or Eternal Bulwark immunity window is active.</summary>
+        /// <summary>True while an emergency-shield immunity window (应急相位盾 1.5s) is active.</summary>
         public static bool IsDamageImmune(long tick)
         {
-            return tick < State.ImmuneUntilTick || tick < State.EternalBulwarkUntilTick;
+            return tick < State.ImmuneUntilTick;
         }
 
         /// <summary>
-        /// Live entry point for the ten active combat key skills. Resolves the current native snapshot, advances the
-        /// shared tick state, lets Core resolve cooldown/unlock rules, and immediately re-applies native Mecha stats so
-        /// timed buffs (Overload Core, Barrage Storm, Swarm Tide, Eternal Bulwark, Phase Dash) are visible at once.
-        /// Never mutates the player position directly; movement effects are expressed through the stat overlay only.
+        /// Live entry point for the four active v2 combat key skills. Resolves the current native snapshot, advances
+        /// the shared tick state, lets Core resolve cooldown/unlock rules, and immediately re-applies native Mecha stats
+        /// so timed buffs (overload / overclock) are visible at once. Never mutates the player position.
         /// </summary>
         public static (bool Activated, string Reason) TryActivateSkill(string keyNodeId)
         {
-            if (!GameMain.isRunning || GameMain.mainPlayer == null || GameMain.mainPlayer.mecha == null
-                || !AtelierSaveCompatibility.IsCompatible)
-                return (false, "error=not_ready");
-
-            State.CurrentTick = GameMain.gameTick;
-            CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
-            var result = CombatKeyEffects.TryActivateSkill(keyNodeId, stats, State);
-            if (result.Activated)
+            try
             {
-                MechaStatBridge.ApplyCurrent(GameMain.mainPlayer.mecha);
-                if (keyNodeId == "CK-mobility-5-0")
+                if (!GameMain.isRunning || GameMain.mainPlayer == null || GameMain.mainPlayer.mecha == null
+                    || !AtelierSaveCompatibility.IsCompatible)
+                    return (false, "error=not_ready");
+
+                State.CurrentTick = GameMain.gameTick;
+                CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
+                var result = CombatKeyEffects.TryActivateSkill(keyNodeId, stats, State);
+                if (result.Activated)
                 {
-                    // Dash/Phase Dash is layered through the shared stat overlay. Do not move the player here:
-                    // direct position/velocity writes can leave the physics state invalid.
-                    AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatSkill] mobility dash applied via stat overlay; no direct player position mutation");
+                    MechaStatBridge.ApplyCurrent(GameMain.mainPlayer.mecha);
+                    AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatSkill] activated " + result.Reason);
                 }
-                AtelierIcarusPlugin.RuntimeLog?.LogInfo("[Atelier-Icarus] [CombatSkill] activated " + result.Reason);
+                return result;
             }
-            return result;
+            catch (Exception ex)
+            {
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatSkill] activate failed: " + ex.Message);
+                return (false, "error=exception");
+            }
         }
 
         /// <summary>
@@ -110,101 +109,56 @@ namespace AtelierIcarus
         {
             switch (keyNodeId)
             {
-                case "CK-fire-5-0": return "过载核心";
-                case "CK-fire-20-1": return "弹幕风暴";
-                case "CK-fire-20-2": return "蜂群狂潮";
-                case "CK-survival-25-0": return "永恒壁垒";
-                case "CK-mobility-5-0": return "冲刺";
-                case "CK-fire-25-0": return "日冕裁决";
+                case "CK-fire-4-0": return "极限射频";
+                case "CK-mobility-4-0": return "矢量推进超频";
+                case "CK-fire-15-0": return "日冕裁决";
+                case "CK-survival-15-0": return "不灭星穹";
                 default: return "主动技能";
             }
         }
 
         /// <summary>
-        /// Compact one-line Chinese summary of the ten active combat skills: unlocked count plus every buff window
-        /// currently open at the supplied native tick (overload, barrage storm, swarm tide, eternal bulwark,
-        /// phase dash, emergency immunity).
+        /// Compact one-line Chinese summary of the four active v2 skills: unlocked count plus every buff window
+        /// currently open at the supplied native tick.
         /// </summary>
         public static string DescribeActiveStatus(CombatStatSheet sheet, long tick)
         {
-            if (sheet == null) return "已解锁主动技能 0/10；当前生效：无";
+            if (sheet == null || sheet.KeyFlags == null) return "已解锁主动技能 0/4；当前生效：无";
 
             int unlocked = 0;
-            if (sheet.HasOverloadCore) unlocked++;
-            if (sheet.HasBarrageStorm) unlocked++;
-            if (sheet.HasSwarmTide) unlocked++;
-            if (sheet.HasCoronaVerdict) unlocked++;
-            if (sheet.HasEternalBulwark) unlocked++;
-            if (sheet.HasDash) unlocked++;
-            if (sheet.HasWarpFold) unlocked++;
-            if (sheet.HasGateOfStars) unlocked++;
-            if (sheet.HasBlink) unlocked++;
-            if (sheet.HasWarpJump) unlocked++;
+            if (sheet.KeyFlags.HasExtremeRf) unlocked++;
+            if (sheet.KeyFlags.HasVectorOverclock) unlocked++;
+            if (sheet.KeyFlags.HasCoronaVerdict) unlocked++;
+            if (sheet.KeyFlags.HasEternalVault) unlocked++;
 
-            var active = new List<string>(6);
-            if (sheet.HasOverloadCore && tick < State.OverloadUntilTick) active.Add("过载");
-            if (sheet.HasBarrageStorm && tick < State.BarrageStormUntilTick) active.Add("弹幕风暴");
-            if (sheet.HasSwarmTide && tick < State.SwarmTideUntilTick) active.Add("蜂群狂潮");
-            if (sheet.HasEternalBulwark && tick < State.EternalBulwarkUntilTick) active.Add("永恒壁垒");
-            if (sheet.HasDash && tick < State.PhaseDashBuffUntilTick) active.Add("相位疾行");
-            if (tick < State.ImmuneUntilTick) active.Add("应急免疫");
+            int active = 0;
+            if (sheet.KeyFlags.HasExtremeRf && tick < State.OverloadUntilTick) active++;
+            if (sheet.KeyFlags.HasVectorOverclock && tick < State.OverclockUntilTick) active++;
+            if (tick < State.ImmuneUntilTick) active++;
+            if (tick < State.UndyingFuryUntilTick) active++;
+            if (tick < State.OrbitalDropUntilTick) active++;
 
-            return "已解锁主动技能 " + unlocked + "/10；当前生效：" + (active.Count == 0 ? "无" : string.Join("、", active));
+            return "已解锁主动技能 " + unlocked + "/4；当前生效：" + (active == 0 ? "无" : active + "项");
         }
 
         /// <summary>
-        /// Per-frame tick update. Returns true when an active buff window (including immunity) started or ended,
-        /// so the caller should recompute native stats.
+        /// Per-frame tick update. Samples live state, drives the passive regen loops, and returns true when an active
+        /// buff window (including immunity) started or ended, so the caller recomputes native stats.
         /// </summary>
         public static bool Tick(Mecha mecha, CombatStatSheet sheet, long time)
         {
             if (mecha == null || sheet == null) return false;
 
             State.CurrentTick = time;
-            State.CurrentHpRatio = Clamp01(mecha.hpMax > 0 ? (double)mecha.hp / mecha.hpMax : 1.0);
-            State.CurrentCoreEnergyRatio = Clamp01(mecha.coreEnergyCap > 0.0 ? mecha.coreEnergy / mecha.coreEnergyCap : 1.0);
+            SampleLiveState(mecha, time);
 
-            // Nano Armor (CK-survival-10-1): out-of-combat HP regeneration, +2% max HP per second.
-            if (sheet.HasNanoArmor && time - State.LastHitTick >= NanoArmorOutOfCombatDelayTicks)
-            {
-                if (_lastNanoArmorRegenTick < 0L || time - _lastNanoArmorRegenTick >= NanoArmorRegenIntervalTicks)
-                {
-                    _lastNanoArmorRegenTick = time;
-                    if (mecha.hpMax > 0 && mecha.hp > 0 && mecha.hp < mecha.hpMax)
-                    {
-                        EffectiveCombatKeyBonuses bonuses = CombatKeyEffects.Evaluate(sheet, State);
-                        double pct = bonuses.OutOfCombatHpRegenPctPerSec;
-                        int heal = (int)Math.Round(mecha.hpMax * pct / 100.0, MidpointRounding.AwayFromZero);
-                        if (heal < 1) heal = 1;
-                        long next = (long)mecha.hp + heal;
-                        mecha.hp = next >= mecha.hpMax ? mecha.hpMax : (int)next;
-                    }
-                }
-            }
+            EffectiveCombatKeyBonuses bonuses = CombatKeyEffects.Evaluate(sheet, State);
 
-            // Key energy recovery nodes: Perpetual Motion, Eternal Core and Zero-Point Reactor.
-            if (_lastCoreEnergyRegenTick < 0L || time - _lastCoreEnergyRegenTick >= CoreEnergyRegenIntervalTicks)
-            {
-                _lastCoreEnergyRegenTick = time;
-                if ((sheet.HasPerpetualMotion || sheet.HasEternalCore || sheet.HasZeroPointReactor)
-                    && mecha.coreEnergyCap > 0.0)
-                {
-                    EffectiveCombatKeyBonuses bonuses = CombatKeyEffects.Evaluate(sheet, State);
-                    double multiplier = bonuses.CoreEnergyRegenMultiplier;
-                    if (multiplier > 1.0)
-                    {
-                        double add = mecha.coreEnergyCap * PassiveCoreEnergyRegenFractionPer30Ticks * (multiplier - 1.0);
-                        if (!double.IsNaN(add) && !double.IsInfinity(add) && add > 0.0)
-                        {
-                            double next = mecha.coreEnergy + add;
-                            if (double.IsNaN(next) || double.IsInfinity(next)) next = mecha.coreEnergyCap;
-                            if (next > mecha.coreEnergyCap) next = mecha.coreEnergyCap;
-                            if (next < 0.0) next = 0.0;
-                            mecha.coreEnergy = next;
-                        }
-                    }
-                }
-            }
+            // 活性纳米躯体 (CK-survival-8-1): out-of-combat HP regeneration.
+            TickNanoArmorRegen(mecha, bonuses, time);
+
+            // 曲率滑流 (CK-mobility-8-1): core + shield regen while flying.
+            TickSlipstreamRegen(mecha, bonuses, time);
 
             int mask = ActiveBuffMask(State);
             bool changed = mask != _lastBuffMask;
@@ -212,15 +166,276 @@ namespace AtelierIcarus
             return changed;
         }
 
+        // ------------------------------------------------------------------------------------------------
+        // Live state sampling
+        // ------------------------------------------------------------------------------------------------
+
+        private static void SampleLiveState(Mecha mecha, long time)
+        {
+            try
+            {
+                State.CurrentHpRatio = Clamp01(mecha.hpMax > 0 ? (double)mecha.hp / mecha.hpMax : 1.0);
+                State.CurrentCoreEnergyRatio = Clamp01(mecha.coreEnergyCap > 0.0 ? mecha.coreEnergy / mecha.coreEnergyCap : 1.0);
+                State.CurrentCoreEnergy = mecha.coreEnergy;
+                State.IdleConstructionDrones = mecha.constructionModule == null ? 0 : mecha.constructionModule.droneIdleCount;
+                State.ActiveFleetCount = (mecha.groundCombatModule == null ? 0 : mecha.groundCombatModule.fleetCount)
+                    + (mecha.spaceCombatModule == null ? 0 : mecha.spaceCombatModule.fleetCount);
+                State.LiveSpeedMetersPerSec = SampleLiveSpeed();
+                State.DysonPowerWatts = SampleDysonPowerWatts();
+                State.StarResonanceTier = SampleStarResonanceTier();
+            }
+            catch (Exception ex)
+            {
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatKeys] live sampling failed: " + ex.Message);
+            }
+        }
+
+        private static double SampleLiveSpeed()
+        {
+            try
+            {
+                Player player = GameMain.mainPlayer;
+                if (player == null) return 0.0;
+                VectorLF3 v = player.uVelocity;
+                double mag = Math.Sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+                return double.IsNaN(mag) || double.IsInfinity(mag) ? 0.0 : mag;
+            }
+            catch (Exception)
+            {
+                return 0.0;
+            }
+        }
+
+        private static double SampleDysonPowerWatts()
+        {
+            try
+            {
+                StarData star = GameMain.localStar;
+                if (star == null || GameMain.data == null || GameMain.data.dysonSpheres == null) return 0.0;
+                if (star.index < 0 || star.index >= GameMain.data.dysonSpheres.Length) return 0.0;
+                DysonSphere sphere = GameMain.data.dysonSpheres[star.index];
+                if (sphere == null) return 0.0;
+                return sphere.energyGenCurrentTick * 60.0;
+            }
+            catch (Exception)
+            {
+                return 0.0;
+            }
+        }
+
+        private static int SampleStarResonanceTier()
+        {
+            try
+            {
+                StarData star = GameMain.localStar;
+                if (star == null) return 1;
+                if (star.type == EStarType.BlackHole) return 3;
+                if (GameMain.data != null && GameMain.data.dysonSpheres != null
+                    && star.index >= 0 && star.index < GameMain.data.dysonSpheres.Length)
+                {
+                    DysonSphere sphere = GameMain.data.dysonSpheres[star.index];
+                    if (sphere != null && sphere.energyGenCurrentTick > 0L) return 2;
+                }
+                return 1;
+            }
+            catch (Exception)
+            {
+                return 1;
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Passive regen loops
+        // ------------------------------------------------------------------------------------------------
+
+        private static void TickNanoArmorRegen(Mecha mecha, EffectiveCombatKeyBonuses bonuses, long time)
+        {
+            double pctPerSec = bonuses.OutOfCombatHpRegenPctPerSec;
+            if (pctPerSec <= 0.0) return;
+            if (time - State.LastHitTick < NanoArmorOutOfCombatDelayTicks) return;
+
+            if (_lastNanoArmorRegenTick < 0L || time - _lastNanoArmorRegenTick >= NanoArmorRegenIntervalTicks)
+            {
+                _lastNanoArmorRegenTick = time;
+                try
+                {
+                    if (mecha.hpMax > 0 && mecha.hp > 0 && mecha.hp < mecha.hpMax)
+                    {
+                        int heal = (int)Math.Round(mecha.hpMax * pctPerSec / 100.0, MidpointRounding.AwayFromZero);
+                        if (heal < 1) heal = 1;
+                        long next = (long)mecha.hp + heal;
+                        mecha.hp = next >= mecha.hpMax ? mecha.hpMax : (int)next;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatKeys] nano regen failed: " + ex.Message);
+                }
+            }
+        }
+
+        private static void TickSlipstreamRegen(Mecha mecha, EffectiveCombatKeyBonuses bonuses, long time)
+        {
+            double pctPerSec = bonuses.SlipstreamRegenPctPerSec;
+            if (pctPerSec <= 0.0) return;
+
+            if (_lastSlipstreamRegenTick < 0L || time - _lastSlipstreamRegenTick >= SlipstreamRegenIntervalTicks)
+            {
+                _lastSlipstreamRegenTick = time;
+                try
+                {
+                    double add = mecha.coreEnergyCap * pctPerSec / 100.0;
+                    if (add > 0.0)
+                    {
+                        double next = mecha.coreEnergy + add;
+                        if (double.IsNaN(next) || double.IsInfinity(next)) next = mecha.coreEnergyCap;
+                        if (next > mecha.coreEnergyCap) next = mecha.coreEnergyCap;
+                        if (next > mecha.coreEnergy) mecha.coreEnergy = next;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatKeys] slipstream regen failed: " + ex.Message);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Reactive hooks (called from CombatPatches). All mutating state lives in CombatKeyRuntimeState.
+        // ------------------------------------------------------------------------------------------------
+
+        /// <summary>Main-cannon hit: meltdown stacks (CK-fire-12-0) and corona verdict counter (CK-fire-15-0).</summary>
+        public static void OnMainCannonHit(CombatStatSheet sheet, long targetId)
+        {
+            if (sheet == null || sheet.KeyFlags == null) return;
+            long now = State.CurrentTick;
+
+            if (sheet.KeyFlags.HasMeltdownPierce)
+            {
+                if (State.MeltdownTargetId != targetId)
+                {
+                    State.MeltdownTargetId = targetId;
+                    State.MeltdownStacks = 0;
+                }
+                EffectiveCombatKeyBonuses b = CombatKeyEffects.Evaluate(sheet, State);
+                int cap = b.MeltdownMaxStacks + sheet.MeltdownExtraMaxStacks;
+                if (cap < 1) cap = 1;
+                if (State.MeltdownStacks < cap) State.MeltdownStacks++;
+            }
+
+            if (sheet.KeyFlags.HasCoronaVerdict)
+            {
+                if (State.CoronaHitCounter < int.MaxValue) State.CoronaHitCounter++;
+            }
+        }
+
+        /// <summary>Secondary fire: symphony chain ramp (CK-fire-12-1) and corona verdict counter (CK-fire-15-0).</summary>
+        public static void OnSecondaryFire(CombatStatSheet sheet)
+        {
+            if (sheet == null || sheet.KeyFlags == null) return;
+
+            if (sheet.KeyFlags.HasSymphonyChain)
+            {
+                EffectiveCombatKeyBonuses b = CombatKeyEffects.Evaluate(sheet, State);
+                int cap = b.SymphonyMaxStacks + sheet.SymphonyExtraMaxStacks;
+                if (cap < 1) cap = 1;
+                if (State.SymphonyFireStacks < cap) State.SymphonyFireStacks++;
+            }
+
+            if (sheet.KeyFlags.HasCoronaVerdict)
+            {
+                if (State.CoronaHitCounter < int.MaxValue) State.CoronaHitCounter++;
+            }
+        }
+
+        /// <summary>Damage taken: war-intent stacks (CK-survival-12-1) and emergency shield bookkeeping.</summary>
+        public static void OnDamageTaken(CombatStatSheet sheet)
+        {
+            if (sheet == null || sheet.KeyFlags == null || !sheet.KeyFlags.HasTitanReactiveArmor) return;
+            long now = State.CurrentTick;
+            if (State.WarIntentStacks > 0 && now >= State.WarIntentExpireTick)
+            {
+                State.WarIntentStacks = 0;
+            }
+            EffectiveCombatKeyBonuses b = CombatKeyEffects.Evaluate(sheet, State);
+            int cap = b.WarIntentMaxStacks + sheet.WarIntentExtraStacks;
+            if (cap < 1) cap = 1;
+            if (State.WarIntentStacks < cap) State.WarIntentStacks++;
+            long durationTicks = (b.WarIntentMaxStacks > 0 ? 600L : 600L) + sheet.WarIntentExtraDurationSec * 60L;
+            State.WarIntentExpireTick = now + durationTicks;
+        }
+
+        /// <summary>Shield absorb: nova accumulator (CK-survival-12-0) and prism energy (handled in CombatPatches).</summary>
+        public static void OnShieldAbsorbed(CombatStatSheet sheet, long absorbed)
+        {
+            if (sheet == null || sheet.KeyFlags == null || absorbed <= 0L) return;
+            if (!sheet.KeyFlags.HasNovaOverloadShield) return;
+            State.ShieldAbsorbedAccumulator += absorbed;
+            State.RecentShieldAbsorbDamage += absorbed;
+        }
+
+        /// <summary>Elite/boss hit: nano leech (CK-survival-8-1).</summary>
+        public static void OnEliteHit(CombatStatSheet sheet, Mecha mecha)
+        {
+            if (sheet == null || mecha == null) return;
+            EffectiveCombatKeyBonuses b = CombatKeyEffects.Evaluate(sheet, State);
+            double pct = b.EliteHitHpLeechPct;
+            if (pct <= 0.0) return;
+            try
+            {
+                if (mecha.hpMax > 0 && mecha.hp > 0 && mecha.hp < mecha.hpMax)
+                {
+                    int heal = (int)Math.Round(mecha.hpMax * pct / 100.0, MidpointRounding.AwayFromZero);
+                    if (heal < 1) heal = 1;
+                    long next = (long)mecha.hp + heal;
+                    mecha.hp = next >= mecha.hpMax ? mecha.hpMax : (int)next;
+                }
+            }
+            catch (Exception ex)
+            {
+                AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatKeys] elite leech failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>Kill hook: overload extension (CK-fire-4-0), nano leech (CK-survival-8-1).</summary>
+        public static void OnKill(CombatStatSheet sheet, Mecha mecha, bool eliteOrBoss)
+        {
+            if (sheet == null || sheet.KeyFlags == null) return;
+            if (sheet.KeyFlags.HasExtremeRf) CombatKeyEffects.OnOverloadKill(sheet, State);
+
+            if (mecha != null)
+            {
+                EffectiveCombatKeyBonuses b = CombatKeyEffects.Evaluate(sheet, State);
+                double pct = b.KillHpLeechPct;
+                if (pct > 0.0)
+                {
+                    try
+                    {
+                        if (mecha.hpMax > 0 && mecha.hp > 0 && mecha.hp < mecha.hpMax)
+                        {
+                            int heal = (int)Math.Round(mecha.hpMax * pct / 100.0, MidpointRounding.AwayFromZero);
+                            if (heal < 1) heal = 1;
+                            long next = (long)mecha.hp + heal;
+                            mecha.hp = next >= mecha.hpMax ? mecha.hpMax : (int)next;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AtelierIcarusPlugin.RuntimeLog?.LogWarning("[Atelier-Icarus] [CombatKeys] kill leech failed: " + ex.Message);
+                    }
+                }
+            }
+        }
+
         private static int ActiveBuffMask(CombatKeyRuntimeState state)
         {
             long now = state.CurrentTick;
             int mask = 0;
             if (now < state.OverloadUntilTick) mask |= 1;
-            if (now < state.BarrageStormUntilTick) mask |= 2;
-            if (now < state.SwarmTideUntilTick) mask |= 4;
-            if (now < state.EternalBulwarkUntilTick) mask |= 8;
-            if (now < state.PhaseDashBuffUntilTick) mask |= 16;
+            if (now < state.OverclockUntilTick) mask |= 2;
+            if (now < state.ImmortalDomeActiveUntilTick) mask |= 4;
+            if (now < state.UndyingFuryUntilTick) mask |= 8;
+            if (now < state.OrbitalDropUntilTick) mask |= 16;
             if (now < state.ImmuneUntilTick) mask |= 32;
             return mask;
         }
