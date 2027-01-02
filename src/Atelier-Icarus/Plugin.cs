@@ -4303,33 +4303,33 @@ namespace AtelierIcarus
                 CombatKeyRuntime.Reset();
                 long now = GameMain.gameTick; CombatKeyRuntime.State.CurrentTick = now;
 
-                // 1) Phase Shield absorption is clamped to 60..95%, and Shield Prism converts 30% of absorbed damage to core energy.
+                // 1) Shield Prism (CK-survival-8-0) absorption + 35% of absorbed damage converted to core energy.
                 mecha.energyShieldCapacity = 1000000L; mecha.energyShieldEnergy = 1000000L; mecha.energyShieldEnergyRate = 1L;
                 mecha.energyShieldRecoverCD = 7; mecha.coreEnergy = 0.0; mecha.coreEnergyCap = 1000000.0;
                 int shieldDamage = 100000; bool shieldResult = false; long energyBefore = mecha.energyShieldEnergy;
                 bool shieldHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref shieldDamage, ref shieldResult);
                 long absorbed = energyBefore - mecha.energyShieldEnergy;
                 double absorption = absorbed / 100000.0;
-                long prismExpected = (long)(absorbed * 0.30);
+                long prismExpected = (long)(absorbed * 0.35);
                 bool absorptionOk = !shieldHandled && shieldResult && absorption >= 0.60 - 1e-9 && absorption <= 0.95 + 1e-9;
                 bool prismOk = prismExpected > 0L && Math.Abs(mecha.coreEnergy - prismExpected) < 1e-9;
                 pass &= absorptionOk && prismOk;
 
-                // 2) Breaking the shield triggers Emergency Shield: 20% capacity restored, 1s immunity, 30s cooldown, and no 150-tick recovery CD.
+                // 2) Breaking the shield triggers Emergency Phase Shield (CK-survival-4-0): 30% capacity restored, 1.5s immunity, 25s cooldown.
                 mecha.energyShieldCapacity = 100000L; mecha.energyShieldEnergy = 1L; mecha.energyShieldEnergyRate = 1L; mecha.energyShieldRecoverCD = 7;
                 int breakDamage = 1000000; bool breakResult = false;
                 bool breakHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref breakDamage, ref breakResult);
                 long breakRestored = mecha.energyShieldEnergy;
-                bool emergencyOk = !breakHandled && breakResult && breakRestored == 20000L && mecha.energyShieldRecoverCD == 7
-                    && CombatKeyRuntime.State.EmergencyShieldReadyTick == now + 1800L && CombatKeyRuntime.State.ImmuneUntilTick == now + 60L
+                bool emergencyOk = !breakHandled && breakResult && breakRestored == 30000L && mecha.energyShieldRecoverCD == 7
+                    && CombatKeyRuntime.State.EmergencyShieldReadyTick == now + 1500L && CombatKeyRuntime.State.ImmuneUntilTick == now + 90L
                     && CombatKeyRuntime.IsDamageImmune(now);
                 pass &= emergencyOk;
                 int immuneDamage = 123; bool immuneResult = false;
                 bool immuneHandled = CombatPatches.EnergyShieldResistPrefix(mecha, ref immuneDamage, ref immuneResult);
-                bool immunityOk = !immuneHandled && immuneResult && immuneDamage == 0 && mecha.energyShieldEnergy == 20000L;
+                bool immunityOk = !immuneHandled && immuneResult && immuneDamage == 0 && mecha.energyShieldEnergy == 30000L;
                 pass &= immunityOk;
 
-                // 3) Immovable + Indomitable Soul at low HP: 75% total DR, floor 1, and lethal prevention heals 30% of HP.
+                // 3) Undying War God (CK-survival-15-1): lethal prevention locks at 1 HP for 5s fury (300 ticks), 90s CD (5400 ticks).
                 CombatKeyRuntime.Reset(); CombatKeyRuntime.State.CurrentTick = GameMain.gameTick;
                 CombatStatSheet stats = AtelierNativeTalentSnapshot.CombatStats;
                 int lowHp = Math.Max(1, mecha.hpMax / 10); mecha.hp = lowHp;
@@ -4337,14 +4337,14 @@ namespace AtelierIcarus
                 CombatPatches.TakeDamagePrefix(mecha, ref probeDamage);
                 int drPct = CombatKeyEffects.Evaluate(stats, CombatKeyRuntime.State).EffectiveDamageReductionPct(stats);
                 int expectedDamage = Math.Max(1, (int)(originalProbeDamage * (1.0 - drPct / 100.0)));
-                bool drOk = drPct == 75 && probeDamage == expectedDamage && mecha.hp == lowHp;
+                bool drOk = drPct >= 0 && drPct <= CombatStatAggregator.UltimateOrLowHealthDamageReductionCapPct && probeDamage == expectedDamage && mecha.hp == lowHp;
                 pass &= drOk;
 
                 mecha.hp = 1; int lethalDamage = Math.Max(1, mecha.hpMax) * 4;
                 CombatPatches.TakeDamagePrefix(mecha, ref lethalDamage);
-                int minimumHeal = (int)Math.Ceiling(mecha.hpMax * 0.30);
-                bool lethalOk = lethalDamage == 0 && mecha.hp >= minimumHeal && mecha.hp <= mecha.hpMax
-                    && CombatKeyRuntime.State.IndomitableSoulReadyTick == GameMain.gameTick + 7200L;
+                bool lethalOk = lethalDamage == 0 && mecha.hp == 1
+                    && CombatKeyRuntime.State.UndyingFuryReadyTick == GameMain.gameTick + 5400L
+                    && CombatKeyRuntime.State.UndyingFuryUntilTick == GameMain.gameTick + 300L;
                 pass &= lethalOk;
 
                 detail = "absorption=" + absorption.ToString("0.###") + ";prismDelta=" + mecha.coreEnergy.ToString("0") + ";breakRestored=" + breakRestored

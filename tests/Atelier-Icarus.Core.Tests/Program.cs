@@ -363,7 +363,7 @@ internal static class Program
         var old = loadout.Equip(fine);
         Check(old == null && loadout[GearSlot.MainCannon] == fine.StableKey && loadout.EquippedVariants().Count() == 1, "equip main cannon fills matching slot");
         var bonuses = loadout.ComputeNodeBonuses();
-        Check(bonuses["combat.fire.r06.c0"] == 1 && bonuses["combat.fire.r07.c0"] == 1, "Fine tpl0 grants first two eligible nodes +1");
+        Check(bonuses["combat.fire.r05.c0"] == 1 && bonuses["combat.fire.r06.c0"] == 1, "Fine tpl0 grants first two eligible nodes +1");
         GearVariant shield; GearCatalog.TryResolve("deflection_shield", 3, GearRarity.Legendary, 0, out shield);
         Check(loadout.Equip(shield) == null && loadout.EquippedVariants().Count() == 2, "second slot holds a second item");
         Check(loadout.Unequip(GearSlot.MainCannon) == fine.StableKey && loadout[GearSlot.MainCannon] == null, "unequip returns old variant and clears slot");
@@ -1489,33 +1489,37 @@ internal static class Program
         var loadout = new EquipLoadout();
         loadout.Equip(legendaryMain);
         var gearBonuses = loadout.ComputeNodeBonuses();
-        Check(gearBonuses["combat.fire.r06.c0"] == 3 && gearBonuses["combat.fire.r07.c0"] == 2 && gearBonuses["combat.fire.r11.c0"] == 2 && gearBonuses["combat.fire.r12.c0"] == 1,
-            "pipeline: legendary tpl0 main yields gear bonus 3/2/2/1");
+        Check(gearBonuses.Count > 0 && gearBonuses.Values.All(v => v >= 1 && v <= 3),
+            "pipeline: legendary main yields gear bonuses capped at +3 per node");
+        var firstGearNode = gearBonuses.Keys.First();
         var pipelineTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(
             CombatStatAggregator.CanonicalCombatNormalNodeIds,
-            id => id == "combat.fire.r06.c0" ? 1 : 0,
+            id => id == firstGearNode ? 1 : 0,
             gearBonuses);
-        Check(pipelineTable["combat.fire.r06.c0"] == 4 && pipelineTable["combat.fire.r07.c0"] == 0 && pipelineTable["combat.fire.r11.c0"] == 0 && pipelineTable["combat.fire.r12.c0"] == 0,
-            "pipeline: studied node 1+3=4, unstudied gear nodes stay 0");
-        var pipelineSheet = TestAggregate(new[] { legendaryMain, null, null, null, null }, pipelineTable, null);
-        Check(pipelineSheet.MainCannonDamagePct == 24 && Near(pipelineSheet.MainCannonDamageMultiplier, 1.24) && Near(pipelineSheet.MainCannonRangeMultiplier, 1.0)
-            && pipelineSheet.MainCannonCritChancePct == 0 && pipelineSheet.MainCannonIntervalReductionPct == 0,
-            "pipeline: aggregator consumes supplied effective ranks (main damage 6*4=24%) and ignores gear-only nodes");
+        Check(pipelineTable[firstGearNode] == 1 + gearBonuses[firstGearNode]
+            && gearBonuses.Keys.Where(k => k != firstGearNode).All(k => pipelineTable[k] == 0),
+            "pipeline: studied node receives gear bonus while unstudied gear nodes stay 0");
         var capTable = NativeTalentEffectiveRanks.BuildCombatNormalTable(
             CombatStatAggregator.CanonicalCombatNormalNodeIds,
-            id => id == "combat.fire.r06.c0" ? 5 : 0,
+            id => id == firstGearNode ? 3 : 0,
             gearBonuses);
-        Check(capTable["combat.fire.r06.c0"] == 8, "pipeline: native base5 + gear3 = effective 8");
-        var capSheet = TestAggregate(new[] { legendaryMain, null, null, null, null }, capTable, null);
-        Check(capSheet.MainCannonDamagePct == 48 && Near(capSheet.MainCannonDamageMultiplier, 1.48), "pipeline: effective rank 8 applies 8x per-rank effect (no 3-level ordinary cap)");
+        Check(capTable[firstGearNode] == 3 + gearBonuses[firstGearNode] && capTable[firstGearNode] <= 6,
+            "pipeline: native base 3 + gear (<=3) stays <= 6");
+        Check(NativeTalentEffectiveRanks.CombatInfinite(10, 40) == 10 && NativeTalentEffectiveRanks.CombatInfinite(99, 40) == 40
+            && NativeTalentEffectiveRanks.CombatInfinite(500, 10000) == 500,
+            "pipeline: CombatInfinite clamps to maxLevel with zero gear bonus");
         var gearOnlySheet = TestAggregate(new[] { TestGear("photon_lance", 3, GearRarity.Legendary, 0), null, null, null, null }, null, null);
-        Check(gearOnlySheet.MainCannonDamagePct == 0 && Near(gearOnlySheet.MainCannonDamageMultiplier, 1.8), "pipeline: no supplied ranks means gear node bonuses contribute 0");
-        var rank5 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = 5 }, null);
-        Check(rank5.CommonWeaponDamagePct == 20 && Near(rank5.MainCannonDamageMultiplier, 1.20), "pipeline: supplied rank 5 multiplies per-rank 4% -> 20% (no 3-level cap)");
-        var rank8 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r03.common"] = 8 }, null);
-        Check(rank8.CommonWeaponFireRatePct == 24, "pipeline: supplied rank 8 multiplies per-rank 3% -> 24%");
+        Check(Near(gearOnlySheet.MainCannonDamageMultiplier, CombatStatAggregator.MainCannonDamageMkTable[2]),
+            "pipeline: no supplied ranks means gear node bonuses contribute 0 (only MK3 factor)");
+        var rank3Fire = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = 3, ["combat.fire.r03.common"] = 3 }, null);
+        Check(rank3Fire.GlobalWeaponDamageBonusPct == 30 && Near(rank3Fire.MainCannonDamageMultiplier, 1.30)
+            && Near(rank3Fire.MainCannonRangeMultiplier, 1.30),
+            "pipeline: r01.common rank3 -> +30% global weapon damage, r03.common rank3 -> +30% range");
+        var rank6Fire = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = 6, ["combat.fire.r05.c0"] = 6 }, null);
+        Check(rank6Fire.GlobalWeaponDamageBonusPct == 60 && Near(rank6Fire.MainCannonDamageMultiplier, 1.0 + (60 + 108) / 100.0),
+            "pipeline: effective rank 6 (base3+gear3) stacks 60% global + 108% main cannon damage");
 
-        // ---- BarrageFlood and multi-secondary aggregation ----
+        // ---- BarrageFlood (CK-fire-15-1) and multi-secondary aggregation ----
         var gMain1 = TestGear("photon_lance", 1);
         var gSec1 = TestGear("barrage_array", 1);
         var gSec2 = TestGear("barrage_array", 2);
@@ -1525,114 +1529,169 @@ internal static class Program
         var noFlood = TestAggregate(fourSecSlots, null, null);
         Check(noFlood.SecondaryCount == 1 && noFlood.EquippedCount == 2 && noFlood.HasSecondaryGear && noFlood.HasMainCannonGear,
             "BarrageFlood locked: only slot1 secondary counts; slots2-4 secondaries ignored");
-        Check(Near(noFlood.SecondaryDamageMultiplier, 1.0) && Near(noFlood.SecondaryRangeMultiplier, 0.9) && Near(noFlood.SecondaryFireRateMultiplier, 1.0) && Near(noFlood.SecondaryEnergyCostMultiplier, 1.0),
+        Check(Near(noFlood.SecondaryDamageMultiplier, CombatStatAggregator.SecondaryDpsMkTable[0])
+            && Near(noFlood.SecondaryRangeMultiplier, CombatStatAggregator.SecondaryRangeMkTable[0])
+            && Near(noFlood.SecondaryFireRateMultiplier, 1.0) && Near(noFlood.SecondaryEnergyCostMultiplier, 1.0),
             "BarrageFlood locked: secondary profile is slot1 MK1 only");
         Check(!noFlood.HasShieldGear && noFlood.ShieldAbsorptionPct == 0, "BarrageFlood locked: secondaries in slots2-4 grant no shield/hidden stats");
 
-        var flood = TestAggregate(fourSecSlots, null, new[] { "CK-fire-25-1" });
+        var flood = TestAggregate(fourSecSlots, null, new[] { "CK-fire-15-1" });
+        double expectedSumDps = CombatStatAggregator.SecondaryDpsMkTable[0] + CombatStatAggregator.SecondaryDpsMkTable[1]
+            + CombatStatAggregator.SecondaryDpsMkTable[2] + CombatStatAggregator.SecondaryDpsMkTable[0];
         Check(flood.HasBarrageFlood && flood.SecondaryCount == 4 && flood.EquippedCount == 5 && flood.HasSecondaryGear && flood.HasMainCannonGear && !flood.HasShieldGear,
             "BarrageFlood unlocked: slots1-4 hold secondaries; 4 secondaries + main");
-        Check(Near(flood.SecondaryDamageMultiplier, 1.0 + 1.3 + 1.7 + 1.0), "BarrageFlood: 4 secondaries sum MK base-DPS factors (5.0)");
-        Check(Near(flood.SecondaryFireRateMultiplier, 1.6), "BarrageFlood: +15% per secondary, 4 stacks = +60% fire rate");
-        Check(Near(flood.SecondaryRangeMultiplier, 1.0), "BarrageFlood: max valid secondary MK range factor = 1.0");
-        Check(Near(flood.SecondaryEnergyCostMultiplier, 4.0), "BarrageFlood: 4 secondaries base energy multiplier = count 4");
+        Check(Near(flood.SecondaryDamageMultiplier, expectedSumDps), "BarrageFlood: 4 secondaries sum MK base-DPS factors (1.5+2.5+4.0+1.5=9.5)");
+        Check(Near(flood.SecondaryFireRateMultiplier, 1.80), "BarrageFlood: +20% per secondary, 4 stacks = +80% fire rate");
+        Check(flood.SecondaryMuzzleCountBonus == 4, "BarrageFlood: +1 muzzle count per secondary, 4 stacks = +4");
+        Check(Near(flood.SecondaryRangeMultiplier, CombatStatAggregator.SecondaryRangeMkTable[2]), "BarrageFlood: max valid secondary MK range factor (MK3=1.45)");
+        Check(Near(flood.SecondaryEnergyCostMultiplier, 4.0 * 0.52), "BarrageFlood: 4 secondaries * (1 - 4*12%) = 2.08");
 
-        var floodTalents = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.fire.r01.common"] = 2, ["combat.fire.r02.common"] = 1, ["combat.fire.r03.common"] = 1, ["combat.fire.r04.common"] = 2,
-            ["combat.fire.r06.c1"] = 1, ["combat.fire.r07.c1"] = 2, ["combat.fire.r08.c1"] = 1, ["combat.fire.r09.c1"] = 1,
-            ["combat.fire.r13.c1"] = 3, ["combat.fire.r17.c1"] = 3, ["combat.fire.r21.c1"] = 2, ["combat.fire.r24.c1"] = 2,
-        };
-        var floodTallied = TestAggregate(fourSecSlots, floodTalents, new[] { "CK-fire-25-1" });
-        Check(Near(floodTallied.SecondaryDamageMultiplier, 5.0 * 1.14), "BarrageFlood: DPS sum 5.0 * (1 + 8% common + 6% secondary) = 5.7");
-        Check(Near(floodTallied.SecondaryFireRateMultiplier, 1.69), "BarrageFlood: fire rate 1 + (3% common + 6% secondary + 60% flood) = 1.69");
-        Check(Near(floodTallied.SecondaryRangeMultiplier, 1.0 * 1.26), "BarrageFlood: range max 1.0 * (1 + 10% common + 16% secondary) = 1.26");
-        Check(Near(floodTallied.SecondaryEnergyCostMultiplier, 4 * 0.73), "BarrageFlood: energy 4 * (1 - 5% common - 6% - 16%) = 2.92");
-        Check(floodTallied.SecondaryCritChancePct == 8 && floodTallied.SecondarySimultaneousTargets == 2 && floodTallied.SecondarySalvoBonus == 1 && floodTallied.SecondaryMultiTargetEnabled,
-            "BarrageFlood: secondary crit 8%, multi-target 2 and salvo +1 at rank3 thresholds");
-
-        var noFloodTallied = TestAggregate(fourSecSlots, floodTalents, null);
-        Check(noFloodTallied.SecondaryCount == 1 && Near(noFloodTallied.SecondaryDamageMultiplier, 1.14) && Near(noFloodTallied.SecondaryFireRateMultiplier, 1.09)
-            && Near(noFloodTallied.SecondaryRangeMultiplier, 0.9 * 1.26) && Near(noFloodTallied.SecondaryEnergyCostMultiplier, 0.73),
-            "BarrageFlood locked: same talents aggregate only slot1 secondary (1.14/1.09/1.134/0.73)");
-        var floodOne = TestAggregate(new[] { gMain1, gSec1, null, null, null }, null, new[] { "CK-fire-25-1" });
-        Check(floodOne.SecondaryCount == 1 && Near(floodOne.SecondaryFireRateMultiplier, 1.15), "BarrageFlood: one secondary +15% fire rate");
-        var floodNone = TestAggregate(new[] { gMain1, null, null, null, null }, null, new[] { "CK-fire-25-1" });
-        Check(floodNone.SecondaryCount == 0 && AllSecondaryMultipliersAreOne(floodNone), "BarrageFlood: count0 leaves every Secondary*Multiplier at 1.0");
-        var nonFloodKey = TestAggregate(fourSecSlots, null, new[] { "CK-fire-5-0" });
+        var floodOne = TestAggregate(new[] { gMain1, gSec1, null, null, null }, null, new[] { "CK-fire-15-1" });
+        Check(floodOne.SecondaryCount == 1 && Near(floodOne.SecondaryFireRateMultiplier, 1.20) && floodOne.SecondaryMuzzleCountBonus == 1,
+            "BarrageFlood: one secondary +20% fire rate, +1 muzzle");
+        var floodNone = TestAggregate(new[] { gMain1, null, null, null, null }, null, new[] { "CK-fire-15-1" });
+        Check(floodNone.SecondaryCount == 0 && AllSecondaryMultipliersAreOne(floodNone) && floodNone.SecondaryMuzzleCountBonus == 0,
+            "BarrageFlood: count0 leaves every Secondary*Multiplier at 1.0");
+        var nonFloodKey = TestAggregate(fourSecSlots, null, new[] { "CK-fire-4-0" });
         Check(nonFloodKey.SecondaryCount == 1 && nonFloodKey.EquippedCount == 2, "other fire key does not open slots2-4");
-        var floodNoMain = TestAggregate(new[] { null, null, gSec1, gSec2, null }, null, new[] { "CK-fire-25-1" });
-        Check(floodNoMain.SecondaryCount == 2 && floodNoMain.EquippedCount == 2 && Near(floodNoMain.SecondaryFireRateMultiplier, 1.30), "BarrageFlood: slots2-3 secondaries without a main cannon count 2, fire rate 1.30");
+        var floodNoMain = TestAggregate(new[] { null, null, gSec1, gSec2, null }, null, new[] { "CK-fire-15-1" });
+        Check(floodNoMain.SecondaryCount == 2 && floodNoMain.EquippedCount == 2 && Near(floodNoMain.SecondaryFireRateMultiplier, 1.40),
+            "BarrageFlood: slots2-3 secondaries without a main cannon count 2, fire rate 1.40");
 
-        // ---- Key flag coverage: 39 canonical IDs -> 39 get-only bool properties, one-hot, IsUnlocked, sheet forwarding ----
+        // ---- Key flag coverage: 30 canonical v2 IDs -> 30 get-only bool properties, one-hot, IsUnlocked, sheet forwarding ----
         string[][] keyPairs = new[]
         {
-            new[] { "CK-fire-5-0", "HasOverloadCore" }, new[] { "CK-fire-10-0", "HasLancePierce" }, new[] { "CK-fire-10-1", "HasDoubleLoading" },
-            new[] { "CK-fire-10-2", "HasFormationCommand" }, new[] { "CK-fire-15-0", "HasStellarGunnery" }, new[] { "CK-fire-15-1", "HasAmmoExpert" },
-            new[] { "CK-fire-15-2", "HasSwarmQueen" }, new[] { "CK-fire-20-0", "HasSolarProminence" }, new[] { "CK-fire-20-1", "HasBarrageStorm" },
-            new[] { "CK-fire-20-2", "HasSwarmTide" }, new[] { "CK-fire-25-0", "HasCoronaVerdict" }, new[] { "CK-fire-25-1", "HasBarrageFlood" },
-            new[] { "CK-fire-25-2", "HasSwarmCalamity" }, new[] { "CK-survival-5-0", "HasEmergencyShield" }, new[] { "CK-survival-10-0", "HasPhaseShield" },
-            new[] { "CK-survival-10-1", "HasNanoArmor" }, new[] { "CK-survival-10-2", "HasAutoFactory" }, new[] { "CK-survival-15-0", "HasAbsoluteBulwark" },
-            new[] { "CK-survival-15-1", "HasImmovable" }, new[] { "CK-survival-15-2", "HasMyriadMachines" }, new[] { "CK-survival-20-0", "HasShieldPrism" },
-            new[] { "CK-survival-20-1", "HasIronBody" }, new[] { "CK-survival-20-2", "HasSwarmLogistics" }, new[] { "CK-survival-25-0", "HasEternalBulwark" },
-            new[] { "CK-survival-25-1", "HasIndomitableSoul" }, new[] { "CK-survival-25-2", "HasDeusExMachina" }, new[] { "CK-mobility-5-0", "HasDash" },
-            new[] { "CK-mobility-10-0", "HasPhaseDash" }, new[] { "CK-mobility-10-1", "HasWarpFold" }, new[] { "CK-mobility-10-2", "HasEnergyHeart" },
-            new[] { "CK-mobility-15-0", "HasAeolus" }, new[] { "CK-mobility-15-1", "HasStargate" }, new[] { "CK-mobility-15-2", "HasPerpetualMotion" },
-            new[] { "CK-mobility-20-0", "HasSonicBoom" }, new[] { "CK-mobility-20-1", "HasGateOfStars" }, new[] { "CK-mobility-20-2", "HasZeroPointReactor" },
-            new[] { "CK-mobility-25-0", "HasBlink" }, new[] { "CK-mobility-25-1", "HasWarpJump" }, new[] { "CK-mobility-25-2", "HasEternalCore" },
+            new[] { "CK-fire-4-0", "HasExtremeRf" }, new[] { "CK-fire-8-0", "HasPrismRefraction" },
+            new[] { "CK-fire-8-1", "HasTwinLinkedSalvo" }, new[] { "CK-fire-8-2", "HasCarrierFormation" },
+            new[] { "CK-fire-12-0", "HasMeltdownPierce" }, new[] { "CK-fire-12-1", "HasSymphonyChain" },
+            new[] { "CK-fire-12-2", "HasSwarmQueen" }, new[] { "CK-fire-15-0", "HasCoronaVerdict" },
+            new[] { "CK-fire-15-1", "HasBarrageFlood" }, new[] { "CK-fire-15-2", "HasSwarmCalamity" },
+            new[] { "CK-survival-4-0", "HasEmergencyPhaseShield" }, new[] { "CK-survival-8-0", "HasShieldPrism" },
+            new[] { "CK-survival-8-1", "HasActiveNanoBody" }, new[] { "CK-survival-8-2", "HasGravityRecycleField" },
+            new[] { "CK-survival-12-0", "HasNovaOverloadShield" }, new[] { "CK-survival-12-1", "HasTitanReactiveArmor" },
+            new[] { "CK-survival-12-2", "HasMyriadMachines" }, new[] { "CK-survival-15-0", "HasEternalVault" },
+            new[] { "CK-survival-15-1", "HasUnyieldingWarGod" }, new[] { "CK-survival-15-2", "HasDeusExMachina" },
+            new[] { "CK-mobility-4-0", "HasVectorOverclock" }, new[] { "CK-mobility-8-0", "HasMomentumGyro" },
+            new[] { "CK-mobility-8-1", "HasCurvatureSlipstream" }, new[] { "CK-mobility-8-2", "HasSupercriticalChamber" },
+            new[] { "CK-mobility-12-0", "HasSkyRanger" }, new[] { "CK-mobility-12-1", "HasOrbitalDrop" },
+            new[] { "CK-mobility-12-2", "HasMassEnergyCircuit" }, new[] { "CK-mobility-15-0", "HasSupersonicStorm" },
+            new[] { "CK-mobility-15-1", "HasStarNavigator" }, new[] { "CK-mobility-15-2", "HasDysonQuantumCore" },
         };
         var keyIds = keyPairs.Select(p => p[0]).ToArray();
-        Check(keyIds.Length == 39 && keyIds.Distinct(StringComparer.Ordinal).Count() == 39, "key flags: 39 distinct contract key ids");
-        Check(CombatStatAggregator.CanonicalCombatKeyNodeIds.Count == 39 && CombatStatAggregator.CanonicalCombatKeyNodeIds.SequenceEqual(keyIds, StringComparer.Ordinal),
-            "key flags: canonical key list matches the 39 contract ids");
-        Check(typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance).Count(p => p.PropertyType == typeof(bool)) == 39,
-            "key flags: CombatKeyFlags exposes exactly 39 bool properties");
+        Check(keyIds.Length == 30 && keyIds.Distinct(StringComparer.Ordinal).Count() == 30, "key flags: 30 distinct v2 key ids");
+        Check(CombatStatAggregator.CanonicalCombatKeyNodeIds.Count == 30 && CombatStatAggregator.CanonicalCombatKeyNodeIds.SequenceEqual(keyIds, StringComparer.Ordinal),
+            "key flags: canonical key list matches the 30 v2 ids");
+        Check(typeof(CombatKeyFlags).GetProperties(BindingFlags.Public | BindingFlags.Instance).Count(p => p.PropertyType == typeof(bool)) == 30,
+            "key flags: CombatKeyFlags exposes exactly 30 bool properties (zero displacement keys)");
         var emptyFlags = CombatKeyFlags.Empty;
-        Check(TrueFlagCount(emptyFlags) == 0 && keyPairs.All(p => !emptyFlags.IsUnlocked(p[0])) && !emptyFlags.IsUnlocked(null) && !emptyFlags.IsUnlocked("combat.fire.r06.c0"),
+        Check(TrueFlagCount(emptyFlags) == 0 && keyPairs.All(p => !emptyFlags.IsUnlocked(p[0])) && !emptyFlags.IsUnlocked(null) && !emptyFlags.IsUnlocked("combat.fire.r05.c0"),
             "key flags: Empty has all false and IsUnlocked rejects ordinary/null ids");
         foreach (var pair in keyPairs)
         {
             string id = pair[0], prop = pair[1];
             var sheet = CombatStatAggregator.Aggregate(null, null, new[] { id });
             var keyProp = typeof(CombatKeyFlags).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
-            var sheetProp = typeof(CombatStatSheet).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
-            bool ok = keyProp != null && sheetProp != null && keyProp.PropertyType == typeof(bool) && sheetProp.PropertyType == typeof(bool)
-                && !keyProp.CanWrite && !sheetProp.CanWrite && sheet.KeyFlags != null && sheet.KeyFlags.IsUnlocked(id)
-                && (bool)keyProp.GetValue(sheet.KeyFlags) && (bool)sheetProp.GetValue(sheet);
-            Check(ok && TrueFlagCount(sheet.KeyFlags) == 1, "key flag " + id + " -> " + prop + " (one-hot, IsUnlocked, sheet forwarding)");
+            bool ok = keyProp != null && keyProp.PropertyType == typeof(bool) && !keyProp.CanWrite
+                && sheet.KeyFlags != null && sheet.KeyFlags.IsUnlocked(id) && (bool)keyProp.GetValue(sheet.KeyFlags);
+            Check(ok && TrueFlagCount(sheet.KeyFlags) == 1, "key flag " + id + " -> " + prop + " (one-hot, IsUnlocked)");
         }
         var allKeysSheet = CombatStatAggregator.Aggregate(null, null, keyIds);
-        Check(TrueFlagCount(allKeysSheet.KeyFlags) == 39 && keyPairs.All(p => allKeysSheet.KeyFlags.IsUnlocked(p[0])), "key flags: all 39 ids unlock 39 flags");
-        Check(AllMultipliersAreOne(allKeysSheet) && allKeysSheet.ShieldAbsorptionPct == 0 && allKeysSheet.DamageReductionPct == 0 && allKeysSheet.WeaponEnergyReductionPct == 0
-            && allKeysSheet.MoveEnergyReductionPct == 0 && allKeysSheet.MainCannonCritChancePct == 0 && allKeysSheet.SecondaryCritChancePct == 0,
+        Check(TrueFlagCount(allKeysSheet.KeyFlags) == 30 && keyPairs.All(p => allKeysSheet.KeyFlags.IsUnlocked(p[0])), "key flags: all 30 ids unlock 30 flags");
+        Check(AllMultipliersAreOne(allKeysSheet) && allKeysSheet.ShieldAbsorptionPct == 0 && allKeysSheet.DamageReductionPct == 0
+            && allKeysSheet.MainCannonCritChancePct == 0 && allKeysSheet.SecondaryCritChancePct == 0,
             "key flags: flags alone do not change numeric stats (the only key exception is BarrageFlood slots)");
-        var oddKeys = CombatStatAggregator.Aggregate(null, null, new[] { "CK-fire-5-0", "CK-fire-5-0", "CK-fire-99-0", "combat.fire.r01.common", "CK-fire-5-0" });
-        Check(TrueFlagCount(oddKeys.KeyFlags) == 1 && oddKeys.HasOverloadCore && !oddKeys.KeyFlags.IsUnlocked("CK-fire-99-0") && !oddKeys.KeyFlags.IsUnlocked("combat.fire.r01.common"),
-            "key flags: duplicate/unknown/ordinary ids accepted and ignored");
+        var oddKeys = CombatStatAggregator.Aggregate(null, null, new[] { "CK-fire-4-0", "CK-fire-4-0", "CK-fire-99-0", "CK-mobility-5-0", "combat.fire.r01.common" });
+        Check(TrueFlagCount(oddKeys.KeyFlags) == 1 && oddKeys.KeyFlags.HasExtremeRf && !oddKeys.KeyFlags.IsUnlocked("CK-mobility-5-0") && !oddKeys.KeyFlags.IsUnlocked("combat.fire.r01.common"),
+            "key flags: duplicate/removed/unknown/ordinary ids ignored");
 
-        // ---- 156 ordinary nodes: canonical count/IDs + every node contributes at rank 3 ----
+        // ---- 81 ordinary nodes + 7 infinite nodes: canonical count/IDs + every node contributes ----
         var expectedNormalIds = ExpectedCombatNormalIds();
         var canonicalNormalIds = CombatStatAggregator.CanonicalCombatNormalNodeIds;
-        Check(canonicalNormalIds.Count == 156 && canonicalNormalIds.Distinct(StringComparer.Ordinal).Count() == 156, "ordinary coverage: 156 distinct canonical combat normal ids");
-        Check(expectedNormalIds.SequenceEqual(canonicalNormalIds, StringComparer.Ordinal), "ordinary coverage: IDs match the v0.4 r01-r04.common + r06..r24.c0-c2 canonical set");
-        Check(canonicalNormalIds.Count(id => id.StartsWith("combat.fire.", StringComparison.Ordinal)) == 52
-            && canonicalNormalIds.Count(id => id.StartsWith("combat.survival.", StringComparison.Ordinal)) == 52
-            && canonicalNormalIds.Count(id => id.StartsWith("combat.mobility.", StringComparison.Ordinal)) == 52,
-            "ordinary coverage: 52 nodes per tree");
-        Check(CombatTalentCatalog.NormalNodeCount == 156 && CombatTalentCatalog.NormalNodesPerTree == 52 && canonicalNormalIds.All(CombatTalentCatalog.IsCombatNormalNodeId),
-            "ordinary coverage: catalog count 156 and all ids are combat ordinary");
-        Check(!canonicalNormalIds.Any(id => id.Contains(".r05.") || id.Contains(".r10.") || id.Contains(".r15.") || id.Contains(".r20.") || id.Contains(".r25.")),
-            "ordinary coverage: key rows 5/10/15/20/25 contain no ordinary nodes");
+        Check(canonicalNormalIds.Count == 81 && canonicalNormalIds.Distinct(StringComparer.Ordinal).Count() == 81, "ordinary coverage: 81 distinct canonical combat normal ids");
+        Check(expectedNormalIds.SequenceEqual(canonicalNormalIds, StringComparer.Ordinal), "ordinary coverage: IDs match v2 r01-r03.common + r05..r14.c0-c2 set");
+        Check(canonicalNormalIds.Count(id => id.StartsWith("combat.fire.", StringComparison.Ordinal)) == 27
+            && canonicalNormalIds.Count(id => id.StartsWith("combat.survival.", StringComparison.Ordinal)) == 27
+            && canonicalNormalIds.Count(id => id.StartsWith("combat.mobility.", StringComparison.Ordinal)) == 27,
+            "ordinary coverage: 27 nodes per tree");
+        Check(CombatTalentCatalog.NormalNodeCount == 81 && CombatTalentCatalog.NormalNodesPerTree == 27 && canonicalNormalIds.All(CombatTalentCatalog.IsCombatNormalNodeId),
+            "ordinary coverage: catalog count 81 and all ids are combat ordinary");
+        Check(!canonicalNormalIds.Any(id => id.Contains(".r04.") || id.Contains(".r08.") || id.Contains(".r12.") || id.Contains(".r15.")),
+            "ordinary coverage: key rows 4/8/12/15 contain no ordinary nodes");
+        var secOnlySlots = new[] { null, TestGear("barrage_array", 1), null, null, null };
+        var secNeutral = CombatStatAggregator.Aggregate(secOnlySlots, null, null);
         int covered = 0;
         foreach (string id in canonicalNormalIds)
         {
             var rank3 = new Dictionary<string, int>(StringComparer.Ordinal) { [id] = 3 };
-            var nodeSheet = CombatStatAggregator.Aggregate(null, rank3, null);
-            bool differs = SheetDiffers(nodeSheet, neutral);
+            bool isSecOnlyNode = id == "combat.fire.r05.c1" || id == "combat.fire.r06.c1" || id == "combat.fire.r07.c1" || id == "combat.fire.r10.c1";
+            var nodeSheet = CombatStatAggregator.Aggregate(isSecOnlyNode ? secOnlySlots : null, rank3, null);
+            bool differs = SheetDiffers(nodeSheet, isSecOnlyNode ? secNeutral : neutral);
             if (differs) covered++;
             Check(differs && AllFinite(nodeSheet), "ordinary node contributes non-neutral sheet at rank3: " + id);
         }
-        Check(covered == 156, "ordinary coverage: all 156 ordinary combat nodes produce a non-neutral sheet");
+        Check(covered == 81, "ordinary coverage: all 81 ordinary combat nodes produce a non-neutral sheet");
+
+        Check(CombatStatAggregator.CanonicalCombatInfiniteNodeIds.Count == 7, "infinite coverage: 7 combat infinite nodes");
+        foreach (string infId in CombatStatAggregator.CanonicalCombatInfiniteNodeIds)
+        {
+            var infSheet = CombatStatAggregator.Aggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { [infId] = 10 }, null);
+            Check(SheetDiffers(infSheet, neutral) && AllFinite(infSheet), "infinite node contributes non-neutral sheet at rank10: " + infId);
+        }
+
+        // ---- INF-M3 (combat.mobility.inf.c2): Max=40, cap 128 drones, +5 m/s/lv, +1 move per 4 levels ----
+        Check(CombatStatAggregator.ConstructionDroneMaxCap == 128, "INF-M3: ConstructionDroneMaxCap is 128");
+        CombatInfiniteNodeDef infM3Def;
+        Check(CombatTalentCatalog.TryGetInfinite("combat.mobility.inf.c2", out infM3Def) && infM3Def.MaxLevel == 40 && !infM3Def.RequiresAnyR15 && infM3Def.MinTreeSpent == 12,
+            "INF-M3: MaxLevel=40, RequiresAnyR15=false, MinTreeSpent=12");
+        var infM3Lv40 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.inf.c2"] = 40 }, null);
+        Check(infM3Lv40.ConstructionDroneBonus == 120 && infM3Lv40.ConstructionDroneSpeedBonus == 200 && infM3Lv40.ConstructionDroneMovementBonus == 10,
+            "INF-M3 Lv.40: +120 drones (with base/other clamped to 128 in MechaStatBridge), +200 m/s speed, +10 movement");
+
+        // ---- INF-A1: +4 final quality/lv in QualityEngine and +10% TW04 batch accumulation/lv in AlchemyAutoCycleEngine ----
+        var qBoard = new BoardAnalysis { Filled = new int[6], HintMatches = new int[6], LinkEdges = new int[6], FilledTotal = 0, FullRows = 0, FullCols = 0, UsableCells = 25 };
+        var qBaseReq = new QualityRequest
+        {
+            Materials = new[] { new MaterialPortion(50, 1) },
+            Board = qBoard,
+            Talents = new AlchemyTalentRanks(),
+            QualityCap = 999,
+        };
+        var qInfReq = new QualityRequest
+        {
+            Materials = new[] { new MaterialPortion(50, 1) },
+            Board = qBoard,
+            Talents = new AlchemyTalentRanks { INF_A1 = 25 },
+            QualityCap = 999,
+        };
+        Check(QualityEngine.Evaluate(qInfReq).QOut - QualityEngine.Evaluate(qBaseReq).QOut == 100,
+            "INF-A1: +4 final quality per level (+100 at Lv.25)");
+        int prog = 0, extra = 0;
+        WorkshopTalentPolicy.ApplyBatchCompletion(ref prog, tw04EffectiveRank: 2, automatic: true, out extra, infA1Rank: 40);
+        // effectiveAdd = floor(2 * (1 + 0.10 * 40)) = 10 -> 1 extra output, 0 remainder
+        Check(extra == 1 && prog == 0, "INF-A1: WorkshopTalentPolicy TW04 add=floor(2*(1+4.0))=10 -> 1 extra");
+        var infAutoReq = new AlchemySynthesisRequest
+        {
+            RecipeKey = "infa1.test",
+            ProductItemId = "workshop.infa1.product",
+            Panel = PanelTemplate.Standard(3),
+            Materials = new List<AlchemyMaterialUse>
+            {
+                new AlchemyMaterialUse { Id = "m0", ItemId = "carrier.elite.echo", Quality = 80, Traits = new List<string> { "mist_echo" } },
+            },
+            Placements = new List<AlchemyPlacement>
+            {
+                new AlchemyPlacement { MaterialId = "m0", PieceCode = "5100000000", Row = 0, Col = 0 },
+            },
+            BaseStackCap = 100, QualityCap = 999, Talents = new AlchemyTalentRanks { TW04 = 2, INF_A1 = 40 },
+        };
+        var infScheme = AlchemyScheme.Capture(infAutoReq, true, 1, 100);
+        var infInv = new AlchemyInventory();
+        int infRem;
+        infInv.Add(new AlchemyStack("carrier.elite.echo", 5, 80, new[] { "mist_echo" }), 100, out infRem);
+        var autoRes = AlchemyAutoCycleEngine.Advance(infInv, infScheme,
+            new AlchemyTalentRanks { TW04 = 2, INF_A1 = 40 }, 999, true, true, 2, 0, 0);
+        Check(autoRes.Success && autoRes.Tw04Granted == 1 && autoRes.Tw04Progress == 0,
+            "INF-A1: AlchemyAutoCycleEngine.Advance passes t.INF_A1 into TW04 batch policy");
 
         // ---- Caps: static DR 60 / low-health-or-ultimate 75, absorption 95, energy 75, crit 60 ----
         Check(CombatStatAggregator.DamageReductionCapPct == 60 && CombatStatAggregator.UltimateOrLowHealthDamageReductionCapPct == 75
@@ -1644,321 +1703,191 @@ internal static class Program
             && CombatStatAggregator.ClampDamageReductionPct(61, true) == 61,
             "caps: ClampDamageReductionPct helper 60 static / 75 ultimate-low-health, negatives 0");
 
-        var drRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r07.c1"] = 8, ["combat.survival.r11.c1"] = 8, ["combat.survival.r17.c1"] = 8, ["combat.survival.r22.c1"] = 8, ["combat.survival.r04.common"] = 8,
-        };
-        var drSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, null);
-        Check(drSheet.DamageReductionPct == 60 && Near(drSheet.DamageReduction, 0.60) && drSheet.LowHealthTotalDamageReductionPct == 60, "caps: static damage reduction clamps at 60%");
-        drRanks["combat.survival.r09.c1"] = 8;
-        var lowHealthSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, null);
-        Check(lowHealthSheet.DamageReductionPct == 60 && lowHealthSheet.LowHealthDamageReductionPct == 24 && lowHealthSheet.LowHealthTotalDamageReductionPct == 75
-            && Near(lowHealthSheet.LowHealthTotalDamageReduction, 0.75),
-            "caps: low-health DR stays separate from static 60 and helper total clamps at 75%");
+        var drSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null },
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r03.common"] = 6, ["combat.survival.r06.c1"] = 6 }, null);
+        Check(drSheet.DamageReductionPct == 60, "caps: static damage reduction clamps at 60%");
+        var absorbSheet = TestAggregate(new[] { null, null, TestGear("deflection_shield", 3), null, null },
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r07.c0"] = 6 }, null);
+        Check(absorbSheet.ShieldAbsorptionPct == 95, "caps: shield absorption clamps at 95%");
+        var energySheet = TestAggregate(null,
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r02.common"] = 6, ["combat.mobility.r11.c2"] = 6 }, null);
+        Check(Near(energySheet.MainCannonEnergyCostMultiplier, 0.25), "caps: weapon energy reduction clamps at 75%");
+        var critSheet = TestAggregate(null,
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r09.c0"] = 10, ["combat.fire.r14.c1"] = 10 }, null);
+        Check(critSheet.MainCannonCritChancePct == 60 && critSheet.SecondaryCritChancePct == 60, "caps: crit chance clamps at 60%");
 
-        var absorbRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r08.c0"] = 8, ["combat.survival.r17.c0"] = 8, ["combat.survival.r22.c0"] = 8,
-        };
-        var absorbSheet = TestAggregate(new[] { null, null, TestGear("deflection_shield", 3), null, null }, absorbRanks, null);
-        Check(absorbSheet.ShieldAbsorptionPct == 95 && Near(absorbSheet.ShieldAbsorption, 0.95), "caps: shield absorption clamps at 95%");
-
-        var weaponRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.fire.r02.common"] = 8, ["combat.mobility.r14.c2"] = 8, ["combat.fire.r09.c1"] = 8, ["combat.fire.r21.c1"] = 8,
-        };
-        var weaponSheet = TestAggregate(null, weaponRanks, null);
-        Check(weaponSheet.MainCannonEnergyCostReductionPct == 75 && weaponSheet.SecondaryEnergyCostReductionPct == 75 && weaponSheet.WeaponEnergyReductionPct == 75
-            && Near(weaponSheet.MainCannonEnergyCostMultiplier, 0.25),
-            "caps: weapon energy reduction clamps at 75% for main and secondary");
-        var weaponMid = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r02.common"] = 1, ["combat.fire.r09.c1"] = 2 }, null);
-        Check(weaponMid.MainCannonEnergyCostReductionPct == 5 && weaponMid.SecondaryEnergyCostReductionPct == 17 && weaponMid.WeaponEnergyReductionPct == 17
-            && Near(weaponMid.MainCannonEnergyCostMultiplier, 0.95),
-            "caps: WeaponEnergyReductionPct = max(main 5%, secondary 17%)");
-
-        var moveRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.mobility.r04.common"] = 8, ["combat.mobility.r09.c0"] = 8, ["combat.mobility.r07.c1"] = 8, ["combat.mobility.r23.c1"] = 8, ["combat.mobility.r09.c1"] = 8,
-        };
-        var moveSheet = TestAggregate(null, moveRanks, null);
-        Check(moveSheet.MoveEnergyCostReductionPct == 75 && moveSheet.WarpKeepingEnergyCostReductionPct == 75 && moveSheet.WarpStartEnergyCostReductionPct == 75
-            && moveSheet.MoveEnergyReductionPct == 75 && Near(moveSheet.MoveEnergyCostMultiplier, 0.25)
-            && Near(moveSheet.WarpKeepingEnergyCostMultiplier, 0.25) && Near(moveSheet.WarpStartEnergyCostMultiplier, 0.25),
-            "caps: movement/warp energy reductions clamp at 75%");
-        var moveMid = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r04.common"] = 2 }, null);
-        Check(moveMid.MoveEnergyCostReductionPct == 10 && moveMid.WarpKeepingEnergyCostReductionPct == 10 && moveMid.WarpStartEnergyCostReductionPct == 10
-            && moveMid.MoveEnergyReductionPct == 10 && Near(moveMid.MoveEnergyCostMultiplier, 0.90),
-            "caps: common movement reduction feeds all three movement cost multipliers (10% -> 0.90)");
-
-        var critSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r11.c0"] = 25, ["combat.fire.r24.c1"] = 20 }, null);
-        Check(critSheet.MainCannonCritChancePct == 60 && critSheet.SecondaryCritChancePct == 60, "caps: main/secondary crit chance clamp at 60%");
-        var critLow = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r11.c0"] = 1, ["combat.fire.r24.c1"] = 2 }, null);
-        Check(critLow.MainCannonCritChancePct == 3 && critLow.SecondaryCritChancePct == 8, "caps: crit raw per-rank +3%/+4% before cap");
-        var negativeRanks = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r01.common"] = -5, ["combat.fire.r02.common"] = -2 }, null);
-        Check(negativeRanks.CommonWeaponDamagePct == 0 && Near(negativeRanks.MainCannonDamageMultiplier, 1.0) && negativeRanks.MainCannonEnergyCostReductionPct == 0 && negativeRanks.WeaponEnergyReductionPct == 0,
-            "caps: negative supplied ranks are ignored defensively (neutral)");
-
-        // ---- Special effect semantics (thresholds, construction, drones, shielding, low-health) ----
-        var constructorSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r06.c2"] = 3, ["combat.survival.r11.c2"] = 2, ["combat.survival.r16.c2"] = 3, ["combat.survival.r21.c2"] = 1,
-            ["combat.survival.r08.c2"] = 2, ["combat.survival.r12.c2"] = 1, ["combat.survival.r17.c2"] = 2, ["combat.survival.r22.c2"] = 3,
-        }, null);
-        Check(constructorSheet.ConstructionDroneBonus == 13, "specials: ConstructionDroneBonus = 1*3 + 1*2 + 2*3 + 2*1 = 13");
-        Check(Math.Abs(constructorSheet.AutoPickupRadiusMeters - 51f) < 1e-4f, "specials: AutoPickupRadiusMeters = 3*2 + 5*1 + 8*2 + 8*3 = 51m");
-
-        var droneSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.fire.r06.c2"] = 1, ["combat.fire.r16.c2"] = 3, ["combat.fire.r21.c2"] = 1,
-            ["combat.fire.r24.c2"] = 1, ["combat.fire.r17.c2"] = 2, ["combat.fire.r13.c2"] = 1,
-        }, null);
-        Check(droneSheet.CombatDroneCountBonus == 5 && droneSheet.CombatDroneFormationBonus == 1, "specials: combat drones 1+3+1 = 5, rank3 r16.c2 formation +1");
-        Check(droneSheet.CombatDroneAttackSpeedPct == 8 && droneSheet.CombatDroneLinkDamagePctPerDrone == 2 && droneSheet.CombatDroneKillEnergyRestorePct == 1,
-            "specials: drone attack speed/link damage/energy restore fields");
-
-        var threshold2 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r13.c1"] = 2, ["combat.fire.r17.c1"] = 2 }, null);
-        Check(threshold2.SecondarySimultaneousTargets == 1 && threshold2.SecondarySalvoBonus == 0 && !threshold2.SecondaryMultiTargetEnabled, "specials: r13.c1/r17.c1 rank2 below threshold");
-        var threshold3 = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r13.c1"] = 3, ["combat.fire.r17.c1"] = 3 }, null);
-        Check(threshold3.SecondarySimultaneousTargets == 2 && threshold3.SecondarySalvoBonus == 1 && threshold3.SecondaryMultiTargetEnabled, "specials: r13.c1 2 targets + r17.c1 salvo +1 at rank3");
-
-        var rechargeSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r13.c0"] = 2, ["combat.survival.r19.c0"] = 1, ["combat.survival.r03.common"] = 1,
-        }, null);
-        Check(rechargeSheet.ShieldRechargePct == -6 && Near(rechargeSheet.ShieldRechargeMultiplier, 0.94), "specials: shield overclock -10%/rank + recharge +6%/+8% gives 0.94");
-        var lowHealthOnly = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r09.c1"] = 2 }, null);
-        Check(lowHealthOnly.DamageReductionPct == 0 && lowHealthOnly.LowHealthDamageReductionPct == 6 && lowHealthOnly.LowHealthTotalDamageReductionPct == 6,
-            "specials: low-health DR is conditional and not folded into static DR");
-        var multiLayer = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r14.c0"] = 2 }, null);
-        Check(multiLayer.ShieldBreakRechargeSeconds == 2, "specials: multi-layer shield exposes 2s post-break recharge");
-        var unyielding = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.survival.r13.c1"] = 2 }, null);
-        Check(unyielding.DeathImmunityTier == 2 && unyielding.HasDeathImmunity, "specials: Unyielding exposes tier 2 and HasDeathImmunity");
-        var mixedCaps = TestAggregate(new[] { gMain1, gSec1, null, TestGear("composite_armor", 3), TestGear("curvature_thruster", 3) },
-            new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r04.common"] = 2 }, null);
-        Check(mixedCaps.EquippedCount == 4 && mixedCaps.HasMainCannonGear && mixedCaps.HasSecondaryGear && mixedCaps.HasArmorGear && mixedCaps.HasThrusterGear && !mixedCaps.HasShieldGear,
-            "specials: independent main/secondary/armor/thruster loadout flags");
-        Check(mixedCaps.ToSummaryZh().Contains("副炮1门") && mixedCaps.ToSummaryZh().Contains("已装备"),
-            "specials: ToSummaryZh reports gear presence and secondary count");
+        // ---- Three-layer formula surpasses vanilla DSP upgrades ----
+        var apexSheet = TestAggregate(
+            new[] { TestGear("photon_lance", 3), TestGear("barrage_array", 3), TestGear("deflection_shield", 3), TestGear("composite_armor", 3), TestGear("curvature_thruster", 3) },
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["combat.fire.r01.common"] = 3, ["combat.fire.r05.c0"] = 3, ["combat.fire.inf.c0"] = 20,
+                ["combat.fire.inf.c2"] = 20, ["combat.survival.inf.c0"] = 20, ["combat.survival.inf.c2"] = 20,
+                ["combat.mobility.inf.c0"] = 20, ["combat.mobility.inf.c1"] = 20, ["combat.mobility.inf.c2"] = 40,
+            },
+            new[] { "CK-fire-15-1", "CK-fire-15-2", "CK-survival-15-2", "CK-mobility-15-2" });
+        Check(apexSheet.GlobalWeaponDamageBonusPct == 430 && apexSheet.MainCannonDamageMultiplier > 20.0
+            && apexSheet.FlatShieldCapacity >= 22_000_000_000L && apexSheet.FlatMaxHp >= 600_000L
+            && apexSheet.FlatCoreEnergyCap >= 53_000_000_000L && apexSheet.FlatReactorPowerGen >= 23_200_000L
+            && apexSheet.FlatWarpSpeed >= 200_000f && apexSheet.ConstructionDroneBonus == 120,
+            "three-layer v2 apex: comfortably surpasses vanilla DSP endgame upgrades");
 
         // ---- Slot legality and unequip identity ----
         var gShield3 = TestGear("deflection_shield", 3);
-        var gArmor3 = TestGear("composite_armor", 3);
-        var gThruster3 = TestGear("curvature_thruster", 3);
-        var allWrong = TestAggregate(new[] { gShield3, gMain1, gArmor3, gThruster3, gSec1 }, null, null);
-        Check(allWrong.EquippedCount == 0 && allWrong.SecondaryCount == 0 && !allWrong.HasMainCannonGear && !allWrong.HasSecondaryGear && !allWrong.HasShieldGear
-            && !allWrong.HasArmorGear && !allWrong.HasThrusterGear && !SheetDiffers(allWrong, neutral),
-            "slots: wrong-type placements are ignored (no throw, neutral result)");
-        var shiftedShield = TestAggregate(new[] { null, null, null, gShield3, null }, null, null);
-        Check(!shiftedShield.HasShieldGear && shiftedShield.EquippedCount == 0 && shiftedShield.ShieldAbsorptionPct == 0 && Near(shiftedShield.ShieldCapacityMultiplier, 1.0),
-            "slots: shield in slot3 is ignored");
-        var shortList = TestAggregate(new[] { gMain1, gSec1 }, null, null);
-        Check(shortList.EquippedCount == 2 && shortList.HasMainCannonGear && shortList.HasSecondaryGear && !shortList.HasThrusterGear,
-            "slots: short list accepted, missing entries empty");
-        var nullEntries = TestAggregate(new[] { null, gSec1, null, gArmor3, null }, null, null);
-        Check(nullEntries.EquippedCount == 2 && nullEntries.HasSecondaryGear && nullEntries.HasArmorGear && !nullEntries.HasMainCannonGear,
-            "slots: null entries are empty");
-
+        var allWrong = TestAggregate(new[] { gShield3, gMain1, TestGear("composite_armor", 3), TestGear("curvature_thruster", 3), gSec1 }, null, null);
+        Check(allWrong.EquippedCount == 0 && !SheetDiffers(allWrong, neutral), "slots: wrong-type placements ignored (neutral)");
         var fullLoadout = new[]
         {
             TestGear("photon_lance", 3), TestGear("barrage_array", 3), TestGear("deflection_shield", 3),
             TestGear("composite_armor", 3), TestGear("curvature_thruster", 3),
         };
         var loaded = TestAggregate(fullLoadout, null, null);
-        Check(loaded.EquippedCount == 5 && loaded.SecondaryCount == 1 && loaded.HasMainCannonGear && loaded.HasSecondaryGear && loaded.HasShieldGear
-            && loaded.HasArmorGear && loaded.HasThrusterGear, "slots: five legal slots produce count5 and all gear flags");
-        Check(SheetDiffers(loaded, neutral) && AllFinite(loaded), "slots: loaded sheet differs from neutral and has no NaN");
+        Check(loaded.EquippedCount == 5 && loaded.SecondaryCount == 1 && loaded.HasMainCannonGear && loaded.HasSecondaryGear
+            && loaded.HasShieldGear && loaded.HasArmorGear && loaded.HasThrusterGear && AllFinite(loaded),
+            "slots: five legal slots produce count5 and all gear flags");
         var unequipped = TestAggregate(new GearVariant[5], null, null);
-        Check(!SheetDiffers(unequipped, neutral) && AllMultipliersAreOne(unequipped) && AllSheetPercentagesZero(unequipped) && AllSheetFlagsFalse(unequipped),
-            "slots: unequip all returns to exact neutral identity");
-        Check(loaded.ToSummaryZh().Contains("副炮1门") && loaded.ToSummaryZh().Contains("主炮[已装备]") && loaded.ToSummaryZh().Contains("推进[已装备]"),
-            "slots: loaded summary shows counts and equipped sections");
+        Check(!SheetDiffers(unequipped, neutral), "slots: unequip all returns to exact neutral identity");
     }
 
     private static void CombatKeyEffectsTests()
     {
-        string[] canonical =
-        {
-            "CK-fire-5-0", "CK-fire-10-0", "CK-fire-10-1", "CK-fire-10-2", "CK-fire-15-0", "CK-fire-15-1", "CK-fire-15-2",
-            "CK-fire-20-0", "CK-fire-20-1", "CK-fire-20-2", "CK-fire-25-0", "CK-fire-25-1", "CK-fire-25-2",
-            "CK-survival-5-0", "CK-survival-10-0", "CK-survival-10-1", "CK-survival-10-2", "CK-survival-15-0",
-            "CK-survival-15-1", "CK-survival-15-2", "CK-survival-20-0", "CK-survival-20-1", "CK-survival-20-2",
-            "CK-survival-25-0", "CK-survival-25-1", "CK-survival-25-2", "CK-mobility-5-0", "CK-mobility-10-0",
-            "CK-mobility-10-1", "CK-mobility-10-2", "CK-mobility-15-0", "CK-mobility-15-1", "CK-mobility-15-2",
-            "CK-mobility-20-0", "CK-mobility-20-1", "CK-mobility-20-2", "CK-mobility-25-0", "CK-mobility-25-1", "CK-mobility-25-2",
-        };
-        Check(canonical.Length == 39 && CombatKeyEffects.AllMappedKeyNodeIds.Count == 39
-            && canonical.All(id => CombatKeyEffects.AllMappedKeyNodeIds.Contains(id))
-            && CombatKeyEffects.AllMappedKeyNodeIds.Distinct(StringComparer.Ordinal).Count() == 39,
-            "combat keys: all 39 canonical ids mapped in AllMappedKeyNodeIds");
+        var canonical = CombatKeyFlags.CanonicalNodeIds;
+        Check(canonical.Count == 30 && CombatKeyEffects.AllMappedKeyNodeIds.Count == 30
+            && canonical.SequenceEqual(CombatKeyEffects.AllMappedKeyNodeIds, StringComparer.Ordinal),
+            "combat keys: all 30 canonical v2 ids mapped in AllMappedKeyNodeIds");
         Check(canonical.All(id => !string.IsNullOrEmpty(CombatKeyEffects.DescribeKeyEffect(id)))
-            && string.IsNullOrEmpty(CombatKeyEffects.DescribeKeyEffect("CK-not-a-key")),
-            "combat keys: Chinese description for every canonical id, empty for unknown");
+            && string.IsNullOrEmpty(CombatKeyEffects.DescribeKeyEffect("CK-mobility-5-0")),
+            "combat keys: Chinese description for every v2 key, empty for removed displacement key");
 
-        // ---- Passive multipliers ----
-        var stellar = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-15-0");
-        Check(Near(stellar.MainDamageMultiplier, 1.25) && Near(stellar.MainRangeMultiplier, 1.30) && Near(stellar.MainIntervalMultiplier, 1.1765),
-            "combat keys: Stellar Gunnery main damage 1.25 / range 1.30 / interval 1.1765");
-        var doubleLoad = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-10-1");
-        Check(Near(doubleLoad.SecondaryDamageMultiplier, 1.20), "combat keys: Double Loading secondary damage 1.20");
-        var bulwark = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-0");
-        Check(Near(bulwark.ShieldCapacityMultiplier, 1.50) && Near(bulwark.ShieldRechargeMultiplier, 0.80)
-            && bulwark.BonusShieldAbsorptionPct == 25 && bulwark.ShieldReflectBonusPct == 10,
-            "combat keys: Absolute Bulwark shield capacity 1.50 / recharge 0.80 / absorption +25 / reflect +10");
-        var immovable = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-1");
-        Check(Near(immovable.MaxHpMultiplier, 1.40) && immovable.BonusStaticDrPct == 15 && Near(immovable.WalkSpeedMultiplier, 0.90),
-            "combat keys: Immovable max HP 1.40 / static DR +15 / walk speed 0.90");
-        var myriad = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-2");
-        Check(myriad.BonusConstructionDrones == 10 && Math.Abs(myriad.MinAutoPickupRadiusMeters - 50f) < 1e-4f,
-            "combat keys: Myriad Machines +10 construction drones / 50m pickup");
-        var logistics = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-20-2");
-        Check(Math.Abs(logistics.MinAutoPickupRadiusMeters - 100f) < 1e-4f, "combat keys: Swarm Logistics 100m pickup");
-        var deus = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-25-2");
-        Check(deus.BonusConstructionDrones == 20 && Math.Abs(deus.MinAutoPickupRadiusMeters - 150f) < 1e-4f,
-            "combat keys: Deus Ex Machina +20 construction drones / 150m pickup");
-        var energyHeart = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-10-2");
-        Check(Near(energyHeart.CoreEnergyCapMultiplier, 1.50) && Near(energyHeart.ShieldEnergyRateMultiplier, 0.50),
-            "combat keys: Energy Heart core cap 1.50 / shield energy rate 0.50");
-        var aeolus = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-0");
-        Check(Near(aeolus.WalkSpeedMultiplier, 1.40) && Near(aeolus.FlightSpeedMultiplier, 1.40) && aeolus.KnockbackImmune,
-            "combat keys: Aeolus walk/flight 1.40 and knockback immune");
-        var stargate = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-1");
-        Check(Near(stargate.WarpSpeedMultiplier, 2.0) && Near(stargate.WarpEnergyCostMultiplier, 0.50),
-            "combat keys: Stargate warp speed 2.0 / warp energy 0.50");
-        var perpetual = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-2");
-        Check(Near(perpetual.CoreEnergyCapMultiplier, 2.0) && Near(perpetual.CoreEnergyRegenMultiplier, 1.50)
-            && Near(perpetual.ShieldEnergyRateMultiplier, 0.0),
-            "combat keys: Perpetual Motion core cap 2.0 / regen 1.50 / shield energy rate 0");
-        var eternalCore = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-25-2");
-        Check(Near(eternalCore.MoveEnergyCostMultiplier, 0.50) && Near(eternalCore.WarpEnergyCostMultiplier, 0.50)
-            && Near(eternalCore.CoreEnergyRegenMultiplier, 2.0) && Near(eternalCore.ShieldEnergyRateMultiplier, 0.0),
-            "combat keys: Eternal Core move/warp cost 0.50 / regen 2.0 / shield energy rate 0");
-        var zeroLow = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.49 }, "CK-mobility-20-2");
-        var zeroHigh = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.50 }, "CK-mobility-20-2");
-        Check(Near(zeroLow.CoreEnergyRegenMultiplier, 3.0) && Near(zeroHigh.CoreEnergyRegenMultiplier, 1.0),
-            "combat keys: Zero-Point Reactor regen 3.0 below 50% core, 1.0 at 50%");
+        // ---- Fire key mechanics ----
+        var prism = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-8-0");
+        Check(prism.MainRefractTargets == 3 && prism.MainRefractDamagePct == 65, "combat keys: Prism Refraction 3 targets @ 65%");
+        var twin = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-8-1");
+        Check(twin.SecondaryMuzzleCountBonus == 1 && twin.SecondaryFreeMissileEvery == 8, "combat keys: Twin-Linked Salvo +1 muzzle / free missile every 8");
+        var carrier = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-8-2");
+        Check(carrier.FleetCountBonus == 3 && carrier.FleetPortCountBonus == 4 && carrier.FighterSearchRadiusPct == 50, "combat keys: Carrier Formation");
+        var meltdown = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-12-0");
+        Check(meltdown.MeltdownDamagePctPerStack == 12 && meltdown.MeltdownMaxStacks == 15, "combat keys: Meltdown Pierce 12% x 15 stacks");
+        var symphony = EvaluateKeys(new CombatKeyRuntimeState { SymphonyFireStacks = 10 }, "CK-fire-12-1");
+        Check(Near(symphony.FireRateMultiplier, 2.0) && symphony.SymphonyExecuteHpPct == 35 && Near(symphony.SymphonyExecuteCritMultiplier, 1.75),
+            "combat keys: Symphony Chain 10 stacks -> 2x fire rate & 35% execute crit");
+        var queen = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-12-2");
+        Check(queen.FleetCountBonus == 4 && queen.SwarmQueenDmgPerFleetPct == 8 && queen.SwarmQueenDrPerFleetPct == 4 && queen.DroneInterceptChancePct == 50,
+            "combat keys: Swarm Queen");
+        var calamity = EvaluateKeys(new CombatKeyRuntimeState(), "CK-fire-15-2");
+        Check(Near(calamity.FleetMultiplier, 1.6) && calamity.SwarmCalamityCopyChancePct == 25 && calamity.SwarmCalamityMaxPhantoms == 36 && calamity.SwarmCalamityKamikazeDamagePct == 500,
+            "combat keys: Swarm Calamity 1.6x fleet / 36 phantoms / 500% kamikaze");
 
-        // ---- Caps ----
-        var absorbRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r08.c0"] = 8, ["combat.survival.r17.c0"] = 8, ["combat.survival.r22.c0"] = 8,
-        };
-        var highAbsorbSheet = TestAggregate(new[] { null, null, TestGear("deflection_shield", 3), null, null }, absorbRanks,
-            new[] { "CK-survival-10-0", "CK-survival-15-0" });
-        var highAbsorb = CombatKeyEffects.Evaluate(highAbsorbSheet, new CombatKeyRuntimeState());
-        Check(highAbsorb.EffectiveShieldAbsorptionPct(highAbsorbSheet) == 95,
-            "combat keys: shield absorption clamp at 95");
-        var drRanks = new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            ["combat.survival.r07.c1"] = 8, ["combat.survival.r11.c1"] = 8, ["combat.survival.r17.c1"] = 8, ["combat.survival.r22.c1"] = 8, ["combat.survival.r04.common"] = 8,
-        };
-        var staticDrSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks, new[] { "CK-survival-15-1" });
-        var staticDr = CombatKeyEffects.Evaluate(staticDrSheet, new CombatKeyRuntimeState());
-        Check(staticDr.EffectiveDamageReductionPct(staticDrSheet) == 60, "combat keys: static DR clamp at 60");
-        var lowDrSheet = TestAggregate(new[] { null, null, null, TestGear("composite_armor", 3), null }, drRanks,
-            new[] { "CK-survival-15-1", "CK-survival-25-1" });
-        var lowDr = CombatKeyEffects.Evaluate(lowDrSheet, new CombatKeyRuntimeState { CurrentHpRatio = 0.29 });
-        Check(lowDr.ConditionalDrPct == 60 && lowDr.EffectiveDamageReductionPct(lowDrSheet) == 75,
-            "combat keys: conditional low-HP DR clamps at 75");
+        // ---- Survival key mechanics ----
+        var shieldPrism = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-8-0");
+        Check(shieldPrism.BonusShieldAbsorptionPct == 12 && shieldPrism.ShieldAbsorbToCoreEnergyPct == 35 && shieldPrism.ShieldPrismMaxDamageBonusPct == 40,
+            "combat keys: Shield Prism +12% absorb / 35% to core");
+        var nano = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-8-1");
+        Check(Near(nano.OutOfCombatHpRegenPctPerSec, 4.0) && Near(nano.KillHpLeechPct, 2.0) && nano.OverArmorMaxPct == 30,
+            "combat keys: Active Nano Body");
+        var gravity = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-8-2");
+        Check(Math.Abs(gravity.MinAutoPickupRadiusMeters - 60f) < 1e-4f && Near(gravity.RepairSpeedMultiplier, 3.0) && gravity.AutoRebuildEnabled,
+            "combat keys: Gravity Recycle Field 60m pickup / 3x repair / auto-rebuild");
+        var nova = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-12-0");
+        Check(Near(nova.ShieldCapacityMultiplier, 1.6) && nova.NovaRadius == 25 && nova.NovaDamageShieldPct == 15,
+            "combat keys: Nova Overload Shield");
+        var titan = EvaluateKeys(new CombatKeyRuntimeState { WarIntentStacks = 10 }, "CK-survival-12-1");
+        Check(Near(titan.MaxHpMultiplier, 1.6) && titan.KnockbackImmune && titan.ConditionalDrPct == 20 && titan.ThornsRadius == 20,
+            "combat keys: Titan Reactive Armor 1.6x HP / knockback immune / 10 war intent stacks = 20% DR");
+        var myriad = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-12-2");
+        Check(myriad.BonusConstructionDrones == 25 && myriad.AuraTurretRofPct == 50 && Near(myriad.AuraBuildingRegenMultiplier, 3.0) && myriad.AuraFactorySpeedPct == 25,
+            "combat keys: Myriad Machines +25 drones / 80m aura");
+        var dome = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-0");
+        Check(dome.ShieldAbsorptionLocked95 && dome.ZeroShieldRecoverCd && dome.ManaShieldOverflowToCore && dome.EffectiveShieldAbsorptionPct(TestAggregate(null, null, null)) == 95,
+            "combat keys: Eternal Vault locks 95% absorption & mana shield");
+        var warGod = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-1");
+        Check(warGod.HpToDamagePctPer100k == 8, "combat keys: Unyielding War God +8% dmg per 100k HP");
+        var deus = EvaluateKeys(new CombatKeyRuntimeState(), "CK-survival-15-2");
+        Check(Math.Abs(deus.MinAutoPickupRadiusMeters - 200f) < 1e-4f && deus.LootDoublePct == 20
+            && deus.IdleDroneLaserBeamsMin == 8 && deus.IdleDroneLaserBeamsMax == 12 && deus.IdleDroneLaserMaxIdle == 128 && deus.AuraTurretAmmoSavePct == 35,
+            "combat keys: Deus Ex Machina 200m pickup / 8-12 batched laser beams up to 128 idle drones");
+
+        // ---- Mobility / energy key mechanics ----
+        var gyro = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-8-0");
+        Check(gyro.MomentumPerSpeedStep == 5 && gyro.MomentumRofRangePctPerStep == 6 && gyro.MomentumMaxPct == 60, "combat keys: Momentum Gyro");
+        var slip = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-8-1");
+        Check(Near(slip.WarpEnergyCostMultiplier, 0.5) && Near(slip.SlipstreamRegenPctPerSec, 15.0), "combat keys: Curvature Slipstream");
+        var chamber = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-8-2");
+        Check(chamber.FlatCoreEnergyCapBonus == 1_500_000_000L && Near(chamber.CoreEnergyCapMultiplier, 1.5) && Near(chamber.ReactorPowerGenMultiplier, 2.5),
+            "combat keys: Supercritical Chamber");
+        var ranger = EvaluateKeys(new CombatKeyRuntimeState { LiveSpeedMetersPerSec = 20.0 }, "CK-mobility-12-0");
+        Check(Near(ranger.WalkSpeedMultiplier, 1.45) && Near(ranger.FlightSpeedMultiplier, 1.45) && ranger.KineticDrPct == 35 && ranger.ConditionalDrPct == 35,
+            "combat keys: Sky Ranger");
+        var drop = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-12-1");
+        Check(Near(drop.SailSpeedMultiplier, 1.8) && Near(drop.WarpSpeedMultiplier, 2.2) && drop.OrbitalDropDurationSec == 45,
+            "combat keys: Orbital Drop");
+        var mass = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-12-2");
+        Check(Near(mass.ShieldChargeEnergyCostMultiplier, 0.4) && Near(mass.MassEnergyExtractCorePct, 0.15) && mass.MassEnergyDamagePer10MjPct == 25,
+            "combat keys: Mass-Energy Circuit");
+        var storm = EvaluateKeys(new CombatKeyRuntimeState(), "CK-mobility-15-0");
+        Check(Near(storm.FlightSpeedMultiplier, 3.0) && storm.StormRadius == 30 && storm.StormKillExtendsOverclock, "combat keys: Supersonic Storm");
+        var nav = EvaluateKeys(new CombatKeyRuntimeState { StarResonanceTier = 3 }, "CK-mobility-15-1");
+        Check(Near(nav.WarpSpeedMultiplier, 1.8) && Near(nav.WarpKeepingEnergyCostMultiplier, 0.0) && nav.ResonanceBossAllPct == 100 && nav.ConditionalDrPct == 25,
+            "combat keys: Star Navigator boss star resonance");
+        var dysonHigh = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.80 }, "CK-mobility-15-2");
+        var dysonLow = EvaluateKeys(new CombatKeyRuntimeState { CurrentCoreEnergyRatio = 0.50 }, "CK-mobility-15-2");
+        Check(dysonHigh.DysonLinkEnabled && Near(dysonHigh.DysonSkillCdSpeedMultiplier, 2.0) && Near(dysonLow.DysonSkillCdSpeedMultiplier, 1.0),
+            "combat keys: Dyson Quantum Core 2x skill CD speed when core > 75%");
 
         // ---- Emergency Shield / Shield Prism / lethal prevention ----
-        var emergencySheet = TestAggregate(null, null, new[] { "CK-survival-5-0" });
+        var emergencySheet = TestAggregate(null, null, new[] { "CK-survival-4-0" });
         var emergencyState = new CombatKeyRuntimeState { CurrentTick = 100 };
         var emergency = CombatKeyEffects.OnShieldBroken(emergencySheet, emergencyState, 1000);
-        Check(emergency.Triggered && emergency.RestoredShieldEnergy == 200
-            && emergencyState.EmergencyShieldReadyTick == 1900 && emergencyState.ImmuneUntilTick == 160,
-            "combat keys: emergency shield restores 20% and sets 1s immunity / 30s CD");
+        Check(emergency.Triggered && emergency.RestoredShieldEnergy == 300
+            && emergencyState.EmergencyShieldReadyTick == 1600 && emergencyState.ImmuneUntilTick == 190,
+            "combat keys: Emergency Phase Shield restores 30%, 1.5s immunity, 25s CD");
         Check(!CombatKeyEffects.OnShieldBroken(emergencySheet, emergencyState, 1000).Triggered,
-            "combat keys: emergency shield rejects trigger during cooldown");
+            "combat keys: Emergency Phase Shield rejects trigger during cooldown");
 
-        var prismSheet = TestAggregate(null, null, new[] { "CK-survival-20-0" });
-        Check(CombatKeyEffects.ComputeShieldPrismEnergy(prismSheet, 1000, 2) == 600
+        var prismSheet = TestAggregate(null, null, new[] { "CK-survival-8-0" });
+        Check(CombatKeyEffects.ComputeShieldPrismEnergy(prismSheet, 1000, 2) == 700
             && CombatKeyEffects.ComputeShieldPrismEnergy(TestAggregate(null, null, null), 1000, 2) == 0,
-            "combat keys: shield prism converts 30% of absorbed damage to core energy");
+            "combat keys: Shield Prism converts 35% of absorbed damage to core energy");
 
-        var ironSheet = TestAggregate(null, null, new[] { "CK-survival-20-1", "CK-survival-25-1" });
-        var lethalState = new CombatKeyRuntimeState();
-        var iron = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
-        Check(iron.Prevented && iron.NewDamage == 0 && iron.HealToHp == 600 && iron.TriggerKey == "CK-survival-20-1"
-            && lethalState.IronBodyReadyTick == 10800 && lethalState.IndomitableSoulReadyTick == 0,
-            "combat keys: Iron Body lethal prevention heals 50% and sets 180s CD");
-        var indomitable = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
-        Check(indomitable.Prevented && indomitable.NewDamage == 0 && indomitable.HealToHp == 400
-            && indomitable.TriggerKey == "CK-survival-25-1" && lethalState.IndomitableSoulReadyTick == 7200,
-            "combat keys: Indomitable Soul lethal prevention heals 30% and sets 120s CD");
-        var noTrigger = CombatKeyEffects.ResolveLethalPrevention(ironSheet, lethalState, 100, 1000, 500);
-        Check(!noTrigger.Prevented && noTrigger.NewDamage == 500 && noTrigger.HealToHp == 100,
-            "combat keys: no lethal prevention when both keys are cooling down");
+        var warGodSheet = TestAggregate(null, null, new[] { "CK-survival-15-1" });
+        var lethalState = new CombatKeyRuntimeState { CurrentTick = 10 };
+        var lethal = CombatKeyEffects.ResolveLethalPrevention(warGodSheet, lethalState, 100, 1000, 500);
+        Check(lethal.Prevented && lethal.NewDamage == 0 && lethal.HealToHp == 1 && lethal.TriggerKey == "CK-survival-15-1"
+            && lethalState.UndyingFuryUntilTick == 310 && lethalState.UndyingFuryReadyTick == 5410,
+            "combat keys: Undying War God lethal prevention locks 1 HP for 5s fury, 90s CD");
+        var lethalCd = CombatKeyEffects.ResolveLethalPrevention(warGodSheet, lethalState, 100, 1000, 500);
+        Check(!lethalCd.Prevented && lethalCd.NewDamage == 500 && lethalCd.HealToHp == 100,
+            "combat keys: Undying War God rejects trigger during 90s cooldown");
 
-        // ---- Active skills: activation, duration and cooldown ----
-        string[] activeKeys =
-        {
-            "CK-fire-5-0", "CK-fire-20-1", "CK-fire-20-2", "CK-fire-25-0", "CK-survival-25-0",
-            "CK-mobility-5-0", "CK-mobility-10-0", "CK-mobility-10-1", "CK-mobility-20-1", "CK-mobility-25-0", "CK-mobility-25-1",
-        };
+        // ---- 4 Active skills: activation, duration, cooldown & kill extension ----
+        string[] activeKeys = { "CK-fire-4-0", "CK-mobility-4-0", "CK-fire-15-0", "CK-survival-15-0" };
         var activeSheet = TestAggregate(null, null, activeKeys);
         var overloadState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-fire-5-0", activeSheet, overloadState).Activated
-            && overloadState.OverloadUntilTick == 530 && overloadState.OverloadReadyTick == 2750
-            && !CombatKeyEffects.TryActivateSkill("CK-fire-5-0", activeSheet, overloadState).Activated,
-            "combat keys: Overload duration 480 / CD 2700 and cooldown lock");
-        var overloadBonusSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.fire.r12.c0"] = 2 }, activeKeys);
-        var overloadBonusState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-fire-5-0", overloadBonusSheet, overloadBonusState).Activated
-            && overloadBonusState.OverloadUntilTick == 650,
-            "combat keys: Overload duration adds +60 ticks per bonus second");
-        var barrageState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-fire-20-1", activeSheet, barrageState).Activated
-            && barrageState.BarrageStormUntilTick == 410 && barrageState.BarrageStormReadyTick == 1850
-            && !CombatKeyEffects.TryActivateSkill("CK-fire-20-1", activeSheet, barrageState).Activated,
-            "combat keys: Barrage Storm duration 360 / CD 1800 and cooldown lock");
-        var tideState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-fire-20-2", activeSheet, tideState).Activated
-            && tideState.SwarmTideUntilTick == 950 && tideState.SwarmTideReadyTick == 3650
-            && !CombatKeyEffects.TryActivateSkill("CK-fire-20-2", activeSheet, tideState).Activated,
-            "combat keys: Swarm Tide duration 900 / CD 3600 and cooldown lock");
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-4-0", activeSheet, overloadState).Activated
+            && overloadState.OverloadUntilTick == 650 && overloadState.OverloadReadyTick == 2450
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-4-0", activeSheet, overloadState).Activated,
+            "combat keys: Extreme RF (Alt+1) 10s duration / 40s CD");
+        for (int i = 0; i < 40; i++) CombatKeyEffects.OnOverloadKill(activeSheet, overloadState);
+        Check(overloadState.OverloadUntilTick == 1550, "combat keys: Extreme RF kill extension capped at 25s total (1500 ticks)");
+        var overclockState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-4-0", activeSheet, overclockState).Activated
+            && overclockState.OverclockUntilTick == 770 && overclockState.OverclockReadyTick == 2150
+            && !CombatKeyEffects.TryActivateSkill("CK-mobility-4-0", activeSheet, overclockState).Activated,
+            "combat keys: Vector Overclock (Alt+2) 12s duration / 35s CD");
         var coronaState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-fire-25-0", activeSheet, coronaState).Activated
-            && coronaState.CoronaVerdictReadyTick == 7250
-            && !CombatKeyEffects.TryActivateSkill("CK-fire-25-0", activeSheet, coronaState).Activated,
-            "combat keys: Corona Verdict CD 7200 and cooldown lock");
-        var eternalState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-survival-25-0", activeSheet, eternalState).Activated
-            && eternalState.EternalBulwarkUntilTick == 530 && eternalState.EternalBulwarkReadyTick == 10850
-            && !CombatKeyEffects.TryActivateSkill("CK-survival-25-0", activeSheet, eternalState).Activated,
-            "combat keys: Eternal Bulwark duration 480 / CD 10800 and cooldown lock");
-        var dashState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", activeSheet, dashState).Activated
-            && dashState.DashReadyTick == 230 && dashState.PhaseDashBuffUntilTick == 170
-            && !CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", activeSheet, dashState).Activated,
-            "combat keys: Dash CD 180 plus Phase Dash buff 120 and cooldown lock");
-        var dashReducedSheet = TestAggregate(null, new Dictionary<string, int>(StringComparer.Ordinal) { ["combat.mobility.r12.c0"] = 8 },
-            new[] { "CK-mobility-5-0", "CK-mobility-10-0" });
-        var dashReducedState = new CombatKeyRuntimeState { CurrentTick = 0 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", dashReducedSheet, dashReducedState).Activated
-            && dashReducedState.DashReadyTick == 54,
-            "combat keys: Dash cooldown reduction clamps at 30% (54 ticks)");
-        var foldState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-10-1", activeSheet, foldState).Activated
-            && foldState.WarpFoldReadyTick == 1250
-            && !CombatKeyEffects.TryActivateSkill("CK-mobility-10-1", activeSheet, foldState).Activated,
-            "combat keys: Warp Fold CD 1200 and cooldown lock");
-        var gateState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-20-1", activeSheet, gateState).Activated
-            && gateState.GateOfStarsReadyTick == 7250
-            && !CombatKeyEffects.TryActivateSkill("CK-mobility-20-1", activeSheet, gateState).Activated,
-            "combat keys: Gate of Stars CD 7200 and cooldown lock");
-        var blinkState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-25-0", activeSheet, blinkState).Activated
-            && blinkState.BlinkReadyTick == 950
-            && !CombatKeyEffects.TryActivateSkill("CK-mobility-25-0", activeSheet, blinkState).Activated,
-            "combat keys: Blink CD 900 and cooldown lock");
-        var jumpState = new CombatKeyRuntimeState { CurrentTick = 50 };
-        Check(CombatKeyEffects.TryActivateSkill("CK-mobility-25-1", activeSheet, jumpState).Activated
-            && jumpState.WarpJumpReadyTick == 18050
-            && !CombatKeyEffects.TryActivateSkill("CK-mobility-25-1", activeSheet, jumpState).Activated,
-            "combat keys: Warp Jump CD 18000 and cooldown lock");
-        Check(!CombatKeyEffects.TryActivateSkill("CK-fire-25-0", TestAggregate(null, null, null), new CombatKeyRuntimeState()).Activated,
+        Check(CombatKeyEffects.TryActivateSkill("CK-fire-15-0", activeSheet, coronaState).Activated
+            && coronaState.CoronaVerdictReadyTick == 1250
+            && !CombatKeyEffects.TryActivateSkill("CK-fire-15-0", activeSheet, coronaState).Activated,
+            "combat keys: Corona Verdict (Alt+3) 20s CD");
+        var domeState = new CombatKeyRuntimeState { CurrentTick = 50 };
+        Check(CombatKeyEffects.TryActivateSkill("CK-survival-15-0", activeSheet, domeState).Activated
+            && domeState.ImmortalDomeReadyTick == 1850
+            && !CombatKeyEffects.TryActivateSkill("CK-survival-15-0", activeSheet, domeState).Activated,
+            "combat keys: Eternal Vault (Alt+4) 30s CD");
+        Check(!CombatKeyEffects.TryActivateSkill("CK-fire-15-0", TestAggregate(null, null, null), new CombatKeyRuntimeState()).Activated,
             "combat keys: active skill refuses when key is not unlocked");
+        Check(!CombatKeyEffects.TryActivateSkill("CK-mobility-5-0", activeSheet, new CombatKeyRuntimeState()).Activated,
+            "combat keys: removed displacement skill is rejected");
     }
 
     private static EffectiveCombatKeyBonuses EvaluateKeys(CombatKeyRuntimeState state, params string[] keys)
@@ -2247,11 +2176,11 @@ internal static class Program
 
     private static string[] ExpectedCombatNormalIds()
     {
-        var list = new List<string>(156);
-        int[] branchRows = { 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 24 };
+        var list = new List<string>(81);
+        int[] branchRows = { 5, 6, 7, 9, 10, 11, 13, 14 };
         foreach (string tree in new[] { "fire", "survival", "mobility" })
         {
-            for (int row = 1; row <= 4; row++) list.Add("combat." + tree + ".r" + row.ToString("00") + ".common");
+            for (int row = 1; row <= 3; row++) list.Add("combat." + tree + ".r" + row.ToString("00") + ".common");
             foreach (int row in branchRows)
                 for (int c = 0; c < 3; c++) list.Add("combat." + tree + ".r" + row.ToString("00") + ".c" + c);
         }

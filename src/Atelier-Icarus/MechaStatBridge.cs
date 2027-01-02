@@ -739,20 +739,29 @@ namespace AtelierIcarus
         {
             if (h == null || b == null) return;
 
-            // Native research owns the four damage-type scales; the mod's weapon damage is applied via Mecha
-            // weapon fields (laserLocalDamage / *DamageScale) rather than these scales, so they are only
-            // captured + restored, never overwritten.
+            // Apply v2 global weapon damage scales (shared by planetary turrets), captured/drift-tracked/restored via HistoryBaseline.
+            float globalDmgBonus = stats.GlobalWeaponDamageBonusPct / 100.0f;
+            h.kineticDamageScale = b.KineticDamageScale + globalDmgBonus;
+            h.energyDamageScale = b.EnergyDamageScale + globalDmgBonus;
+            h.blastDamageScale = b.BlastDamageScale + globalDmgBonus;
+            h.magneticDamageScale = b.MagneticDamageScale + globalDmgBonus;
+
             h.globalHpEnhancement = b.GlobalHpEnhancement + stats.GlobalHpEnhancementPct / 100.0f;
             h.constructionDroneSpeed = b.ConstructionDroneSpeed * (1.0f + stats.ConstructionDroneSpeedBonus / 100.0f);
             h.constructionDroneMovement = b.ConstructionDroneMovement + stats.ConstructionDroneMovementBonus;
             h.autoReconstructSpeed = b.AutoReconstructSpeed + stats.AutoReconstructSpeedPct;
 
-            h.combatDroneDamageRatio = b.CombatDroneDamageRatio + stats.CombatDroneDamagePct / 100.0f;
-            h.combatDroneROFRatio = b.CombatDroneROFRatio + stats.CombatDroneRofPct / 100.0f;
-            h.combatDroneDurabilityRatio = b.CombatDroneDurabilityRatio + stats.CombatDroneDurabilityPct / 100.0f;
-            h.combatDroneSpeedRatio = b.CombatDroneSpeedRatio + stats.CombatDroneSpeedPct / 100.0f;
+            // v2 fire-swarm talents boost both combat drones and space fleet ships; FleetMultiplier comes from CK-fire-15-2 (蜂群天灾).
+            float fleetMult = (float)Math.Max(1.0, keys.FleetMultiplier);
+            h.combatDroneDamageRatio = (b.CombatDroneDamageRatio + stats.CombatDroneDamagePct / 100.0f) * fleetMult;
+            h.combatDroneROFRatio = (b.CombatDroneROFRatio + stats.CombatDroneRofPct / 100.0f) * fleetMult;
+            h.combatDroneDurabilityRatio = (b.CombatDroneDurabilityRatio + stats.CombatDroneDurabilityPct / 100.0f) * fleetMult;
+            h.combatDroneSpeedRatio = (b.CombatDroneSpeedRatio + stats.CombatDroneSpeedPct / 100.0f) * fleetMult;
 
-            // combatShip*Ratio have no v2 sheet source (talent layer does not produce ship ratios); captured+restored only.
+            h.combatShipDamageRatio = (b.CombatShipDamageRatio + stats.CombatDroneDamagePct / 100.0f) * fleetMult;
+            h.combatShipROFRatio = (b.CombatShipROFRatio + stats.CombatDroneRofPct / 100.0f) * fleetMult;
+            h.combatShipDurabilityRatio = (b.CombatShipDurabilityRatio + stats.CombatDroneDurabilityPct / 100.0f) * fleetMult;
+            h.combatShipSpeedRatio = (b.CombatShipSpeedRatio + stats.CombatDroneSpeedPct / 100.0f) * fleetMult;
 
             h.groundFleetPortCount = Math.Max(0, b.GroundFleetPortCount + keys.FleetPortCountBonus);
             h.spaceFleetPortCount = Math.Max(0, b.SpaceFleetPortCount + keys.FleetPortCountBonus);
