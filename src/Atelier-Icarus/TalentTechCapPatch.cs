@@ -3,10 +3,11 @@ using HarmonyLib;
 namespace AtelierIcarus
 {
     /// <summary>
-    /// v1.2 low-cap research talent technologies use native multi-level TechState curLevel/MaxLevel.
-    /// Native CanEnqueueTech checks curLevel + queued <= maxLevel, so an equal level passed and a sixth
-    /// completion could set unlocked while charging one extra item. For owned talent techs only, refuse enqueue once cap is reached.
-    /// No native level/hash/unlocked field is written by this guard.
+    /// v2 research talent technologies use native multi-level TechState curLevel/MaxLevel (normal max 3,
+    /// keys max 1, infinite nodes 40/10000). Native CanEnqueueTech checks curLevel + queued <= maxLevel,
+    /// so a redundant completion could set unlocked while charging one extra item. For owned talent techs only,
+    /// refuse enqueue once cap is reached. No native level/hash/unlocked field is written by this guard,
+    /// and no gear bonus is ever written into curLevel.
     /// </summary>
     internal static class TalentTechCapPatch
     {
@@ -29,12 +30,19 @@ namespace AtelierIcarus
         }
     }
 
-    /// <summary>v1.2 native eligibility gate for owned talent technologies only. Rejections do not consume items or mutate TechState.</summary>
+    /// <summary>v2 native eligibility gate for owned talent technologies plus #9219 (quality-cap-999). Rejections do not consume items or mutate TechState.</summary>
     internal static class NativeTalentGatePatch
     {
         // Only toggled inside the opt-in Debug differential selftest; production always gates owned talents.
         internal static bool DebugBypassGate;
         internal static int GatePrefixCalls, GateRejected, GateBypassHits;
+
+        /// <summary>Whether the tech is a talent spec or the independent #9219 quality-cap tech. #9220 (prism research) has no gate.</summary>
+        private static bool IsGatedTech(int techId)
+        {
+            return AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(techId)
+                || (AtelierTalentTechRegistration.QualityCapTechRuntimeId > 0 && techId == AtelierTalentTechRegistration.QualityCapTechRuntimeId);
+        }
 
         [HarmonyPatch(typeof(GameHistoryData), nameof(GameHistoryData.CanEnqueueTech))]
         [HarmonyPrefix]
@@ -42,7 +50,7 @@ namespace AtelierIcarus
         {
             if (DebugBypassGate) { GateBypassHits++; return true; }
             GatePrefixCalls++;
-            if (!AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(techId)) return true;
+            if (!IsGatedTech(techId)) return true;
             string verdict = AtelierTalentTechRegistration.CheckNativeGate(techId);
             if (verdict.StartsWith("ok=", System.StringComparison.Ordinal)) return true;
             GateRejected++;
@@ -56,7 +64,7 @@ namespace AtelierIcarus
         {
             if (DebugBypassGate) { GateBypassHits++; return true; }
             GatePrefixCalls++;
-            if (!AtelierTalentTechRegistration.OwnedRuntimeTechIds.Contains(techId)) return true;
+            if (!IsGatedTech(techId)) return true;
             string verdict = AtelierTalentTechRegistration.CheckNativeGate(techId);
             if (verdict.StartsWith("ok=", System.StringComparison.Ordinal)) return true;
             GateRejected++;
