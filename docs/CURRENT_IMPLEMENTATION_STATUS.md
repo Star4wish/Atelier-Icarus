@@ -1,4 +1,4 @@
-> **2026-12-29 更新：本文件主体保留早期分层记录；最新状态以文末最后追加节（AK，Waves 1–4 代码里程碑）为准。** 该轮 **从未启动 DSPGAME.exe**，仅有 **Core 单元测试 989 通过 / 0 失败** 与 **Release 构建 0 警告 / 0 错误**；不是实机验收。2026-12-27 交接快照 [HANDOFF_20261227.md](../../开发文档/HANDOFF_20261227.md) 仅作历史；现行规则/边界见 [主开发文档](../../开发文档/伊卡洛斯的炼金工房-开发文档.md)。
+> **2027-01-02 更新：本文件主体保留早期分层记录；最新代码里程碑为文末 `AS` 节（天赋树 v2 全量重构，仅 Core 999/0 + Release 0 警告 0 错误，按要求暂缓部署与实机验收）；最新实机验收基线仍为 `AR` 节（2027-01-01 Phase 5）。** 2026-12-27 交接快照 [HANDOFF_20261227.md](../../开发文档/HANDOFF_20261227.md) 仅作历史；现行规则/边界见 [主开发文档](伊卡洛斯的炼金工房-完整开发文档.md)。
 
 # 《伊卡洛斯的炼金工房》当前实现与验收状态（2026-12-27 交接整理；实现基线 第166轮/v1.32，v0.7.0 PROTOTYPE-ALPHA）
 
@@ -368,3 +368,15 @@
 - **3D 建筑动画与 VFX（PASS）**：新增 `AtelierBuildingVfxManager.cs`（`[Visuals] EnableBuildingVfx=true`，`180 m` 剔除，零碰撞体，安全回退至 `Sprites/Default`）；实机预览 `vfxRigs=2;calPowered=True;wsAuto=True;wsPowered=True;activeEnd=0;vfxRigsEnd=0`（归档 `docs/runtime-phase5-vfx-20270101.log`，截图 `docs/verify_20270101_p5_workshop_vfx_{a,b}.png`、`docs/verify_20270101_p5_cauldron_vfx_{a,b}.png`、`docs/verify_20270101_p5_cauldron_vfx_hi_{a,b}.png`）。
 - **天赋树审阅稿**：生成 `docs/TALENT_TREE_REVIEW.md`（`56,497` B，219 节点 + 2 项独立科技 + 5 项差异 + 8 项决策清单）。图标重绘按要求暂缓。
 - **最终纯净回归与零污染**：PID `24752` 正常模式回归（归档 `docs/runtime-phase5-normal-20270101.log`，`209,790` B）`items=241`、`bStageRecipes=0`、`oursChecked=17/17`、`page1VisibleTechs=325;page1CollisionPairs=0`、`verifiedProtos=7`、双 3D 模型加载、`COMPATIBLE 221/221`、`[BuildingVfx] init shader=Sprites/Default`、0 自测/预览日志、0 报错；`DSPGAME=0`，桥接配置恢复，`TESTMD` 三文件 SHA256 与基线 100% 一致。
+
+## AS. 2027-01-02 天赋树 v2 全量重构（仅代码 + Core 999/0 + Release 0 警告 0 错误；按要求暂缓实机验收）
+
+- **证据等级与产物指纹**：**离线验证 ONLY（未部署 Steam 目录、未启动 `DSPGAME.exe`、未重打包 Thunderstore zip）**。提交 `edc046b`（本地 `main`，未 push）。`tools/build-and-test.ps1` → Core **`999 通过 / 0 失败`**、Release **`0 警告 / 0 错误`**（`BUILD_AND_TEST_OK`）。未部署产物：`Atelier-Icarus.dll` `6,101,504` B SHA256 `2DADEA7BD40538F467E3EBF12DF5A9898A4B4DDEA13950555317F0AF6CD14348`；`Atelier-Icarus.Core.dll` `202,752` B SHA256 `6D668E3C528F9F4CB8252DBF8317A0AB1418252A377D43BDDB8958F9F1628B57`。
+- **已完成（代码 + 离线校验）**：
+  - 精简与无主之地从上到下布局：`143` 天赋（`fire 39`、`survival 39`、`mobility 40` [枢机树]、`alchemy 25`；`98` 普通 + `37` 关键 + `8` 无限）+ `2` 独立科技（`#9219`/`#9220`）= `145`；删除全部 20 个位移天赋，保留 28 条 A 阶段凭证 `ItemId`；数学核验 `maxY=-62.0`、`minDist=2.6`、0 碰撞。
+  - 无限等级与点经济：`MaximumLevel=100000`、`long` 防溢出 XP 曲线、分级经验（`+5`/`+30`/`+250`/非自有科技含原版无限 `+100`）、Lv.`2..50` `%5==0?3:1`、Lv.`51+` `%10==0?3:1`、`TalentPointStack=1000`、普通 `MaxLevel=3`（装备最多 `+3` 至有效 `6` 级，关键/无限零装备加成）；全部 8 个无限节点显式 `LevelCoef1=0, LevelCoef2=0`（恒定 `1 talent.point`/级）。
+  - `INF-M3`（冯·诺依曼工蜂群）：`MaxLevel=40`，枢机树投入 `≥12` 点即可（无专精/R15 锁），`constructionModule.droneCount` 硬封顶 **`128`**、`+5 m/s/级`、每 `4` 级 `+1` 连建。
+  - 双基线三层写回（`MechaStatBridge.cs`）：同时捕获/漂移追踪/还原 `Mecha` 与 `GameHistoryData`（含全局伤害倍率 `kinetic/energy/blast/magneticDamageScale`、`combatDrone*Ratio`/`combatShip*Ratio` 与 `FleetMultiplier`、`ground/spaceFleetPortCount`、动态 12 舰队扩容与导出缩回）。
+  - 30 战斗关键节点重设计与 `INF-A1`：热键 `Alt+1..4`（`CK-fire-4-0` / `CK-mobility-4-0` / `CK-fire-15-0` / `CK-survival-15-0`）、`BarrageFlood = CK-fire-15-1`、`CK-survival-15-2 机械降神`（最多 128 架空闲建设无人机合批 `8~12` 道激光）；`#9219` 需 `TW05 ≥ 1`、`INF-A1` 需 `#9219`（`+4` 品质/级 + `+10%` TW04 批次/级，接入 `AlchemyAutomation.cs`）。
+  - 美术图标与红线审计：20 张 Seedream 5.5 新图标全部到位（`tech-icons-map.json` `61/61 complete`、`Assets/TechIcons/` 61 PNG、`TalentArtBindings.Generated.cs` 143 节点重生成）；`OldTechReplacement.cs` 未动、`warpStorage` 0 代码引用、`TechState.curLevel` 0 装备写入、全部 `Debug.*` 布尔默认 `false`。
+- **未执行（待后续实机验收）**：部署至 Steam 游戏目录、启动 `DSPGAME.exe` 核验无主之地 `145` 节点 UI/新 20 图标/128 无人机合批激光帧率/12 舰队动态扩容/双基线存读恢复/旧档兼容守卫/Lv.`50+` 无限升级/`INF-A1`/`INF-M3`/`Alt+1..4` 实战表现，以及重打包 Thunderstore zip。

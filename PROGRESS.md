@@ -1,6 +1,29 @@
-# 开发进度 · Atelier-Icarus v0.7.0 原型（最新实机验收 2027-01-01 Phase 5：多星压测、黑雾实战、B→A 凭证迁移、3D 建筑动画/VFX、天赋树审阅稿）
+# 开发进度 · Atelier-Icarus v0.7.0 原型（最新代码里程碑 2027-01-02 天赋树 v2 全量重构 — 离线 Core 999/0 + Release 0 警告 0 错误，暂缓实机验收）
 
-## 当前权威快照（2027-01-01 Phase 5 收官：多星压测、黑雾实战、B→A 凭证迁移、3D 建筑动画/VFX、天赋树审阅稿全量验收；取代下方 Phases 2–4 快照）
+## 当前权威快照（2027-01-02 天赋树 v2 全量重构代码里程碑 — 仅离线 Core 999/0 + Release 0 警告 0 错误，暂缓实机验收）
+
+> **验证口径（必读）：** 按用户要求**本轮暂不部署、不启动 `DSPGAME.exe`、不进行实机验收、不重新打包 Thunderstore 发布包**。离线校验 `tools/build-and-test.ps1`：Core 单元测试 **999 通过 / 0 失败**（`RESULT passed=999 failed=0`）、Release 构建（`net472`）**0 警告 / 0 错误**（`BUILD_AND_TEST_OK`）。未部署 Release 产物指纹：`Atelier-Icarus.dll` `6,101,504` B SHA256 `2DADEA7BD40538F467E3EBF12DF5A9898A4B4DDEA13950555317F0AF6CD14348`；`Atelier-Icarus.Core.dll` `202,752` B SHA256 `6D668E3C528F9F4CB8252DBF8317A0AB1418252A377D43BDDB8958F9F1628B57`。**最新实机验收基线仍为下方 2027-01-01 Phase 5 快照（提交 `837aa91`）**。本轮合并提交：`edc046b`（`main` 本地，未 push）：Worker A `1eab0d4`→`9533042`、Worker B `e695549`→`4fe0d04`、Worker D `20d3f24`→`b5f8e1e`、Worker C `3d41a17`→`c60d5ac`、Worker E `a6615b3`→`88f5a12`、Wave 3 集成修复 `edc046b`。
+
+- **精简与无主之地从上到下布局（`143` 天赋 + `2` 独立科技 = `145`）**：
+  - 移除全部 20 个位移天赋；保留全部 28 条 A 阶段炼金凭证 `ItemId` 字符串（100% 兼容）；机动树更名「枢机树」（内部 slug 保持 `mobility`）。
+  - 节点构成：`fire 39`、`survival 39`、`mobility 40`、`alchemy 25`（`98` 普通 + `37` 关键 + `8` 无限）；`TW04` 保留 `9000`，其余 142 节点顺排 `9001..9142`，独立科技维持 `#9219` / `#9220`。
+  - `page = 1` 坐标：`fire` X=`5.5`（`2.9/5.5/8.1`）、`survival` X=`15.5`（`12.9/15.5/18.1`）、`mobility` X=`25.5`（`22.9/25.5/28.1`）、`alchemy` X=`32.9/35.5/38.1`，Row 1..16 `Y=-62.0 - (row-1)*2.8`，`INF-A1@(35.5,-90.0)`。数学审计：`145` 节点、`maxY=-62.0`、`minDist=2.6`（`≥ 2.5`）、碰撞对数 `0`。
+- **无限等级、点经济与恒定 1 点无限/巅峰节点**：
+  - 移除 50 级上限（`TalentExperienceLedger.MaximumLevel=100000`，`TotalExperienceForLevel` 改防溢出 `long`）；双轨经验：普通击杀 `+5`、精英 `+30`、首领 `+250`、非自有科技（含原版无限科技）`+100`。
+  - 升级发点：Lv.`2..50` 为 `%5==0?3:1`，Lv.`51+` 为 `%10==0?3:1`；`talent.point` 堆叠上限 `1000`；普通天赋统一 `MaxLevel=3`（装备最多 `+3` 至有效 `6` 级，关键与无限节点不吃装备加成）。
+  - 全部 8 个无限/巅峰节点显式设置 `LevelCoef1=0, LevelCoef2=0`（恒定 `1 talent.point`/级）。
+  - **`INF-M3`（`combat.mobility.inf.c2`，冯·诺依曼工蜂群）**：`MaxLevel=40`，前置仅需枢机树已投 `≥12` 点（无专精/R15 锁）；`constructionModule.droneCount` 硬封顶 **`128`**、`+5 m/s/级` 飞行速度（满级 `+200 m/s`）、每 `4` 级 `+1` 单次连建数（满级 `+10`）。
+- **三层数值公式与双基线写回（`MechaStatBridge.cs`）**：
+  - 同时捕获、漂移追踪并还原 **`Mecha` 与 `GameHistoryData`** 基线（`ExportPrefix` 还原、`ExportPostfix` 重应用），写回 `kinetic/energy/blast/magneticDamageScale`、`globalHpEnhancement`、`constructionDroneSpeed/Movement`、`autoReconstructSpeed`、`combatDrone*Ratio` 与 `combatShip*Ratio`（含 `CK-fire-15-2 蜂群天灾` 的 `FleetMultiplier`）、`ground/spaceFleetPortCount`；动态舰队数组支持扩容至 `12` 并在导出时缩回基线。
+- **30 个重构战斗关键节点与 `INF-A1`**：
+  - 主动技能热键更新为 `Alt+1` `CK-fire-4-0`（极限射频）、`Alt+2` `CK-mobility-4-0`（矢量推进超频）、`Alt+3` `CK-fire-15-0`（日冕裁决）、`Alt+4` `CK-survival-15-0`（不灭星穹）；`BarrageFlood` 迁至 `CK-fire-15-1`。
+  - `CK-survival-15-2 机械降神` 按最多 `128` 架空闲建设无人机合批发射 `8~12` 道激光。
+  - `#9219` 需 `TW05 ≥ 1`；`INF-A1`（贤者之石提纯）需 `#9219`（`+4` 最终品质/级 + `+10%` TW04 自动批次积累/级，已接入 `AlchemyAutomation.cs`）。
+- **图标与艺术绑定**：新增 20 张 Seedream 5.5 图标，`assets/tech-icons-map.json` 报告 `available=61, expected=61, complete=true`，`src/Atelier-Icarus/Assets/TechIcons/` 计 `61` 张 PNG，`TalentArtBindings.Generated.cs` 已按 143 个 v2 节点重生成。
+- **红线审计（离线通过）**：`OldTechReplacement.cs` 未改动；`warpStorage` 代码读写引用 `0` 处；`TechState.curLevel` 装备加成写入 `0` 处；`Plugin.cs` 中 `Config.Bind("Debug", ...)` 所有布尔默认均为 `false`。
+- **待后续实机验收项（本轮按要求暂缓）**：① 部署新 Release DLL 后验证无主之地 `145` 节点 UI 渲染与零碰撞；② 实机测试 `128` 建设无人机合批激光性能、12 舰队动态扩容与 `Export/Import` 双基线无漂移；③ 实机测试无限等级升级发点（Lv.`50+`）、`INF-M3`/`INF-A1`、4 个新热键 `Alt+1..4`、30 个重构战斗关键节点及旧档兼容守卫；④ 验收通过后重打包 Thunderstore 发布包。
+
+## 历史快照（2027-01-01 Phase 5 实机验收收官：多星压测、黑雾实战、B→A 凭证迁移、3D 建筑动画/VFX、天赋树审阅稿全量验收；最新实机基线，代码已被上方 2027-01-02 v2 里程碑迭代）
 
 > **验证口径（必读）：** Core 单元测试 **1058 通过 / 0 失败**、Release 构建 **0 警告 / 0 错误**（`BUILD_AND_TEST_OK`、`DEPLOY_OK`），Release = 部署 SHA256 完全一致：`Atelier-Icarus.dll` `5,789,696` B SHA256 `EBAB3619DF447AB22D42B47F88DD216232F09345B8681984799F9DC54D870065`；`Atelier-Icarus.Core.dll` `199,168` B SHA256 `3D2B5B839537C3EAA149BA592610EDCAD3E91CB42C8F6B847886AFC0BF2A4266`。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,421,313` B，SHA256 `D00925CB57F3E62F46B58316FE1ED086AD1A7095BF6CA8AA819DF806DF8B4A43`。运行时实测环境：DSP `0.10.35.29659`（GameLibs `0.10.35.29088-r.0`）、BepInEx `5.4.17`、`DSPCore 0.3.0`、`dot.dsp.mutators 0.4.0`。全部 C# 修改与构建部署均通过 DSH Hub（`hub-1-a8o-mycekw58` / `hub-2-a8o-mycfqnil` / `hub-12-a8o-mycgvgb3` / `hub-16-a8o-mychmmdx` / `hub-1-i38-mycrtt5q`）执行。
 

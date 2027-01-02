@@ -1,5 +1,12 @@
 # 伊卡洛斯的炼金工房 · 天赋树与全量节点审阅清单
 
+> **⚠️ 历史审阅基线声明（2027-01-02 更新）：** 下文保留 **v1（`219` 天赋 + `2` 独立科技）** 的原始审阅表供追溯。用户审阅后已拍板落地 **天赋树 v2 全量重构**（提交 `edc046b`，离线 **Core `999/0`、Release `0 警告 / 0 错误`**；按要求**暂缓部署与实机验收**）：
+> - **结构与布局**：精简为 **`143` 天赋 + `2` 独立科技（`#9219`/`#9220`）= `145`**（`fire 39`、`survival 39`、`mobility 40` [枢机树]、`alchemy 25`；`98` 普通 + `37` 关键 + `8` 无限）；无主之地从上到下 `page=1` 布局（`maxY=-62.0`、`minDist=2.6`、0 碰撞）；**删除全部 20 个位移天赋**，保留 28 条 A 阶段炼金凭证 `ItemId`；普通 `MaxLevel` 统一 **`3`**（装备 `+3`→最高 `6`，关键/无限零装备加成）。
+> - **无限等级与点经济**：取消 50 级上限（`MaximumLevel=100000`，`long` 防溢出 XP 曲线），双轨经验（普通击杀 `+5` / 精英 `+30` / 首领 `+250` / 非自有科技含原版无限 `+100`）；Lv.`2..50` `%5==0?3:1`、Lv.`51+` `%10==0?3:1`；`TalentPointStack=1000`；8 个无限/巅峰节点显式 `LevelCoef1=0, LevelCoef2=0`（恒定 `1` 点/级）。
+> - **`INF-M3` 定制**：`combat.mobility.inf.c2`（冯·诺依曼工蜂群）`MaxLevel=40`，枢机树投入 `≥12` 点即可（无专精/R15 锁），`constructionModule.droneCount` 硬封顶 **`128`**、`+5 m/s/级`、每 `4` 级 `+1` 连建。
+> - **数值与关键节点**：三层公式 + `Mecha` & `GameHistoryData` 双基线可逆写回（含全局伤害/战舰/无人机倍率与动态 12 舰队扩容）；30 个战斗关键节点全量重设计（热键更新为 `Alt+1..4`：`CK-fire-4-0` / `CK-mobility-4-0` / `CK-fire-15-0` / `CK-survival-15-0`，`BarrageFlood=CK-fire-15-1`，`CK-survival-15-2 机械降神` 最多 128 架空闲建设无人机合批 `8~12` 道激光）；`#9219` 需 `TW05 ≥ 1`，`INF-A1` 需 `#9219`（`+4` 品质/级 + `+10%` TW04 批次/级）。
+> - **图标补齐**：新增 20 张 Seedream 5.5 图标，`tech-icons-map.json` `61/61 complete`，`TalentArtBindings.Generated.cs` 全量重生成。以上 v1 §1.3 的 5 项差异已在 v2 代码层全部闭环；最新进度见 [PROGRESS.md](../PROGRESS.md) 与 [CURRENT_IMPLEMENTATION_STATUS.md](CURRENT_IMPLEMENTATION_STATUS.md) `AS` 节。
+
 > **生成依据**：直接读取 `v0.7.0` 当前源码（`TalentTechRegistration.cs`、`TalentArtBindings.Generated.cs`、`Talents.cs`、`CombatStatAggregator.cs`、`CombatKeyEffects.cs`、`MechaStatBridge.cs`、`TraitsAndQuality.cs`、`WorkshopTalentPolicy.cs`、`NativeTalentGate.cs`、`TalentExperienceLedger.cs`、`TalentMilestoneLedger.cs`）。
 > **用途**：供策划/作者审阅所有 **219 个天赋节点 + 2 项独立原生科技** 的结构、消耗、数值公式与实装差距，决定后续变更、精简或平衡调整。
 

@@ -567,3 +567,18 @@
   - **天赋树节点与数值审阅**：已产出完整 [TALENT_TREE_REVIEW.md](TALENT_TREE_REVIEW.md)（全部 219 节点 + 2 项独立科技 + 5 项差异 + 8 项决策清单），待用户拍板。
   - **科技树图标重绘**：按用户要求**暂缓**（未调用 Seedream）。
 - **最终产物指纹（Release == Deployed，DSP `0.10.35.29659`）**：`Atelier-Icarus.dll` `5,789,696` B `EBAB3619DF447AB22D42B47F88DD216232F09345B8681984799F9DC54D870065`；`Atelier-Icarus.Core.dll` `199,168` B `3D2B5B839537C3EAA149BA592610EDCAD3E91CB42C8F6B847886AFC0BF2A4266`；`dist/Atelier-Icarus-0.7.0.zip` `4,421,313` B `D00925CB57F3E62F46B58316FE1ED086AD1A7095BF6CA8AA819DF806DF8B4A43`。
+
+## 2027-01-02 天赋树 v2 重构增量对照（仅代码 + Core 999/0 + Release 0 警告 0 错误；未启动 DSPGAME.exe）
+
+> **证据等级先行：** 本节“已完成”仅指源码合并至本地 `main`（`edc046b`）、Release 编译 `0 警告 / 0 错误` 且 Core 测试 `999/0` 通过，外加图标清单与坐标数学核验。**按用户要求未部署游戏、未启动 `DSPGAME.exe`、未重打包发布包。** Phase 5（2027-01-01）仍为最新实机对照基线。
+
+- **已按 v2 方案收口（代码与离线验证）**：
+  - 节点规模与布局：`219+2` 精简为 **`143+2=145`**（`fire 39`/`survival 39`/`mobility 40` [枢机树]/`alchemy 25`；`98` 普通 + `37` 关键 + `8` 无限）；无主之地从上到下 `page=1` 坐标核验 `maxY=-62.0`、`minDist=2.6`、0 碰撞；20 个位移天赋全部移除；28 条 A 阶段凭证 `ItemId` 100% 保留。
+  - 经济与无限等级：消除 50 级上限（`MaximumLevel=100000`、`long` 防溢出 XP 曲线）、分级击杀 XP（`+5`/`+30`/`+250`）与科技 XP（含原版无限 `+100`）；`TalentPointStack=1000`；8 个无限/巅峰节点显式 `LevelCoef1=0, LevelCoef2=0`（恒定 `1` 点/级）；普通上限统一 `3`（装备最多 `+3`→`6`，关键/无限零装备加成）。
+  - `INF-M3` 定制调整：`MaxLevel=40`，枢机树投入 `≥12` 点即可（无专精/R15 锁）；`constructionModule.droneCount` 硬封顶 **`128`**、`+5 m/s/级`、`+1` 连建每 `4` 级。
+  - 数值追平原版：三层公式 + `Mecha` & `GameHistoryData` 双基线可逆写回（含全局 `kinetic/energy/blast/magneticDamageScale`、`globalHpEnhancement`、`constructionDroneSpeed/Movement`、`autoReconstructSpeed`、`combatDrone*Ratio`/`combatShip*Ratio` 与 `FleetMultiplier`、`ground/spaceFleetPortCount`、动态 12 舰队扩容与导出缩回）。
+  - 关键节点与炼金联动：30 个战斗关键节点全量重构（`Alt+1..4` 主动技、`BarrageFlood=CK-fire-15-1`、`CK-survival-15-2 机械降神` 最多 128 架空闲建设无人机合批 `8~12` 道激光）；`#9219` 需 `TW05 ≥ 1`、`INF-A1` 需 `#9219`（`+4` 品质/级 + `+10%` TW04 批次/级，接入 `AlchemyAutomation.cs`）。
+  - 图标与艺术绑定：新增 20 张 Seedream 5.5 图标，`tech-icons-map.json` `61/61 complete`，`TalentArtBindings.Generated.cs` 按 143 个 v2 节点重生成。
+  - 红线合规：`OldTechReplacement.cs` 未动、`warpStorage` 0 代码引用、`TechState.curLevel` 0 装备写入、全部 `Debug.*` 布尔默认 `false`。
+- **尚未验证（暂缓实机）**：未实机检查 `145` 节点 UI 渲染与连线、20 张新图标实机清晰度、128 无人机合批激光帧率、12 舰队动态扩容与导出/导入基线往返、Lv.`50+` 无限升级、`INF-M3`/`INF-A1` 与 30 个关键节点真实战斗表现。
+- **未部署 Release 产物指纹**：`Atelier-Icarus.dll` `6,101,504` B `2DADEA7BD40538F467E3EBF12DF5A9898A4B4DDEA13950555317F0AF6CD14348`；`Atelier-Icarus.Core.dll` `202,752` B `6D668E3C528F9F4CB8252DBF8317A0AB1418252A377D43BDDB8958F9F1628B57`。

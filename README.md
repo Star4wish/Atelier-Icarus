@@ -2,15 +2,15 @@
 
 《戴森球计划》玩家侧炼金/装备/天赋整合 MOD 开发工程。目标运行时为 **BepInEx 5.4.17 + DSPCore 0.3.0**，不使用 CommonAPI/LDBTool 业务接口。
 
-> **当前状态：v0.7.0 PROTOTYPE-ALPHA（2027-01-01 Phase 5 实机验收收官）。** 最新基线为 **Core 1058 通过 / 0 失败**、**Release 0 警告 / 0 错误**（部署 SHA256 与 Release 完全一致）：`Atelier-Icarus.dll` `EBAB3619DF447AB22D42B47F88DD216232F09345B8681984799F9DC54D870065`（`5,789,696` B）、`Atelier-Icarus.Core.dll` `3D2B5B839537C3EAA149BA592610EDCAD3E91CB42C8F6B847886AFC0BF2A4266`（`199,168` B）。Thunderstore 发布包 `dist/Atelier-Icarus-0.7.0.zip`：`4,421,313` B，SHA256 `D00925CB57F3E62F46B58316FE1ED086AD1A7095BF6CA8AA819DF806DF8B4A43`。已在真实 `DSPGAME.exe`（DSP `0.10.35.29659` + `DSPCore 0.3.0`）完成：多星工厂全量 tick 与双星分拣器压测（`409 ticks / 6.95s` PASS）、真实黑雾地面基地战（`31` 击杀、`xpDelta=155`、里程碑 `hive.first.Ocean`、掉落 `11` 件，[截图](docs/verify_20270101_p5_darkfog_combat.png)）、28 条凭证从 B 阶段全面迁移至 A 阶段炼金工坊独占（`bStageRecipes=0`，合成器 `17/17` 纯净格，[截图](docs/verify_20270101_p5_replicator_migrated.png)）、双 3D 建筑动画与程序化 VFX（`Sprites/Default`，[工坊 VFX](docs/verify_20270101_p5_workshop_vfx_a.png) / [校准釜 VFX](docs/verify_20270101_p5_cauldron_vfx_hi_a.png)）、5 种原版基础矿材及天赋树审阅文档 [TALENT_TREE_REVIEW.md](docs/TALENT_TREE_REVIEW.md)。图标重绘按要求暂缓。
+> **当前状态：v0.7.0 PROTOTYPE-ALPHA（最新代码里程碑：2027-01-02 天赋树 v2 全量重构 — 离线 Core 999 通过 / 0 失败、Release 0 警告 / 0 错误，`edc046b`；按要求暂缓部署与实机验收）。** 未部署 Release 产物：`Atelier-Icarus.dll` `2DADEA7BD40538F467E3EBF12DF5A9898A4B4DDEA13950555317F0AF6CD14348`（`6,101,504` B）、`Atelier-Icarus.Core.dll` `6D668E3C528F9F4CB8252DBF8317A0AB1418252A377D43BDDB8958F9F1628B57`（`202,752` B）。v2 核心变更：精简为 **143 天赋 + 2 独立科技 = 145**（无主之地从上到下 `page=1` 布局 0 碰撞）、删除全部 20 个位移天赋、无限等级与 8 个恒定 1 点无限节点（`TalentPointStack=1000`、`INF-M3` `128` 无人机封顶 + `+5 m/s/级` + 每 4 级 `+1` 连建）、双基线三层数值写回（含 `GameHistoryData` 全局伤害与战舰倍率、12 舰队动态扩容）、30 个战斗关键节点重设计、20 张 Seedream 5.5 新图标（`61/61 complete`）。**最新实机 `DSPGAME.exe` 验收基线仍为 2027-01-01 Phase 5**（提交 `837aa91`，Core `1058/0`、`Atelier-Icarus.dll` `EBAB3619...`、`dist/Atelier-Icarus-0.7.0.zip` `D00925CB...`：多星压测、真实黑雾基地战 [截图](docs/verify_20270101_p5_darkfog_combat.png)、B→A 28 凭证迁移 [截图](docs/verify_20270101_p5_replicator_migrated.png)、双 3D 建筑 VFX [工坊](docs/verify_20270101_p5_workshop_vfx_a.png) / [校准釜](docs/verify_20270101_p5_cauldron_vfx_hi_a.png)）。
 
 ## 先读这些
 
 - **完整开发文档（权威总入口，2027-01-01 Phase 5）**：[docs/伊卡洛斯的炼金工房-完整开发文档.md](docs/伊卡洛斯的炼金工房-完整开发文档.md)（架构、源码清单、六大子系统实现、实机验收矩阵、§6 对照设计稿差距总表）
-- **天赋树及节点审阅稿（供决策变更与调数值）**：[docs/TALENT_TREE_REVIEW.md](docs/TALENT_TREE_REVIEW.md)（全部 219 个节点 + 2 项独立科技 + 5 项差异 + 8 项决策清单）
+- **天赋树审阅历史基线（v1 219+2 节点，顶部含 v2 落地摘要）**：[docs/TALENT_TREE_REVIEW.md](docs/TALENT_TREE_REVIEW.md)
 - **最新设计修正**：[docs/TALENT_TECH_REDESIGN_v1.2.md](docs/TALENT_TECH_REDESIGN_v1.2.md)（天赋改为原生科技手动研究/消耗天赋点物品；F9原型与内部TalentPoints主路径已被取代）
 - **当前进度与权威状态**：[PROGRESS.md](PROGRESS.md)
-- **当前实现与验收分层总表**：[docs/CURRENT_IMPLEMENTATION_STATUS.md](docs/CURRENT_IMPLEMENTATION_STATUS.md)（最新为文末 `AR` 节）
+- **当前实现与验收分层总表**：[docs/CURRENT_IMPLEMENTATION_STATUS.md](docs/CURRENT_IMPLEMENTATION_STATUS.md)（最新为文末 `AS` 节）
 - **对照设计矩阵**：[docs/DESIGN_CONFORMANCE.md](docs/DESIGN_CONFORMANCE.md)
 - **Dot-DSPMutators 拆分方案与用户五项答复口径**：[docs/DOT_MUTATORS_SPLIT_AND_USER_REPLIES_20261220.md](docs/DOT_MUTATORS_SPLIT_AND_USER_REPLIES_20261220.md)
 - **配方页签/TabSlot/GridIndex 规范审计**：[docs/RECIPE_TAB_GRID_AUDIT_v1.2.md](docs/RECIPE_TAB_GRID_AUDIT_v1.2.md)
@@ -26,7 +26,7 @@
 |---|---|
 | `src/Atelier-Icarus.Core/` | 无Unity依赖的纯规则：`Alchemy`、`TraitsAndQuality`、`Equipment`（含校准/定向/装配）、`Talents`、`Loot` |
 | `src/Atelier-Icarus/` | BepInEx插件、DSPCore内容注册、校准台/炼金工坊组件、AIC2持久化、战斗关键天赋桥接、嵌入图标与 `Assets/Models`（炼金缶 & 炼金工坊 `.dspm` + 贴图） |
-| `tests/Atelier-Icarus.Core.Tests/` | 纯逻辑离线回归（当前1058通过/0失败；2027-01-01 Phase 5） |
+| `tests/Atelier-Icarus.Core.Tests/` | 纯逻辑离线回归（当前 999 通过 / 0 失败；2027-01-02 天赋树 v2 代码里程碑，实机验收暂缓） |
 | `assets/` | Seedream 5.5 原画、最终PNG、联系表、映射与批次证据 |
 | `thunderstore/` | Thunderstore/r2modman 发布元数据（`manifest.json`、`README.md`、`CHANGELOG.md`、`icon.png`） |
 | `docs/` | 按子系统/轮次的真实证据、失败更正、设计与验收边界 |
